@@ -315,22 +315,64 @@ const getActiveTunnelUrl = () => {
   return config.frontendUrl || 'http://localhost:3000';
 };
 
-const appUpdateHandler = (_req, res) => {
+const appUpdateHandler = async (_req, res) => {
   const syncData = getSyncStatusData();
+  const { ensureOtaBundle, readCachedManifest } = require('./utils/otaBundle');
+  let manifest = readCachedManifest();
+  try {
+    const ensured = await ensureOtaBundle();
+    if (ensured?.manifest) manifest = ensured.manifest;
+  } catch (_e) {}
+
   res.json({
     success: true,
     version: '1.2.0',
-    build: syncData?.commit_hash || '1.2.0',
+    build: manifest?.build || syncData?.commit_hash || '1.2.0',
+    commit_message: syncData?.commit_message || null,
+    sha256: manifest?.sha256 || null,
+    size: manifest?.size || null,
+    files_count: manifest?.files_count || null,
+    built_at: manifest?.built_at || null,
     last_sync: syncData?.last_sync || new Date().toISOString(),
     live_url: config.frontendUrl || 'http://localhost:3000',
     tunnel_url: getActiveTunnelUrl(),
-    ota_mode: 'hybrid_live_switch',
+    ota_mode: 'native_zip_ota',
+    ota_ready: Boolean(manifest?.sha256),
+    ota_bundle_url: manifest?.sha256 ? '/api/v1/system/ota-bundle.zip' : null,
     apk_download_url: '/api/v1/system/download-apk',
   });
 };
 
+const otaBundleHandler = async (_req, res) => {
+  try {
+    const { ensureOtaBundle } = require('./utils/otaBundle');
+    const result = await ensureOtaBundle();
+    if (!result || !fs.existsSync(result.zipPath)) {
+      return res.status(404).json({
+        success: false,
+        message: 'بسته به‌روزرسانی OTA روی سرور آماده نیست',
+      });
+    }
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-OTA-Build', result.manifest.build);
+    res.setHeader('X-OTA-SHA256', result.manifest.sha256);
+    res.setHeader('Content-Length', String(result.manifest.size));
+    res.setHeader('Content-Disposition', `attachment; filename="educonnect-ota-${result.manifest.build}.zip"`);
+    return fs.createReadStream(result.zipPath).pipe(res);
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: 'خطا در آماده‌سازی بسته OTA: ' + err.message,
+    });
+  }
+};
+
 app.get('/api/v1/system/app-version', appUpdateHandler);
 app.get('/api/app-version', appUpdateHandler);
+app.get('/api/v1/system/ota-bundle.zip', otaBundleHandler);
+app.get('/api/ota-bundle.zip', otaBundleHandler);
 
 app.get('/api/v1/system/download-apk', (_req, res) => {
   const apkPath = path.join(__dirname, '..', '..', 'EduConnect.apk');

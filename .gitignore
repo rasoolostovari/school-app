@@ -61,3 +61,4 @@ Thumbs.db
 
 # Built frontend served by Express (generated on build/deploy)
 backend/public/
+backend/ota/

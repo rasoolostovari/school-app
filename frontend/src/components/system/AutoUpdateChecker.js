@@ -1,39 +1,51 @@
 'use client';
-import { useState, useEffect } from 'react';
+
+import { useState, useEffect, useCallback } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import api, { autoDetectServer, getApiBaseUrl } from '../../lib/api';
 import toast from 'react-hot-toast';
 import { HiOutlineArrowPath, HiOutlineArrowDownTray, HiOutlineSparkles } from 'react-icons/hi2';
 
-export const APP_PACKAGE_BUILD = '1c1b239';
+const EduConnectOta = Capacitor.isNativePlatform() ? registerPlugin('EduConnectOta') : null;
 
 export default function AutoUpdateChecker() {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [remoteInfo, setRemoteInfo] = useState(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [isCustomBundle, setIsCustomBundle] = useState(false);
 
-  useEffect(() => {
-    // Check for updates on mount after 2 seconds
-    const timer = setTimeout(() => {
-      checkUpdate();
-    }, 2000);
+  const isNative = typeof window !== 'undefined' && Capacitor.isNativePlatform() && Boolean(EduConnectOta);
 
-    // Listen for manual update check events
-    const handleManualCheck = () => checkUpdate(true);
-    window.addEventListener('educonnect_check_update', handleManualCheck);
-
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener('educonnect_check_update', handleManualCheck);
-    };
-  }, []);
-
-  const checkUpdate = async (manual = false) => {
+  const checkUpdate = useCallback(async (manual = false) => {
     try {
+      let currentBuild = typeof window !== 'undefined' ? localStorage.getItem('educonnect_active_build') : '';
+      if (isNative) {
+        try {
+          const st = await EduConnectOta.getStatus();
+          if (st?.currentBuild) {
+            currentBuild = st.currentBuild;
+          } else {
+            // Read the baked build hash of this APK (if present) so fresh installs don't prompt on identical server build
+            try {
+              const localRes = await fetch('/ota-manifest.json', { cache: 'no-store' });
+              if (localRes.ok) {
+                const localManifest = await localRes.json();
+                if (localManifest?.build) currentBuild = String(localManifest.build);
+              }
+            } catch {}
+          }
+          setIsCustomBundle(Boolean(st?.isCustomBundle));
+          if (st?.rolledBack) {
+            toast('نسخه OTA قبلی بارگذاری نشد و اپ به صورت خودکار به نسخه پایدار بازگشت.', { icon: '🛡️' });
+          }
+        } catch {}
+      }
+
       let res = null;
       try {
-        res = await api.get('/system/app-version', { timeout: 3500 });
-      } catch (err) {
+        res = await api.get('/system/app-version', { timeout: 4000 });
+      } catch {
         const detected = await autoDetectServer();
         if (detected.success && detected.data) {
           res = { data: detected.data };
@@ -41,12 +53,12 @@ export default function AutoUpdateChecker() {
       }
 
       if (res?.data?.success && res.data.build) {
-        const remoteBuild = res.data.build;
-        const savedBuild = localStorage.getItem('educonnect_active_build');
+        const remoteBuild = String(res.data.build);
         const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
         const isAuthRoute = /^\/(login|register|register-school)(\/|$)/.test(pathname);
 
-        if (!savedBuild) {
+        // On first run inside web browser, initialize baseline to current server build.
+        if (!isNative && !currentBuild) {
           localStorage.setItem('educonnect_active_build', remoteBuild);
           if (manual) {
             toast.success(`سامانه کاملاً به‌روز است (${remoteBuild.substring(0, 7)}) ✅`);
@@ -54,53 +66,104 @@ export default function AutoUpdateChecker() {
           return;
         }
 
-        if (remoteBuild !== savedBuild) {
+        // On native APK, if no OTA bundle has been applied yet, compare against saved build
+        // so users can pull the newest server bundle immediately when the server differs.
+        if (remoteBuild !== currentBuild) {
           setRemoteInfo(res.data);
           if (manual || !isAuthRoute) {
             setUpdateAvailable(true);
             setDismissed(false);
           }
           if (manual) {
-            toast.success(`نسخه جدید (${remoteBuild.substring(0, 7)}) یافت شد! 🚀`);
+            toast.success(`نسخه جدید (${remoteBuild.substring(0, 7)}) آماده دریافت OTA است! 🚀`);
           }
-        } else {
-          if (manual) {
-            toast.success(`سامانه کاملاً به‌روز است (${remoteBuild.substring(0, 7)}) ✅`);
-          }
+        } else if (manual) {
+          toast.success(`سامانه کاملاً به‌روز است (${remoteBuild.substring(0, 7)}) ✅`);
         }
       } else if (manual) {
-        toast.error('پاسخی از سرور دریافت نشد. لطفاً از اتصال اینترنت یا وای‌فای اطمینان حاصل فرمایید.');
+        toast.error('پاسخی از سرور دریافت نشد. لطفاً اتصال اینترنت یا سرور را بررسی کنید.');
       }
-    } catch (e) {
+    } catch {
       if (manual) {
         toast.error('خطا در بررسی نسخه جدید سرور');
       }
     }
-  };
+  }, [isNative]);
+
+  useEffect(() => {
+    // Confirm the current native bundle booted cleanly (cancels auto-rollback watchdog)
+    let readyTimer = null;
+    if (isNative) {
+      readyTimer = setTimeout(() => {
+        EduConnectOta.markReady().catch(() => {});
+      }, 2500);
+    }
+
+    const checkTimer = setTimeout(() => {
+      checkUpdate(false);
+    }, 3000);
+
+    const handleManualCheck = () => checkUpdate(true);
+    window.addEventListener('educonnect_check_update', handleManualCheck);
+
+    return () => {
+      if (readyTimer) clearTimeout(readyTimer);
+      clearTimeout(checkTimer);
+      window.removeEventListener('educonnect_check_update', handleManualCheck);
+    };
+  }, [checkUpdate, isNative]);
 
   const handleApplyUpdate = async () => {
+    if (!remoteInfo?.build) return;
     setIsUpdating(true);
-    const toastId = toast.loading('در حال بارگذاری تغییرات جدید و پاکسازی حافظه موقت...', { id: 'ota-update' });
+    const toastId = toast.loading(
+      isNative
+        ? 'در حال دانلود، بررسی امضا (SHA-256) و نصب بسته OTA...'
+        : 'در حال پاکسازی کش و بارگذاری نسخه جدید...',
+      { id: 'ota-update' }
+    );
 
     try {
-      if (remoteInfo?.build) {
+      if (isNative && remoteInfo.ota_ready && remoteInfo.ota_bundle_url) {
+        const currentBase = getApiBaseUrl() || '';
+        const cleanOrigin = currentBase.replace(/\/api\/v1\/?$/, '');
+        const bundleUrl = remoteInfo.ota_bundle_url.startsWith('http')
+          ? remoteInfo.ota_bundle_url
+          : `${cleanOrigin}${remoteInfo.ota_bundle_url}`;
+
+        await EduConnectOta.downloadAndApply({
+          url: bundleUrl,
+          build: remoteInfo.build,
+          sha256: remoteInfo.sha256 || '',
+        });
+
         localStorage.setItem('educonnect_active_build', remoteInfo.build);
+        toast.success('بسته OTA با موفقیت نصب شد! در حال بازنشانی...', { id: 'ota-update' });
+        setUpdateAvailable(false);
+        setIsUpdating(false);
+        return;
       }
 
-      // Clear Service Worker and browser caches if supported
-      if ('caches' in window) {
+      if (isNative && !remoteInfo.ota_ready) {
+        toast.error('بسته OTA روی سرور آماده نیست؛ لطفاً نسخه APK جدید را دانلود کنید.', { id: 'ota-update' });
+        setIsUpdating(false);
+        return;
+      }
+
+      // Regular web browser: clear SW / CacheStorage and hard reload from live server
+      localStorage.setItem('educonnect_active_build', remoteInfo.build);
+      if (typeof window !== 'undefined' && 'caches' in window) {
         try {
           const cacheKeys = await caches.keys();
           await Promise.all(cacheKeys.map((key) => caches.delete(key)));
-        } catch (cErr) {}
+        } catch {}
       }
-
+      toast.success('در حال بارگذاری نسخه جدید از سرور...', { id: 'ota-update' });
       setTimeout(() => {
-        toast.success('برنامه با موفقیت به‌روزرسانی شد! در حال راه‌اندازی مجدد...', { id: 'ota-update' });
-        window.location.reload(true);
-      }, 900);
+        window.location.reload();
+      }, 600);
     } catch (err) {
-      toast.error('خطا در اعمال به‌روزرسانی', { id: 'ota-update' });
+      toast.error(err?.message || 'خطا در دانلود یا اعمال به‌روزرسانی OTA', { id: 'ota-update' });
       setIsUpdating(false);
     }
   };
@@ -120,122 +183,158 @@ export default function AutoUpdateChecker() {
     }
   };
 
+  const handleRollback = async () => {
+    if (!isNative) return;
+    try {
+      await EduConnectOta.rollback();
+      localStorage.removeItem('educonnect_active_build');
+      toast.success('اپ به نسخه پایه داخل APK بازگشت.');
+    } catch {
+      toast.error('خطا در بازگشت به نسخه قبلی');
+    }
+  };
+
   if (!updateAvailable || dismissed) return null;
 
   return (
-    <div style={{
-      position: 'fixed',
-      bottom: '16px',
-      left: '16px',
-      zIndex: 9999,
-      width: 'min(360px, calc(100vw - 32px))',
-      background: 'rgba(23, 23, 35, 0.98)',
-      backdropFilter: 'blur(16px)',
-      WebkitBackdropFilter: 'blur(16px)',
-      border: '1px solid rgba(99, 102, 241, 0.5)',
-      boxShadow: '0 20px 40px rgba(0,0,0,0.5), 0 0 20px rgba(99, 102, 241, 0.3)',
-      borderRadius: '20px',
-      padding: '16px 20px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '12px',
-      animation: 'slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1)'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: '10px',
-            background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',
+    <div
+      style={{
+        position: 'fixed',
+        bottom: '84px',
+        left: '16px',
+        zIndex: 9999,
+        width: 'min(370px, calc(100vw - 32px))',
+        background: 'linear-gradient(145deg, rgba(15, 23, 42, 0.97) 0%, rgba(30, 27, 75, 0.97) 100%)',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
+        border: '1px solid rgba(129, 140, 248, 0.5)',
+        boxShadow: '0 20px 44px rgba(0, 0, 0, 0.5), 0 0 24px rgba(79, 70, 229, 0.3)',
+        borderRadius: '22px',
+        padding: '16px 18px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '12px',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div
+          style={{
+            width: '38px',
+            height: '38px',
+            borderRadius: '12px',
+            background: 'linear-gradient(135deg, #4f46e5, #0ea5e9)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             color: '#fff',
-            fontSize: '1.2rem'
-          }}>
-            <HiOutlineSparkles />
-          </div>
-          <div>
-            <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 700, color: '#fff' }}>
-              به‌روزرسانی جدید سرور آماده است
-            </h4>
-            <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-              نسخه {remoteInfo?.build?.substring(0, 7) || 'جدید'}
-            </span>
-          </div>
+            fontSize: '1.2rem',
+            flexShrink: 0,
+          }}
+        >
+          <HiOutlineSparkles />
+        </div>
+        <div style={{ minWidth: 0 }}>
+          <h4 style={{ margin: 0, fontSize: '0.94rem', fontWeight: 800, color: '#fff' }}>
+            به‌روزرسانی جدید سرور آماده است
+          </h4>
+          <span style={{ fontSize: '0.75rem', color: '#cbd5e1' }}>
+            نسخه {remoteInfo?.build?.substring(0, 7) || 'جدید'}
+            {remoteInfo?.size ? ` • ${(remoteInfo.size / (1024 * 1024)).toFixed(1)} MB` : ''}
+          </span>
         </div>
       </div>
 
       {remoteInfo?.commit_message && (
-        <div style={{
-          fontSize: '0.8rem',
-          color: '#cbd5e1',
-          background: 'rgba(255,255,255,0.05)',
-          padding: '8px 12px',
-          borderRadius: '8px',
-          borderRight: '3px solid #6366f1'
-        }}>
+        <div
+          style={{
+            fontSize: '0.8rem',
+            color: '#e2e8f0',
+            background: 'rgba(255,255,255,0.06)',
+            padding: '8px 12px',
+            borderRadius: '10px',
+            borderRight: '3px solid #38bdf8',
+          }}
+        >
           {remoteInfo.commit_message}
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         <button
-          onClick={handleDownloadApk}
-          style={{
-            flex: 1,
-            background: 'linear-gradient(135deg, #10b981, #059669)',
-            color: '#fff',
-            border: 'none',
-            borderRadius: '12px',
-            padding: '10px 14px',
-            fontWeight: 600,
-            fontSize: '0.82rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px'
-          }}
-        >
-          <HiOutlineArrowDownTray style={{ fontSize: '1.1rem' }} />
-          دانلود APK جدید
-        </button>
-
-        <button
+          type="button"
           onClick={handleApplyUpdate}
           disabled={isUpdating}
           style={{
             flex: 1,
-            background: 'linear-gradient(135deg, #4f46e5, #3b82f6)',
+            minWidth: '130px',
+            background: 'linear-gradient(135deg, #4f46e5, #0ea5e9)',
             color: '#fff',
             border: 'none',
             borderRadius: '12px',
             padding: '10px 14px',
-            fontWeight: 600,
+            fontWeight: 700,
             fontSize: '0.82rem',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '6px'
+            gap: '6px',
           }}
         >
           <HiOutlineArrowPath className={isUpdating ? 'spin' : ''} style={{ fontSize: '1.1rem' }} />
-          {isUpdating ? 'در حال اعمال...' : 'اعمال OTA'}
+          {isUpdating ? 'در حال نصب...' : 'دریافت و نصب OTA'}
         </button>
 
         <button
-          onClick={() => setDismissed(true)}
+          type="button"
+          onClick={handleDownloadApk}
           style={{
-            background: 'rgba(255,255,255,0.08)',
-            color: '#94a3b8',
+            background: 'linear-gradient(135deg, #10b981, #059669)',
+            color: '#fff',
             border: 'none',
             borderRadius: '12px',
             padding: '10px 12px',
-            fontSize: '0.82rem',
-            cursor: 'pointer'
+            fontWeight: 700,
+            fontSize: '0.78rem',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '5px',
+          }}
+        >
+          <HiOutlineArrowDownTray style={{ fontSize: '1.05rem' }} />
+          APK
+        </button>
+
+        {isNative && isCustomBundle && (
+          <button
+            type="button"
+            onClick={handleRollback}
+            style={{
+              background: 'rgba(244, 63, 94, 0.16)',
+              color: '#fda4af',
+              border: '1px solid rgba(244, 63, 94, 0.35)',
+              borderRadius: '12px',
+              padding: '10px 10px',
+              fontSize: '0.75rem',
+              cursor: 'pointer',
+            }}
+          >
+            بازگشت
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setDismissed(true)}
+          style={{
+            background: 'rgba(255,255,255,0.08)',
+            color: '#cbd5e1',
+            border: 'none',
+            borderRadius: '12px',
+            padding: '10px 12px',
+            fontSize: '0.8rem',
+            cursor: 'pointer',
           }}
         >
           بعداً
