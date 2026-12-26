@@ -8,6 +8,7 @@ import Header from '../../components/layout/Header';
 import MobileBottomNav from '../../components/layout/MobileBottomNav';
 import MandatoryAnnouncementModal from '../../components/announcements/MandatoryAnnouncementModal';
 import AutoUpdateChecker from '../../components/system/AutoUpdateChecker';
+import BrandLogo from '../../components/ui/BrandLogo';
 import toast, { Toaster, ToastBar } from 'react-hot-toast';
 
 export default function DashboardLayout({ children }) {
@@ -143,8 +144,11 @@ export default function DashboardLayout({ children }) {
           gap: '16px',
         }}
       >
-        <div className="spinner"></div>
-        <p style={{ color: 'var(--text-tertiary)', fontSize: '0.875rem' }}>در حال بارگذاری سامانه هوشمند ادوکانکت...</p>
+        <div style={{ filter: 'drop-shadow(0 10px 22px rgba(19, 17, 56, 0.25))' }}>
+          <BrandLogo size={58} />
+        </div>
+        <div className="spinner" style={{ width: 28, height: 28 }}></div>
+        <p style={{ color: 'var(--text-tertiary)', fontSize: '0.86rem', fontWeight: 600 }}>در حال بارگذاری سامانه هوشمند ادوکانکت...</p>
       </div>
     );
   }

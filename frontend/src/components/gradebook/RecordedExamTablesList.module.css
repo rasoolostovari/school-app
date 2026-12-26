@@ -37,12 +37,14 @@
 .examCard {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 16px;
+  border-radius: 20px;
   overflow: hidden;
+  box-shadow: var(--shadow-xs);
 }
 
 .examCardHighlight {
-  border-color: #4f46e5;
+  border-color: var(--gold-500);
+  box-shadow: var(--shadow-sm), var(--glow-gold);
 }
 
 .examHeader {
@@ -51,9 +53,9 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 14px 18px;
+  padding: 15px 18px;
   border-bottom: 1px solid var(--border-color);
-  background: var(--bg-secondary, rgba(148, 163, 184, 0.04));
+  background: var(--bg-subtle);
 }
 
 .examIdentity {

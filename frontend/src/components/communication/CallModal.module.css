@@ -13,13 +13,13 @@
 
 .callCard {
   width: 100%;
-  max-width: 900px;
+  max-width: 920px;
   height: 640px;
   max-height: 92vh;
-  background: #090d16;
-  border: 1px solid rgba(99, 102, 241, 0.35);
-  border-radius: var(--radius-2xl);
-  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.9), 0 0 40px rgba(99, 102, 241, 0.15);
+  background: #070b14;
+  border: 1px solid rgba(216, 178, 90, 0.34);
+  border-radius: 26px;
+  box-shadow: 0 32px 75px -16px rgba(0, 0, 0, 0.92), 0 0 44px rgba(19, 25, 54, 0.55), inset 0 1px 0 rgba(243, 223, 162, 0.2);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -112,17 +112,18 @@
 }
 
 .remoteAvatar {
-  width: 110px;
-  height: 110px;
+  width: 114px;
+  height: 114px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
-  color: white;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 60%, #c59b38 100%);
+  color: #f6e7bc;
+  border: 2px solid rgba(243, 223, 162, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 2.75rem;
-  font-weight: 800;
-  box-shadow: 0 0 35px rgba(79, 70, 229, 0.45);
+  font-weight: 850;
+  box-shadow: 0 0 0 8px rgba(216, 178, 90, 0.08), 0 0 40px rgba(67, 56, 202, 0.38);
   margin-bottom: 20px;
   z-index: 2;
 }
@@ -177,7 +178,7 @@
 
 .audioBar {
   width: 5px;
-  background: linear-gradient(to top, #4f46e5, #38bdf8);
+  background: linear-gradient(to top, #3730a3, #d8b25a);
   border-radius: 3px;
   transition: height 0.15s ease-in-out;
 }

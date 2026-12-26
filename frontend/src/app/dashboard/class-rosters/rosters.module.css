@@ -16,9 +16,21 @@
   gap: var(--space-4);
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-2xl);
-  padding: 24px;
+  border-radius: 24px;
+  padding: 24px 28px;
   box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
+}
+
+.header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
 }
 
 .headerInfo h1 {
@@ -49,19 +61,23 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.1) 0%, rgba(14, 165, 233, 0.1) 100%);
-  border: 1px solid rgba(99, 102, 241, 0.3);
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
   padding: 14px 20px;
-  border-radius: var(--radius-xl);
+  border-radius: 18px;
   color: var(--text-primary);
-  font-size: 0.875rem;
-  line-height: 1.6;
+  font-size: 0.86rem;
+  line-height: 1.65;
 }
 
 .dbNoticeIcon {
-  font-size: 1.5rem;
-  color: #6366f1;
+  font-size: 1.45rem;
+  color: var(--gold-600);
   flex-shrink: 0;
+}
+
+[data-theme='dark'] .dbNoticeIcon {
+  color: #f3dfa2;
 }
 
 /* Class Tabs / Selector Bar */
@@ -90,16 +106,16 @@
 }
 
 .classTab:hover {
-  background: var(--bg-hover);
+  background: var(--bg-subtle);
   color: var(--text-primary);
-  border-color: #6366f1;
+  border-color: var(--gold-border);
 }
 
 .classTabActive {
-  background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
-  color: white !important;
-  border-color: #4f46e5;
-  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.3);
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  color: #ffffff !important;
+  border-color: rgba(216, 178, 90, 0.38);
+  box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.4);
 }
 
 .classTabBadge {

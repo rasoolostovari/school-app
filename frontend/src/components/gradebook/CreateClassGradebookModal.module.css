@@ -15,9 +15,10 @@
   width: 100%;
   max-width: 780px;
   max-height: 92vh;
-  background: #ffffff;
-  border-radius: 18px;
-  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.35);
+  background: var(--bg-card);
+  border: 1px solid var(--gold-border);
+  border-radius: 24px;
+  box-shadow: 0 28px 70px -16px rgba(7, 10, 18, 0.55);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -28,9 +29,9 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 20px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
+  padding: 20px 22px;
+  border-bottom: 1px solid rgba(216, 178, 90, 0.25);
+  background: linear-gradient(135deg, #0b1024 0%, #191d4a 65%, #231942 100%);
 }
 
 .headerTitle {
@@ -41,7 +42,7 @@
 
 .headerIcon {
   font-size: 1.55rem;
-  color: #4f46e5;
+  color: #f3dfa2;
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -50,23 +51,23 @@
   margin: 0 0 4px;
   font-size: 1.08rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #ffffff;
 }
 
 .headerTitle p {
   margin: 0;
   font-size: 0.82rem;
-  color: #475569;
+  color: rgba(226, 232, 240, 0.78);
   line-height: 1.65;
 }
 
 .closeBtn {
   width: 34px;
   height: 34px;
-  border-radius: 9px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #475569;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -75,8 +76,8 @@
 }
 
 .closeBtn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
 }
 
 .formBody {

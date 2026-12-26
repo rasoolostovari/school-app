@@ -120,8 +120,10 @@ export default function CoursesEnrollmentPage() {
       <div
         className="glass-bento"
         style={{
-          background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.12) 0%, rgba(6, 182, 212, 0.08) 100%)',
-          borderColor: 'rgba(99, 102, 241, 0.28)',
+          background: 'linear-gradient(135deg, #0b1024 0%, #191d4a 58%, #231942 100%)',
+          borderColor: 'rgba(216, 178, 90, 0.34)',
+          boxShadow: '0 22px 50px -18px rgba(9, 14, 31, 0.45)',
+          color: '#ffffff',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -135,22 +137,22 @@ export default function CoursesEnrollmentPage() {
               width: '54px',
               height: '54px',
               borderRadius: '16px',
-              background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',
-              color: '#fff',
+              background: 'rgba(243, 223, 162, 0.14)',
+              border: '1px solid rgba(243, 223, 162, 0.36)',
+              color: '#f3dfa2',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: '1.65rem',
-              boxShadow: '0 8px 20px -4px rgba(79, 70, 229, 0.45)',
             }}
           >
             <HiOutlineBuildingLibrary />
           </div>
           <div>
-            <h1 style={{ fontSize: '1.45rem', fontWeight: 900, marginBottom: '4px' }}>
+            <h1 style={{ fontSize: '1.45rem', fontWeight: 900, marginBottom: '4px', color: '#ffffff' }}>
               انتخاب واحد و دروس سال تحصیلی
             </h1>
-            <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+            <p style={{ fontSize: '0.875rem', color: 'rgba(226, 232, 240, 0.82)' }}>
               مدیریت واحدهای درسی، عضویت سریع در کلاس‌های مدرسه و مشاهده وضعیت واحدها
             </p>
           </div>
@@ -164,12 +166,12 @@ export default function CoursesEnrollmentPage() {
           <input
             type="text"
             className="input"
-            style={{ width: '210px', padding: '10px 14px', fontSize: '0.85rem' }}
+            style={{ width: '210px', padding: '10px 14px', fontSize: '0.85rem', background: 'rgba(255,255,255,0.1)', borderColor: 'rgba(255,255,255,0.2)', color: '#ffffff' }}
             placeholder="کد دعوت کلاس (مثلاً CLS-101)"
             value={joinCodeInput}
             onChange={(e) => setJoinCodeInput(e.target.value)}
           />
-          <button type="submit" className="btn btn-primary" disabled={joiningClass}>
+          <button type="submit" className="btn btn-gold" disabled={joiningClass}>
             <HiOutlinePlusCircle />
             <span>{joiningClass ? 'در حال ثبت...' : 'عضویت با کد کلاس'}</span>
           </button>

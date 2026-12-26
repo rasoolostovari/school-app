@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import useAuthStore from '../stores/authStore';
+import BrandLogo from '../components/ui/BrandLogo';
 
 export default function Home() {
   const router = useRouter();
@@ -55,9 +56,12 @@ export default function Home() {
       minHeight: '100dvh',
       background: 'var(--color-bg-primary)',
     }}>
-      <div style={{ textAlign: 'center' }}>
-        <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🎓</div>
-        <div className="skeleton" style={{ width: 120, height: 20, margin: '0 auto' }}></div>
+      <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
+        <div style={{ filter: 'drop-shadow(0 12px 24px rgba(19, 17, 56, 0.28))' }}>
+          <BrandLogo size={68} />
+        </div>
+        <div style={{ fontWeight: 900, fontSize: '1.35rem', letterSpacing: '-0.03em', color: 'var(--text-primary)' }}>EduConnect</div>
+        <div className="spinner" style={{ width: 26, height: 26 }}></div>
       </div>
     </div>
   );

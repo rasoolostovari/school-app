@@ -15,9 +15,21 @@
   gap: var(--space-4);
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-2xl);
-  padding: var(--space-5) var(--space-6);
+  border-radius: 24px;
+  padding: 22px 26px;
   box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
+}
+
+.header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
 }
 
 .titleArea {
@@ -27,11 +39,12 @@
 }
 
 .titleIcon {
-  font-size: 1.75rem;
-  color: var(--primary-500);
-  background: rgba(99, 102, 241, 0.12);
+  font-size: 1.65rem;
+  color: #f3dfa2;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  border: 1px solid var(--gold-border);
   padding: 10px;
-  border-radius: var(--radius-xl);
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -65,13 +78,13 @@
 
 .classSelect {
   padding: 10px 18px;
-  background: var(--bg-card-secondary, rgba(255, 255, 255, 0.05));
+  background: var(--bg-subtle);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-xl);
+  border-radius: 13px;
   color: var(--text-primary);
   font-family: inherit;
   font-weight: 700;
-  font-size: 0.938rem;
+  font-size: 0.9rem;
   cursor: pointer;
   outline: none;
   transition: all var(--transition-fast);
@@ -156,7 +169,7 @@
 }
 
 .tabBtn:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--bg-subtle);
   color: var(--text-primary);
 }
 
@@ -213,7 +226,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
   padding: 6px 12px;
@@ -249,7 +262,7 @@
 
 .matrixTable th {
   padding: 14px 18px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--bg-subtle);
   font-weight: 800;
   color: var(--text-tertiary);
   border-bottom: 1px solid var(--border-color);
@@ -267,7 +280,7 @@
 }
 
 .matrixTable tr:hover td {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg-subtle);
 }
 
 .studentCell {
@@ -373,7 +386,7 @@
   border-radius: var(--radius-lg);
   font-size: 0.813rem;
   font-weight: 700;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   cursor: pointer;
@@ -470,7 +483,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--space-4);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--bg-subtle);
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-xl);
   border: 1px solid var(--border-color);
@@ -490,7 +503,7 @@
 }
 
 .sheetTable th {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg-subtle);
   font-weight: 800;
   color: var(--text-secondary);
 }

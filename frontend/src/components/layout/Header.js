@@ -485,68 +485,96 @@ export default function Header({ onToggleMobileMenu }) {
       {/* AI Assistant Modal */}
       {showAiModal && (
         <div
+          className={styles.aiModalBackdrop}
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(15, 23, 42, 0.65)',
-            backdropFilter: 'blur(6px)',
+            background: 'rgba(7, 10, 18, 0.68)',
+            backdropFilter: 'blur(10px)',
+            WebkitBackdropFilter: 'blur(10px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 1000,
+            zIndex: 99999,
             padding: '16px',
             animation: 'fadeIn 0.2s ease',
           }}
           onClick={() => setShowAiModal(false)}
         >
           <div
+            className={styles.aiModalCard}
             style={{
               background: 'var(--bg-card)',
               width: '100%',
-              maxWidth: '600px',
-              borderRadius: 'var(--radius-2xl)',
-              border: '1px solid rgba(168, 85, 247, 0.3)',
-              boxShadow: '0 20px 50px -10px rgba(168, 85, 247, 0.3)',
-              padding: '24px',
+              maxWidth: '610px',
+              borderRadius: '24px',
+              border: '1px solid var(--gold-border)',
+              boxShadow: '0 28px 70px -16px rgba(7, 10, 18, 0.52), 0 0 0 1px rgba(216, 178, 90, 0.12)',
+              overflow: 'hidden',
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #0b1024 0%, #1d2257 60%, #2b1d4e 100%)',
+                padding: '20px 24px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                borderBottom: '1px solid rgba(216, 178, 90, 0.28)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <div
                   style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '12px',
-                    background: 'linear-gradient(135deg, #a855f7, #6366f1)',
+                    width: '42px',
+                    height: '42px',
+                    borderRadius: '13px',
+                    background: 'rgba(243, 223, 162, 0.14)',
+                    border: '1px solid rgba(243, 223, 162, 0.38)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: 'white',
-                    fontSize: '1.15rem',
+                    color: '#f3dfa2',
+                    fontSize: '1.25rem',
                   }}
                 >
                   <HiOutlineSparkles />
                 </div>
                 <div>
-                  <h3 style={{ fontSize: '1.125rem', fontWeight: 800 }}>دستیار هوشمند آموزشی ادوکانکت</h3>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                  <h3 style={{ fontSize: '1.08rem', fontWeight: 800, color: '#ffffff', margin: 0 }}>
+                    دستیار هوشمند آموزشی ادوکانکت
+                  </h3>
+                  <span style={{ fontSize: '0.75rem', color: 'rgba(226, 232, 240, 0.78)' }}>
                     تولید خودکار سوالات آزمون، متن اطلاعیه و تکالیف هوشمند
                   </span>
                 </div>
               </div>
               <button
                 type="button"
-                style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: '1.25rem' }}
+                aria-label="بستن"
+                style={{
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  borderRadius: '10px',
+                  width: '34px',
+                  height: '34px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#e2e8f0',
+                  cursor: 'pointer',
+                  fontSize: '1.15rem',
+                }}
                 onClick={() => setShowAiModal(false)}
               >
                 <HiOutlineXMark />
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '22px 24px' }}>
               <div>
-                <label style={{ fontSize: '0.8125rem', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
+                <label style={{ fontSize: '0.8rem', fontWeight: 700, display: 'block', marginBottom: '8px', color: 'var(--text-secondary)' }}>
                   نوع محتوای مورد نیاز:
                 </label>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -575,7 +603,7 @@ export default function Header({ onToggleMobileMenu }) {
               </div>
 
               <div>
-                <label style={{ fontSize: '0.8125rem', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
+                <label style={{ fontSize: '0.8rem', fontWeight: 700, display: 'block', marginBottom: '8px', color: 'var(--text-secondary)' }}>
                   مبحث درسی یا موضوع مورد نظر:
                 </label>
                 <input
@@ -589,10 +617,10 @@ export default function Header({ onToggleMobileMenu }) {
 
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-gold"
                 onClick={handleGenerateAi}
                 disabled={generatingAi}
-                style={{ background: 'linear-gradient(135deg, #a855f7 0%, #6366f1 100%)' }}
+                style={{ padding: '12px 20px', fontSize: '0.92rem' }}
               >
                 <HiOutlineSparkles />
                 <span>{generatingAi ? 'در حال پردازش هوش مصنوعی...' : 'تولید محتوا با هوش مصنوعی'}</span>
@@ -601,21 +629,21 @@ export default function Header({ onToggleMobileMenu }) {
               {aiResult && (
                 <div
                   style={{
-                    background: 'var(--bg-hover)',
-                    borderRadius: 'var(--radius-xl)',
+                    background: 'var(--bg-subtle)',
+                    borderRadius: '16px',
                     padding: '16px',
-                    border: '1px solid rgba(168, 85, 247, 0.25)',
+                    border: '1px solid var(--gold-border)',
                     position: 'relative',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#c084fc' }}>پاسخ هوش مصنوعی:</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--gold-600)' }}>✨ پاسخ دستیار هوشمند:</span>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={handleCopyAiResult}
                       title="کپی در حافظه"
-                      style={{ padding: '4px 10px', fontSize: '0.75rem' }}
+                      style={{ padding: '4px 10px', fontSize: '0.74rem' }}
                     >
                       <HiOutlineDocumentDuplicate />
                       <span>کپی متن</span>
@@ -625,9 +653,9 @@ export default function Header({ onToggleMobileMenu }) {
                     style={{
                       fontFamily: 'inherit',
                       whiteSpace: 'pre-line',
-                      fontSize: '0.875rem',
+                      fontSize: '0.86rem',
                       color: 'var(--text-primary)',
-                      lineHeight: 1.7,
+                      lineHeight: 1.75,
                     }}
                   >
                     {aiResult}

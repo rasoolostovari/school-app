@@ -1,0 +1,234 @@
+.wrapper {
+  margin-bottom: 18px;
+  position: relative;
+  z-index: 2;
+}
+
+.statusBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  font-size: 0.74rem;
+  transition: all 0.2s ease;
+  flex-wrap: wrap;
+}
+
+.statusOnline {
+  background: rgba(5, 150, 105, 0.08);
+  border-color: rgba(5, 150, 105, 0.24);
+  color: #065f46;
+}
+
+[data-theme='dark'] .statusOnline {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.3);
+  color: #a7f3d0;
+}
+
+.statusChecking {
+  background: rgba(67, 56, 202, 0.07);
+  border-color: rgba(67, 56, 202, 0.2);
+  color: #312e81;
+}
+
+[data-theme='dark'] .statusChecking {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(129, 140, 248, 0.28);
+  color: #c7d2fe;
+}
+
+.statusOffline {
+  background: rgba(217, 119, 6, 0.09);
+  border-color: rgba(217, 119, 6, 0.28);
+  color: #92400e;
+}
+
+[data-theme='dark'] .statusOffline {
+  background: rgba(245, 158, 11, 0.13);
+  border-color: rgba(245, 158, 11, 0.3);
+  color: #fde68a;
+}
+
+.statusInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.statusDotWrap {
+  position: relative;
+  display: inline-flex;
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+}
+
+.dotOnline {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+.dotOffline {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+
+.statusText {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  line-height: 1.4;
+}
+
+.pingPill {
+  font-size: 0.65rem;
+  font-family: var(--font-latin), monospace;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+[data-theme='dark'] .pingPill {
+  color: #6ee7b7;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.actionBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.actionBtn:hover {
+  border-color: var(--gold-border);
+  background: var(--bg-card-hover);
+}
+
+.configPanel {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.configInput {
+  flex: 1;
+  min-width: 190px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-latin), monospace;
+  font-size: 0.76rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.configInput:focus {
+  border-color: var(--primary-500);
+  box-shadow: 0 0 0 3px rgba(67, 56, 202, 0.12);
+}
+
+.configBtns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.saveBtn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s ease;
+}
+
+.saveBtn:hover {
+  opacity: 0.92;
+}
+
+.resetBtn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.resetBtn:hover {
+  background: var(--bg-subtle-hover);
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  .actionBtn {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 0.74rem;
+  }
+}
+
+.spin {
+  animation: ecSpin 1s linear infinite;
+}
+
+@keyframes ecSpin {
+  to { transform: rotate(360deg); }
+}

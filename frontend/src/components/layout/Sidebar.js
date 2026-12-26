@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuthStore } from '@/stores/authStore';
 import api from '@/lib/api';
+import BrandLogo from '@/components/ui/BrandLogo';
 import {
   HiOutlineHome,
   HiOutlineAcademicCap,
@@ -240,7 +241,9 @@ export default function Sidebar({ isOpen, onClose }) {
             className={styles.brand}
             onClick={(e) => handleNavClick(e, '/dashboard/')}
           >
-            <div className={styles.brandIcon}>🎓</div>
+            <div className={styles.brandIcon}>
+              <BrandLogo size={42} />
+            </div>
             <div className={styles.brandTextWrap}>
               <div className={styles.brandName}>EduConnect</div>
               <div className={styles.brandSub}>

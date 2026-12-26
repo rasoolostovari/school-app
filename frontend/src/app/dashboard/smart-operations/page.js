@@ -327,22 +327,31 @@ export default function SmartOperationsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/70 text-slate-900 p-4 md:p-6" dir="rtl">
-      {/* Top Modern Gradient Workspace Header */}
+    <div className="p-2 md:p-4" style={{ color: 'var(--text-primary)' }} dir="rtl">
+      {/* Top Architectural Midnight Workspace Header */}
       <div
         className="rounded-3xl p-6 md:p-7 mb-6 text-white shadow-xl relative overflow-hidden"
         style={{
-          background: 'linear-gradient(135deg, #1e1b4b 0%, #0f172a 55%, #064e3b 100%)',
+          background: 'linear-gradient(135deg, #0b1024 0%, #191d4a 55%, #231942 100%)',
+          border: '1px solid rgba(216, 178, 90, 0.34)',
+          boxShadow: '0 22px 50px -18px rgba(9, 14, 31, 0.48), inset 0 1px 0 rgba(243, 223, 162, 0.24)',
         }}
       >
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 relative z-10">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-bold mb-2.5">
-              <HiOutlineSparkles className="w-4 h-4 text-indigo-300" />
+            <div
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold mb-2.5"
+              style={{
+                background: 'rgba(216, 178, 90, 0.14)',
+                border: '1px solid rgba(243, 223, 162, 0.34)',
+                color: '#f3dfa2',
+              }}
+            >
+              <HiOutlineSparkles className="w-4 h-4" />
               <span>ستاد هوشمند عملیات مدرسه • زیرساخت بومی آموزش و پرورش ایران</span>
             </div>
             <h1 className="text-xl md:text-2xl font-black text-white flex items-center gap-2.5">
-              <HiOutlineCpuChip className="w-8 h-8 text-emerald-400 shrink-0" />
+              <HiOutlineCpuChip className="w-8 h-8 shrink-0" style={{ color: '#f3dfa2' }} />
               <span>مرکز یکپارچه سیدا، تبدیل اسناد کاغذی به دیجیتال (AI)، شاپرک و پیامک خدماتی</span>
             </h1>
             <p className="text-sm text-slate-300 mt-1.5 max-w-3xl leading-relaxed">

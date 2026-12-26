@@ -52,8 +52,8 @@
 .childCard:hover {
   transform: translateY(-4px);
   background: var(--bg-card-hover);
-  border-color: rgba(255, 255, 255, 0.25);
-  box-shadow: var(--shadow-lg), var(--glow-primary);
+  border-color: var(--gold-border);
+  box-shadow: var(--shadow-lg), var(--glow-gold);
 }
 
 .childHeader {
@@ -63,18 +63,18 @@
 }
 
 .childAvatar {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-full);
-  background: linear-gradient(135deg, #6366f1 0%, #06b6d4 100%);
-  color: white;
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  color: #f3dfa2;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.5rem;
-  font-weight: 800;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 4px 18px rgba(99, 102, 241, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.4);
+  font-weight: 850;
+  border: 1.5px solid var(--gold-border);
+  box-shadow: 0 8px 20px -6px rgba(19, 25, 54, 0.4);
 }
 
 .childName {
@@ -93,7 +93,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-3);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg-subtle);
   backdrop-filter: blur(12px);
   padding: var(--space-4);
   border-radius: var(--radius-2xl);
@@ -113,10 +113,14 @@
 }
 
 .metricValSuccess {
-  color: #34d399;
+  color: #047857;
   font-size: 1.25rem;
   font-weight: 800;
-  font-family: monospace;
+  font-family: var(--font-latin), monospace;
+}
+
+[data-theme='dark'] .metricValSuccess {
+  color: #6ee7b7;
 }
 
 .metricValPrimary {

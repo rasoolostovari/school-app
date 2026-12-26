@@ -13,6 +13,23 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 1rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 24px;
+  padding: 22px 26px;
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
+}
+
+.pageHeader::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
 }
 
 .pageTitle {
@@ -20,15 +37,15 @@
   align-items: center;
   gap: 0.6rem;
   font-size: 1.5rem;
-  font-weight: 700;
-  color: #0f172a;
+  font-weight: 850;
+  color: var(--text-primary);
   margin: 0;
 }
 
 .pageSubtitle {
   margin: 0.35rem 0 0;
-  color: #64748b;
-  font-size: 0.92rem;
+  color: var(--text-tertiary);
+  font-size: 0.88rem;
 }
 
 .headerActions {
@@ -52,33 +69,37 @@
 }
 
 .btnPrimary {
-  background: #4f46e5;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
   color: #ffffff;
-  padding: 0.65rem 1.15rem;
-  font-size: 0.92rem;
+  padding: 0.65rem 1.2rem;
+  font-size: 0.9rem;
+  box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.38);
 }
 
 .btnPrimary:hover:not(:disabled) {
-  background: #4338ca;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px -6px rgba(19, 25, 54, 0.48);
 }
 
 .btnPrimarySm {
-  background: #4f46e5;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
   color: #ffffff;
   padding: 0.45rem 0.9rem;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
 }
 
 .btnSecondary {
-  background: #f1f5f9;
-  color: #1e293b;
+  background: var(--bg-card);
+  color: var(--text-primary);
   padding: 0.65rem 1.1rem;
-  font-size: 0.92rem;
-  border: 1px solid #e2e8f0;
+  font-size: 0.9rem;
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-xs);
 }
 
 .btnSecondary:hover:not(:disabled) {
-  background: #e2e8f0;
+  background: var(--bg-subtle);
+  border-color: var(--gold-border);
 }
 
 /* Folders */
@@ -93,27 +114,28 @@
 }
 
 .folderCard {
-  background: #ffffff;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 1rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  padding: 1.05rem;
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
+  box-shadow: var(--shadow-xs);
 }
 
 .folderCard:hover {
-  border-color: var(--folder-accent, #6366f1);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+  border-color: var(--gold-border);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-md);
 }
 
 .folderCardActive {
-  border-color: var(--folder-accent, #4f46e5);
-  background: #f8faff;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  border-color: var(--gold-500);
+  background: linear-gradient(145deg, var(--gold-soft), var(--bg-card) 55%);
+  box-shadow: 0 0 0 3px var(--gold-soft);
 }
 
 .folderCardTop {

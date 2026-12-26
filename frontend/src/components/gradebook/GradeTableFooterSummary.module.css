@@ -71,21 +71,22 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 15px;
-  border-radius: 10px;
-  border: 1px solid #4f46e5;
-  background: rgba(79, 70, 229, 0.08);
-  color: #4f46e5;
+  padding: 9px 16px;
+  border-radius: 11px;
+  border: 1px solid rgba(216, 178, 90, 0.42);
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  color: #f6e7bc;
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
-  transition: background 0.15s ease, color 0.15s ease;
+  box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.35);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
 
 .pdfBtn:hover:not(:disabled) {
-  background: #4f46e5;
-  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px -6px rgba(19, 25, 54, 0.48);
 }
 
 .pdfBtn:disabled {

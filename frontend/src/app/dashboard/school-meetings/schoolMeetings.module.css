@@ -9,16 +9,19 @@
 
 /* Top Live Webinar Hero Banner */
 .webinarHero {
-  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #0f172a 100%);
+  background: linear-gradient(135deg, #0b1024 0%, #191d4a 55%, #231942 100%);
   color: #ffffff;
-  border-radius: 18px;
-  padding: 1.5rem 1.75rem;
+  border: 1px solid rgba(216, 178, 90, 0.32);
+  border-radius: 26px;
+  padding: 28px 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 1.25rem;
-  box-shadow: 0 14px 32px rgba(30, 27, 75, 0.22);
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 22px 50px -18px rgba(9, 14, 31, 0.5), inset 0 1px 0 rgba(243, 223, 162, 0.22);
 }
 
 .webinarHeroText {
@@ -36,12 +39,13 @@
 .heroTitleRow h1 {
   margin: 0;
   font-size: 1.45rem;
-  font-weight: 800;
+  font-weight: 850;
+  color: #ffffff;
 }
 
 .heroIcon {
   font-size: 1.7rem;
-  color: #38bdf8;
+  color: #f3dfa2;
 }
 
 .webinarHeroText p {
@@ -123,15 +127,17 @@
   font-size: 1.2rem;
 }
 
-/* Notice Board */
+/* Notice Board (Light & Dark Adapted) */
 .noticeBoardCard {
-  background: #fffbeb;
-  border: 1.5px solid #fde68a;
-  border-radius: 16px;
-  padding: 1.25rem 1.4rem;
+  background: var(--bg-card);
+  border: 1px solid var(--gold-border);
+  border-right: 4px solid var(--gold-500);
+  border-radius: 22px;
+  padding: 1.4rem 1.5rem;
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  box-shadow: var(--shadow-sm);
 }
 
 .sectionHeader {
@@ -142,9 +148,9 @@
 
 .sectionTitle {
   margin: 0;
-  font-size: 1.12rem;
-  font-weight: 700;
-  color: #78350f;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--text-primary);
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -154,10 +160,10 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
-  background: #ffffff;
-  border: 1px solid #fde68a;
-  border-radius: 12px;
-  padding: 0.9rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 1rem;
 }
 
 .noticeFormRow {
@@ -189,14 +195,15 @@
 }
 
 .noticeItem {
-  background: #ffffff;
-  border: 1px solid #f3e8c8;
-  border-radius: 12px;
-  padding: 0.85rem 1rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color-light);
+  border-radius: 14px;
+  padding: 0.9rem 1.1rem;
 }
 
 .noticePinned {
-  border-right: 4px solid #f59e0b;
+  border-right: 4px solid var(--gold-500);
+  background: linear-gradient(to left, var(--gold-soft), var(--bg-subtle) 45%);
 }
 
 .noticeItemTop {
@@ -212,23 +219,23 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.45rem;
-  color: #0f172a;
+  color: var(--text-primary);
 }
 
 .pinIcon {
-  color: #d97706;
+  color: var(--gold-500);
 }
 
 .noticeDate {
-  font-size: 0.78rem;
-  color: #64748b;
+  font-size: 0.76rem;
+  color: var(--text-tertiary);
 }
 
 .noticeContent {
   margin: 0;
-  color: #334155;
-  font-size: 0.92rem;
-  line-height: 1.65;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.7;
   white-space: pre-wrap;
 }
 
@@ -260,49 +267,66 @@
   gap: 0.45rem;
   padding: 0.65rem 1rem;
   border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-  color: #334155;
-  font-weight: 600;
-  font-size: 0.9rem;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-weight: 700;
+  font-size: 0.88rem;
   cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.mediaTabBtn:hover {
+  border-color: var(--gold-border);
+  color: var(--text-primary);
 }
 
 .mediaTabActive {
-  background: #4f46e5;
-  border-color: #4f46e5;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  border-color: rgba(216, 178, 90, 0.35);
   color: #ffffff;
+  box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.38);
 }
 
 .tabCountBadge {
-  font-size: 0.76rem;
-  padding: 0.1rem 0.45rem;
+  font-size: 0.74rem;
+  padding: 0.1rem 0.5rem;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.12);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
 }
 
 .mediaTabActive .tabCountBadge {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(243, 223, 162, 0.22);
+  color: #f6e7bc;
 }
 
 .itemsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 1.15rem;
 }
 
 .itemCard {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.itemCard:hover {
+  transform: translateY(-3px);
+  border-color: var(--gold-border);
+  box-shadow: var(--shadow-md);
 }
 
 .photoPreviewBox {
-  height: 170px;
-  background: #f1f5f9;
+  height: 175px;
+  background: var(--bg-subtle);
   cursor: pointer;
   overflow: hidden;
 }

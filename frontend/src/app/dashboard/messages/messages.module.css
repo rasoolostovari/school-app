@@ -54,9 +54,9 @@
 .tabNav {
   display: flex;
   border-bottom: 1px solid var(--border-color);
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--bg-subtle);
   padding: 6px;
-  gap: 4px;
+  gap: 5px;
 }
 
 .tabBtn {
@@ -82,9 +82,9 @@
 }
 
 .tabBtnActive {
-  background: var(--primary-600);
-  color: white;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  color: #ffffff;
+  box-shadow: 0 4px 12px -3px rgba(19, 25, 54, 0.35);
 }
 
 .searchBox {
@@ -117,8 +117,8 @@
 }
 
 .contactItemActive {
-  background: rgba(99, 102, 241, 0.12);
-  border-right-color: var(--primary-500);
+  background: linear-gradient(to left, var(--gold-soft), transparent 85%);
+  border-right-color: var(--gold-500);
 }
 
 .contactDetails {
@@ -143,24 +143,28 @@
 }
 
 .contactCodePill {
-  font-size: 0.6875rem;
-  padding: 1px 6px;
+  font-size: 0.67rem;
+  padding: 1px 7px;
   border-radius: var(--radius-full);
-  background: rgba(99, 102, 241, 0.15);
-  color: #a5b4fc;
-  border: 1px solid rgba(99, 102, 241, 0.25);
-  font-weight: 600;
+  background: var(--gold-soft);
+  color: var(--gold-600);
+  border: 1px solid var(--gold-border);
+  font-weight: 700;
+}
+
+[data-theme='dark'] .contactCodePill {
+  color: #f3dfa2;
 }
 
 .usernameBadge {
-  font-size: 0.6875rem;
+  font-size: 0.67rem;
   padding: 2px 8px;
   border-radius: var(--radius-full);
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(99, 102, 241, 0.22));
-  color: #38bdf8;
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(67, 56, 202, 0.08);
+  color: var(--primary-600);
+  border: 1px solid rgba(67, 56, 202, 0.22);
   font-weight: 700;
-  font-family: monospace, var(--font-family);
+  font-family: var(--font-latin), monospace;
   direction: ltr;
   display: inline-flex;
   align-items: center;
@@ -169,10 +173,15 @@
   transition: all var(--transition-fast);
 }
 
+[data-theme='dark'] .usernameBadge {
+  background: rgba(129, 140, 248, 0.14);
+  color: #c7d2fe;
+  border-color: rgba(129, 140, 248, 0.3);
+}
+
 .usernameBadge:hover {
-  background: rgba(56, 189, 248, 0.3);
-  border-color: #38bdf8;
-  color: #bae6fd;
+  background: rgba(67, 56, 202, 0.16);
+  border-color: var(--primary-500);
   transform: translateY(-1px);
 }
 
@@ -198,8 +207,8 @@
   display: flex;
   gap: 6px;
   padding: 8px 14px;
-  background: rgba(15, 23, 42, 0.35);
-  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color-light);
   overflow-x: auto;
 }
 
@@ -208,34 +217,39 @@
   align-items: center;
   gap: 5px;
   padding: 5px 10px;
-  border-radius: var(--radius-xl);
+  border-radius: 10px;
   border: 1px solid var(--border-color);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--bg-card);
   color: var(--text-secondary);
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: 0.74rem;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   transition: all var(--transition-fast);
 }
 
 .chatFilterPill:hover {
-  background: rgba(255, 255, 255, 0.09);
+  border-color: var(--gold-border);
   color: var(--text-primary);
 }
 
 .chatFilterPillActive {
-  background: var(--primary-600) !important;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%) !important;
   color: #ffffff !important;
-  border-color: var(--primary-500) !important;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
+  border-color: rgba(216, 178, 90, 0.4) !important;
+  box-shadow: 0 4px 12px -3px rgba(19, 25, 54, 0.38);
 }
 
 .chatPillCount {
-  background: rgba(0, 0, 0, 0.25);
+  background: rgba(15, 23, 42, 0.08);
   padding: 1px 6px;
   border-radius: 9999px;
-  font-size: 0.6875rem;
+  font-size: 0.66rem;
+}
+
+.chatFilterPillActive .chatPillCount {
+  background: rgba(243, 223, 162, 0.22);
+  color: #f6e7bc;
 }
 
 /* Category Section Dividers */
@@ -244,11 +258,12 @@
   align-items: center;
   justify-content: space-between;
   padding: 7px 14px;
-  background: rgba(15, 23, 42, 0.55);
-  border-top: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
-  font-size: 0.75rem;
-  font-weight: 700;
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-color-light);
+  border-bottom: 1px solid var(--border-color-light);
+  font-size: 0.73rem;
+  font-weight: 800;
+  color: var(--text-secondary);
 }
 
 .categorySectionTitle {
@@ -266,23 +281,27 @@
 
 /* Specific Role Badges */
 .roleBadgeStudent {
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border: 1px solid rgba(52, 211, 153, 0.3);
-  font-size: 0.6875rem;
+  background: rgba(5, 150, 105, 0.1);
+  color: #047857;
+  border: 1px solid rgba(5, 150, 105, 0.25);
+  font-size: 0.67rem;
   padding: 1px 7px;
   border-radius: 9999px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+
+[data-theme='dark'] .roleBadgeStudent {
+  color: #6ee7b7;
 }
 
 .roleBadgeParent {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  font-size: 0.6875rem;
+  background: var(--gold-soft);
+  color: #8f6716;
+  border: 1px solid var(--gold-border);
+  font-size: 0.67rem;
   padding: 1px 7px;
   border-radius: 9999px;
   font-weight: 700;
@@ -291,17 +310,25 @@
   gap: 3px;
 }
 
+[data-theme='dark'] .roleBadgeParent {
+  color: #f3dfa2;
+}
+
 .roleBadgeTeacher {
-  background: rgba(99, 102, 241, 0.15);
-  color: #a5b4fc;
-  border: 1px solid rgba(129, 140, 248, 0.3);
-  font-size: 0.6875rem;
+  background: rgba(67, 56, 202, 0.1);
+  color: #3730a3;
+  border: 1px solid rgba(67, 56, 202, 0.24);
+  font-size: 0.67rem;
   padding: 1px 7px;
   border-radius: 9999px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+
+[data-theme='dark'] .roleBadgeTeacher {
+  color: #c7d2fe;
 }
 
 /* Directory view items */
@@ -562,13 +589,14 @@
 .groupAvatar {
   width: 44px;
   height: 44px;
-  border-radius: var(--radius-xl);
-  background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
-  color: white;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  color: #f3dfa2;
+  border: 1px solid var(--gold-border);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.25rem;
+  font-size: 1.2rem;
 }
 
 /* Chat Main View */
@@ -793,35 +821,48 @@
 }
 
 .outgoing .messageBubble {
-  background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
-  color: white;
-  border-bottom-right-radius: 4px;
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+  background: linear-gradient(135deg, #131936 0%, #2a2c70 65%, #3730a3 100%);
+  color: #ffffff;
+  border: 1px solid rgba(216, 178, 90, 0.25);
+  border-bottom-right-radius: 5px;
+  box-shadow: 0 8px 20px -8px rgba(19, 25, 54, 0.45);
 }
 
 .incoming .messageBubble {
   background: var(--bg-card);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
-  border-bottom-left-radius: 4px;
+  border-bottom-left-radius: 5px;
+  box-shadow: var(--shadow-xs);
 }
 
 .msgSenderName {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #38bdf8;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--primary-600);
   margin-bottom: 4px;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
+[data-theme='dark'] .msgSenderName {
+  color: #f3dfa2;
+}
+
 .senderCodeTag {
-  font-size: 0.6875rem;
-  background: rgba(255, 255, 255, 0.1);
-  padding: 1px 6px;
+  font-size: 0.67rem;
+  background: var(--bg-subtle);
+  padding: 1px 7px;
   border-radius: var(--radius-full);
-  color: #cbd5e1;
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-color-light);
+}
+
+.outgoing .senderCodeTag {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f3dfa2;
+  border-color: rgba(243, 223, 162, 0.24);
 }
 
 .messageMeta {

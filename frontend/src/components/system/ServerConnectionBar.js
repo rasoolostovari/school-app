@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import {
   HiOutlineArrowPath,
   HiOutlineShieldCheck,
-  HiOutlineSparkles,
   HiOutlineCog6Tooth,
 } from 'react-icons/hi2';
 import {
@@ -14,6 +13,7 @@ import {
   resetToDefaultWifi,
 } from '@/lib/api';
 import toast from 'react-hot-toast';
+import styles from './ServerConnectionBar.module.css';
 
 export default function ServerConnectionBar({ onConnected }) {
   const [status, setStatus] = useState('checking'); // 'checking' | 'online' | 'offline'
@@ -37,7 +37,6 @@ export default function ServerConnectionBar({ onConnected }) {
       return true;
     }
 
-    // If a stale custom URL was stored, try same-origin fallback automatically
     if (typeof window !== 'undefined' && !targetUrl) {
       const sameOrigin = `${window.location.origin}/api/v1`;
       if (urlToTest !== sameOrigin) {
@@ -83,87 +82,80 @@ export default function ServerConnectionBar({ onConnected }) {
     }
   };
 
-  return (
-    <div className="mb-4" dir="rtl">
-      <div
-        className={`flex items-center justify-between gap-2 px-3.5 py-2 rounded-2xl border text-xs transition-all shadow-sm backdrop-blur-md ${
-          status === 'online'
-            ? 'bg-emerald-50/90 border-emerald-200/80 text-emerald-900'
-            : status === 'checking'
-            ? 'bg-indigo-50/90 border-indigo-200/80 text-indigo-900'
-            : 'bg-amber-50/90 border-amber-200/80 text-amber-900'
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          {status === 'online' ? (
-            <span className="relative flex h-2.5 w-2.5 shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-            </span>
-          ) : status === 'checking' ? (
-            <HiOutlineArrowPath className="w-4 h-4 text-indigo-600 animate-spin shrink-0" />
-          ) : (
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shrink-0"></span>
-          )}
+  const stateClass =
+    status === 'online'
+      ? styles.statusOnline
+      : status === 'checking'
+      ? styles.statusChecking
+      : styles.statusOffline;
 
-          <span className="font-bold truncate flex items-center gap-1.5">
+  return (
+    <div className={styles.wrapper} dir="rtl">
+      <div className={`${styles.statusBar} ${stateClass}`}>
+        <div className={styles.statusInfo}>
+          <span className={styles.statusDotWrap}>
+            {status === 'online' ? (
+              <span className={styles.dotOnline} />
+            ) : status === 'checking' ? (
+              <HiOutlineArrowPath className={styles.spin} style={{ width: 13, height: 13 }} />
+            ) : (
+              <span className={styles.dotOffline} />
+            )}
+          </span>
+
+          <span className={styles.statusText}>
             {status === 'online' && (
               <>
-                <HiOutlineShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>متصل به هسته یکپارچه ادوکانکت</span>
-                {pingMs !== null && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 font-mono">
-                    {pingMs}ms
-                  </span>
-                )}
+                <HiOutlineShieldCheck style={{ width: 14, height: 14, flexShrink: 0 }} />
+                <span>متصل به سرور مرکزی</span>
+                {pingMs !== null && <span className={styles.pingPill}>{pingMs}ms</span>}
               </>
             )}
-            {status === 'checking' && 'در حال همگام‌سازی امن با سرور مرکزی...'}
-            {status === 'offline' && 'عدم ارتباط با سرور (جهت تنظیم آدرس کلیک کنید)'}
+            {status === 'checking' && 'در حال اتصال به سرور مرکزی...'}
+            {status === 'offline' && 'عدم ارتباط با سرور'}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/80 text-[10px] font-bold text-slate-600 border border-slate-200/60">
-            <HiOutlineSparkles className="w-3 h-3 text-indigo-500" />
-            سیدا + شاپرک + هوش مصنوعی
-          </span>
+        <div className={styles.actions}>
           <button
             type="button"
             onClick={() => setShowConfig((prev) => !prev)}
-            className="flex items-center gap-1 px-2 py-1 rounded-xl font-bold bg-white/90 hover:bg-white text-slate-700 border border-slate-200/80 transition shadow-2xs"
+            className={styles.actionBtn}
             title="تنظیم آدرس سرور"
           >
-            <HiOutlineCog6Tooth className="w-3.5 h-3.5" />
-            <span className="hidden xs:inline">سرور</span>
+            <HiOutlineCog6Tooth style={{ width: 14, height: 14 }} />
+            <span>سرور</span>
           </button>
           <button
             type="button"
             onClick={() => checkCurrentServer(getApiBaseUrl(), false)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-xl font-bold bg-white/90 hover:bg-white text-slate-700 border border-slate-200/80 transition shadow-2xs"
+            className={styles.actionBtn}
             title="بررسی مجدد اتصال"
           >
-            <HiOutlineArrowPath className={`w-3.5 h-3.5 ${status === 'checking' ? 'animate-spin' : ''}`} />
+            <HiOutlineArrowPath
+              className={status === 'checking' ? styles.spin : ''}
+              style={{ width: 14, height: 14 }}
+            />
             <span>بروزرسانی</span>
           </button>
         </div>
       </div>
 
       {(showConfig || status === 'offline') && (
-        <div className="mt-2 p-2.5 rounded-2xl bg-white/95 border border-slate-200 shadow-sm text-xs flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <div className={styles.configPanel}>
           <input
             type="text"
             dir="ltr"
             value={customUrlInput}
             onChange={(e) => setCustomUrlInput(e.target.value)}
-            placeholder="https://your-server.trycloudflare.com or http://192.168.1.100:5000"
-            className="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 text-slate-800 font-mono text-[11px] focus:outline-none focus:border-indigo-500"
+            placeholder="http://192.168.1.100:5000/api/v1"
+            className={styles.configInput}
           />
-          <div className="flex items-center gap-1.5 justify-end">
+          <div className={styles.configBtns}>
             <button
               type="button"
               onClick={handleSaveCustomServer}
-              className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition"
+              className={styles.saveBtn}
             >
               ذخیره و اتصال
             </button>
@@ -174,7 +166,7 @@ export default function ServerConnectionBar({ onConnected }) {
                 setCustomUrlInput(defUrl);
                 await checkCurrentServer(defUrl, false);
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold transition"
+              className={styles.resetBtn}
             >
               پیش‌فرض
             </button>

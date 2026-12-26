@@ -19,10 +19,13 @@ import {
   HiOutlineClipboardDocument,
   HiOutlineClipboardDocumentCheck,
   HiOutlineMapPin,
+  HiOutlineMoon,
+  HiOutlineSun,
 } from 'react-icons/hi2';
 import styles from './login.module.css';
 import ServerConnectionBar from '../../components/system/ServerConnectionBar';
 import AutoUpdateChecker from '../../components/system/AutoUpdateChecker';
+import BrandLogo from '../../components/ui/BrandLogo';
 
 // Persian Name to Latin Handle Generator for instant frontend live preview
 const nameDictionary = {
@@ -143,6 +146,18 @@ export default function LoginPage() {
 
   // Demo Selection Modal State
   const [showDemoModal, setShowDemoModal] = useState(false);
+  const [currentTheme, setCurrentTheme] = useState('light');
+
+  useEffect(() => {
+    setCurrentTheme(document.documentElement.getAttribute('data-theme') || 'light');
+  }, []);
+
+  const toggleTheme = () => {
+    const next = currentTheme === 'dark' ? 'light' : 'dark';
+    setCurrentTheme(next);
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('theme', next); } catch {}
+  };
 
   // Tabs: 'login' (ورود با نام کاربری) | 'parent' (ورود اولیا با کد)
   const [activeTab, setActiveTab] = useState('login');
@@ -649,6 +664,17 @@ export default function LoginPage() {
       <div className={styles.ambientOrb2} aria-hidden="true" />
       <div className={styles.ambientOrb3} aria-hidden="true" />
 
+      {/* Theme Toggle */}
+      <button
+        type="button"
+        onClick={toggleTheme}
+        className={styles.themeToggleFloat}
+        aria-label="تغییر حالت شب و روز"
+        title="تغییر حالت شب و روز"
+      >
+        {currentTheme === 'dark' ? <HiOutlineSun style={{ color: '#f3dfa2' }} /> : <HiOutlineMoon />}
+      </button>
+
       {/* Left Side — Hero */}
       <div className={styles.hero}>
         <div className={styles.heroContent}>
@@ -658,7 +684,9 @@ export default function LoginPage() {
           </div>
 
           <div className={styles.heroHeaderWrap}>
-            <div className={styles.heroEmoji}>🎓</div>
+            <div className={styles.heroEmoji}>
+              <BrandLogo size={56} />
+            </div>
             <h1 className={styles.heroTitle}>EduConnect</h1>
           </div>
 
@@ -1574,31 +1602,11 @@ export default function LoginPage() {
                   fontSize: '0.82rem',
                 }}
               >
-                <Link
-                  href="/register/"
-                  style={{
-                    color: '#4f46e5',
-                    fontWeight: 800,
-                    textDecoration: 'none',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                  }}
-                >
+                <Link href="/register/" className={styles.secondaryAuthLink}>
                   <HiOutlineSparkles />
                   <span>حساب ندارید؟ ثبت نام (دانش‌آموز / معلم / اولیا)</span>
                 </Link>
-                <Link
-                  href="/register-school/"
-                  style={{
-                    color: '#0284c7',
-                    fontWeight: 800,
-                    textDecoration: 'none',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                  }}
-                >
+                <Link href="/register-school/" className={styles.secondarySchoolLink}>
                   <HiOutlineBuildingOffice2 />
                   <span>ثبت مدرسه جدید</span>
                 </Link>

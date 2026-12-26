@@ -11,10 +11,10 @@
 
 /* Hero Header */
 .heroCard {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.12) 0%, rgba(14, 165, 233, 0.08) 100%);
-  border: 1px solid rgba(99, 102, 241, 0.22);
-  border-radius: var(--radius-2xl);
-  padding: 28px 34px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 24px;
+  padding: 28px 32px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -22,7 +22,17 @@
   gap: 20px;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-sm);
+}
+
+.heroCard::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
 }
 
 .heroCard::before {
@@ -30,11 +40,10 @@
   position: absolute;
   top: -60px;
   left: -60px;
-  width: 180px;
-  height: 180px;
+  width: 220px;
+  height: 220px;
   border-radius: 50%;
-  background: rgba(99, 102, 241, 0.15);
-  filter: blur(50px);
+  background: radial-gradient(circle, var(--gold-soft) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -108,8 +117,8 @@
 .tabBtnActive:active {
   background: transparent !important;
   color: var(--text-primary) !important;
-  border: 2px solid var(--primary-600, #4f46e5) !important;
-  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.14);
+  border: 2px solid var(--gold-500, #be9132) !important;
+  box-shadow: 0 0 0 3px var(--gold-soft);
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -539,7 +548,7 @@
 
 .calendarDayColumnHeader {
   padding: 16px 18px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg-subtle);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   align-items: center;
@@ -681,13 +690,13 @@
   color: var(--text-tertiary);
   font-size: 0.82rem;
   text-align: center;
-  background: rgba(255, 255, 255, 0.01);
+  background: var(--bg-subtle);
 }
 
 .calendarDayColumnFooter {
   padding: 12px 16px;
   border-top: 1px solid var(--border-color);
-  background: rgba(255, 255, 255, 0.01);
+  background: var(--bg-subtle);
 }
 
 .columnAddClassBtn {
@@ -738,7 +747,7 @@
 
 .dayBandHeader {
   padding: 16px 24px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg-subtle);
   border-bottom: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
@@ -808,7 +817,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 20px 24px;
-  background: rgba(255, 255, 255, 0.01);
+  background: var(--bg-subtle);
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-xl);
   color: var(--text-tertiary);
@@ -1150,7 +1159,7 @@
 }
 
 .sessionTopicBox {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--bg-subtle);
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-lg);
   padding: 8px 12px;
@@ -1426,7 +1435,7 @@
 }
 
 .studyTable th {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg-subtle);
   color: var(--text-tertiary);
   font-weight: 700;
   white-space: nowrap;
@@ -1437,7 +1446,7 @@
 }
 
 .studyTable tr:hover td {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg-subtle);
 }
 
 .subjectBadge {
@@ -1839,7 +1848,7 @@
   font-size: 0.78rem;
   color: var(--text-secondary);
   line-height: 1.5;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--bg-subtle);
   padding: 8px 12px;
   border-radius: var(--radius-md);
   border: 1px dashed var(--border-color);

@@ -13,10 +13,23 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px;
-  padding: 20px 22px;
+  padding: 20px 24px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 16px;
+  border-radius: 22px;
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
+}
+
+.headerCard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
 }
 
 .headerTitleGroup {
@@ -28,14 +41,15 @@
 }
 
 .headerIcon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(79, 70, 229, 0.12);
-  color: #6366f1;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  border: 1px solid var(--gold-border);
+  color: #f3dfa2;
   font-size: 1.35rem;
   flex-shrink: 0;
 }

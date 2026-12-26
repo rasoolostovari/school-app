@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { motion } from 'motion/react';
 import useAuthStore from '../../stores/authStore';
 import useClassStore from '../../stores/classStore';
 import api from '../../lib/api';
@@ -341,7 +342,12 @@ export default function DashboardPage() {
     return (
       <div className={styles.dashboard}>
         {/* ── 1. Child Identity Card ── */}
-        <div className={styles.parentChildBanner}>
+        <motion.div
+          className={styles.parentChildBanner}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+        >
           <div className={styles.parentChildInfo}>
             <div className={styles.parentChildAvatar}>
               🎓
@@ -360,27 +366,31 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', position: 'relative', zIndex: 1 }}>
             <button
               type="button"
               onClick={handleOpenSchoolWebsite}
-              className="btn btn-secondary btn-sm"
-              style={{ background: 'rgba(14, 165, 233, 0.15)', borderColor: 'rgba(14, 165, 233, 0.35)', color: '#38bdf8' }}
+              className="btn btn-sm"
+              style={{ background: 'rgba(14, 165, 233, 0.16)', border: '1px solid rgba(125, 211, 252, 0.38)', color: '#e0f2fe' }}
               title="ورود به وب‌سایت رسمی مدرسه"
             >
-              <HiOutlineGlobeAlt style={{ fontSize: '1.15rem' }} />
+              <HiOutlineGlobeAlt style={{ fontSize: '1.1rem' }} />
               <span>وب‌سایت مدرسه</span>
             </button>
-            <Link href="/dashboard/report-card/" className="btn btn-secondary btn-sm" style={{ background: 'rgba(255,255,255,0.08)', borderColor: 'rgba(255,255,255,0.15)' }}>
+            <Link
+              href="/dashboard/report-card/"
+              className="btn btn-sm"
+              style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', color: '#f8fafc' }}
+            >
               <HiOutlineDocumentText />
               <span>کارنامه تحصیلی فرزند</span>
             </Link>
-            <Link href="/dashboard/messages/" className="btn btn-primary btn-sm">
+            <Link href="/dashboard/messages/" className="btn btn-gold btn-sm">
               <HiOutlineChatBubbleLeftRight />
               <span>ارسال پیام به معلمان</span>
             </Link>
           </div>
-        </div>
+        </motion.div>
 
         {/* ── 2. Three Focused KPI Cards ── */}
         <div className={styles.kpiGrid}>
@@ -539,7 +549,7 @@ export default function DashboardPage() {
                     <div key={a.id} className={styles.parentItemRow}>
                       <div className={styles.parentItemTop}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ fontSize: '0.75rem', background: 'rgba(255,255,255,0.08)', padding: '2px 8px', borderRadius: '6px' }}>
+                          <span style={{ fontSize: '0.73rem', background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', padding: '2px 8px', borderRadius: '6px', fontWeight: 600 }}>
                             {a.class_subject || a.class_name}
                           </span>
                           <strong className={styles.parentItemTitle}>{a.title}</strong>
@@ -608,7 +618,7 @@ export default function DashboardPage() {
                     <div key={q.id} className={styles.parentItemRow}>
                       <div className={styles.parentItemTop}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span style={{ fontSize: '0.75rem', background: 'rgba(255,255,255,0.08)', padding: '2px 8px', borderRadius: '6px' }}>
+                          <span style={{ fontSize: '0.73rem', background: 'var(--bg-card)', border: '1px solid var(--border-color)', color: 'var(--text-secondary)', padding: '2px 8px', borderRadius: '6px', fontWeight: 600 }}>
                             {q.class_subject || q.class_name}
                           </span>
                           <strong className={styles.parentItemTitle}>{q.title}</strong>
@@ -716,8 +726,13 @@ export default function DashboardPage() {
 
   return (
     <div className={styles.dashboard}>
-      {/* ── 1. Hero Bento Banner ── */}
-      <div className={styles.heroBanner}>
+      {/* ── 1. Architectural Midnight Hero Banner ── */}
+      <motion.div
+        className={styles.heroBanner}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+      >
         <div className={styles.heroContent}>
           <div className={styles.heroBadge}>
             <HiOutlineSparkles />
@@ -734,7 +749,7 @@ export default function DashboardPage() {
               <span>{user?.display_name}</span>
               <span className={styles.editBadge}>✏️</span>
             </Link>{' '}
-            عزیز 👋
+            عزیز
           </h1>
 
           <p className={styles.heroDesc}>
@@ -756,132 +771,110 @@ export default function DashboardPage() {
               className={`${styles.heroBtn} ${styles.schoolWebsiteHeroBtn}`}
               title={schoolWebsiteUrl ? `ورود به وب‌سایت رسمی مدرسه: ${schoolWebsiteUrl}` : 'ورود به وب‌سایت رسمی مدرسه'}
             >
-              <HiOutlineGlobeAlt style={{ color: '#0ea5e9', fontSize: '1.25rem' }} />
-              <span style={{ fontWeight: 800 }}>وب‌سایت مدرسه</span>
+              <HiOutlineGlobeAlt style={{ color: '#7dd3fc', fontSize: '1.2rem' }} />
+              <span>وب‌سایت مدرسه</span>
             </button>
 
             {/* School Online Meetings & Webinars Hero Button */}
             <Link
               href="/dashboard/school-meetings/"
-              className={styles.heroBtn}
-              style={{
-                borderColor: 'rgba(239, 68, 68, 0.45)',
-                background: 'rgba(255, 255, 255, 0.95)',
-                boxShadow: '0 2px 8px rgba(239, 68, 68, 0.15)',
-              }}
+              className={`${styles.heroBtn} ${styles.heroBtnLive}`}
               title={isAdmin ? 'وبینارها و جلسات آنلاین مدرسه' : 'جلسات آنلاین و وبینارها از طرف مدرسه'}
             >
-              <HiOutlineVideoCamera style={{ color: '#ef4444', fontSize: '1.3rem' }} />
-              <span style={{ fontWeight: 800, color: '#dc2626' }}>
+              <HiOutlineVideoCamera style={{ color: '#fda4af', fontSize: '1.22rem' }} />
+              <span>
                 {isAdmin ? 'وبینار مدرسه' : 'جلسات آنلاین مدرسه'}
               </span>
             </Link>
             {isTeacher && (
               <>
-                <Link href="/dashboard/report-card/" className={styles.heroBtn} style={{ borderColor: 'rgba(124, 58, 237, 0.35)', background: 'rgba(255, 255, 255, 0.9)' }}>
-                  <HiOutlineDocumentText style={{ color: '#6366f1' }} />
-                  <span style={{ fontWeight: 800, color: 'var(--primary-600)' }}>کارنامه‌ها و ورود نمرات</span>
+                <Link href="/dashboard/report-card/" className={`${styles.heroBtn} ${styles.heroBtnGold}`}>
+                  <HiOutlineDocumentText style={{ color: '#f3dfa2', fontSize: '1.15rem' }} />
+                  <span>کارنامه‌ها و نمرات</span>
                 </Link>
                 <button
                   type="button"
                   onClick={() => setShowTeacherSetup(true)}
                   className={styles.heroBtn}
-                  style={{
-                    borderColor: 'rgba(245, 158, 11, 0.45)',
-                    background: 'rgba(255, 255, 255, 0.9)',
-                    color: '#b45309',
-                  }}
                   title="ثبت و ویرایش نام مدرسه و پایه‌های تحصیلی تدریس شما"
                 >
-                  <span style={{ fontSize: '1.25rem' }}>🏛️</span>
-                  <span style={{ fontWeight: 800 }}>ثبت مدرسه و پایه‌ها</span>
+                  <HiOutlineBuildingOffice2 style={{ color: '#fbbf24', fontSize: '1.15rem' }} />
+                  <span>ثبت مدرسه و پایه‌ها</span>
                 </button>
               </>
             )}
 
             {isStudent && (
-              <Link href="/dashboard/report-card/" className={styles.heroBtn} style={{ borderColor: 'rgba(16, 185, 129, 0.35)', background: 'rgba(255, 255, 255, 0.9)' }}>
-                <HiOutlineDocumentText style={{ color: '#059669' }} />
-                <span style={{ fontWeight: 800, color: '#059669' }}>کارنامه تحصیلی</span>
+              <Link href="/dashboard/report-card/" className={`${styles.heroBtn} ${styles.heroBtnGold}`}>
+                <HiOutlineDocumentText style={{ color: '#f3dfa2', fontSize: '1.15rem' }} />
+                <span>کارنامه تحصیلی</span>
               </Link>
             )}
 
-            <Link href="/dashboard/record/" className={styles.heroBtn} style={{ borderColor: 'rgba(124, 58, 237, 0.35)', background: 'rgba(255, 255, 255, 0.9)' }}>
-              <span style={{ fontSize: '1.25rem' }}>🖥️</span>
-              <span style={{ fontWeight: 800, color: 'var(--primary-600)' }}>ضبط کلاس و تخته</span>
+            <Link href="/dashboard/record/" className={styles.heroBtn}>
+              <HiOutlineChartBar style={{ color: '#a5b4fc', fontSize: '1.15rem' }} />
+              <span>ضبط کلاس و تخته</span>
             </Link>
 
             {isAdmin && (
               <>
                 <Link
                   href="/dashboard/management/"
-                  className={styles.heroBtn}
-                  style={{
-                    borderColor: 'rgba(245, 158, 11, 0.45)',
-                    background: 'rgba(255, 255, 255, 0.95)',
-                  }}
+                  className={`${styles.heroBtn} ${styles.heroBtnGold}`}
                   title="ستاد فرماندهی و نظارت مدیریت مدرسه"
                 >
-                  <span style={{ fontSize: '1.25rem' }}>🏛️</span>
-                  <span style={{ fontWeight: 800, color: '#b45309' }}>ستاد مدیریت</span>
+                  <HiOutlineBuildingOffice2 style={{ color: '#f3dfa2', fontSize: '1.15rem' }} />
+                  <span>ستاد مدیریت</span>
                 </Link>
 
                 <Link
                   href="/dashboard/smart-operations/"
                   className={styles.heroBtn}
-                  style={{
-                    borderColor: 'rgba(99, 102, 241, 0.45)',
-                    background: 'rgba(255, 255, 255, 0.95)',
-                  }}
                   title="همگام‌سازی سیدا، اسکن برگه‌های کاغذی با هوش مصنوعی و پیامک خدماتی"
                 >
-                  <HiOutlineSparkles style={{ color: '#6366f1' }} />
-                  <span style={{ fontWeight: 800, color: '#4f46e5' }}>عملیات هوشمند (سیدا و OCR)</span>
+                  <HiOutlineSparkles style={{ color: '#c4b5fd', fontSize: '1.15rem' }} />
+                  <span>عملیات هوشمند</span>
                 </Link>
 
                 <Link
                   href="/dashboard/finance/"
                   className={styles.heroBtn}
-                  style={{
-                    borderColor: 'rgba(16, 185, 129, 0.45)',
-                    background: 'rgba(255, 255, 255, 0.95)',
-                  }}
                   title="امور شهریه، اقساط و درگاه شاپرک"
                 >
-                  <HiOutlineDocumentText style={{ color: '#059669' }} />
-                  <span style={{ fontWeight: 800, color: '#059669' }}>امور مالی و شاپرک</span>
+                  <HiOutlineDocumentText style={{ color: '#6ee7b7', fontSize: '1.15rem' }} />
+                  <span>امور مالی و شاپرک</span>
                 </Link>
               </>
             )}
 
             {!isAdmin && (
               <Link href="/dashboard/attendance/" className={styles.heroBtn}>
-                <HiOutlineUserGroup style={{ color: '#059669' }} />
+                <HiOutlineUserGroup style={{ color: '#6ee7b7', fontSize: '1.15rem' }} />
                 <span>حضور و غیاب</span>
               </Link>
             )}
 
             {!isAdmin && (
               <Link href="/dashboard/assignments/" className={styles.heroBtn}>
-                <HiOutlineClipboardDocumentList style={{ color: '#6366f1' }} />
+                <HiOutlineClipboardDocumentList style={{ color: '#a5b4fc', fontSize: '1.15rem' }} />
                 <span>{isTeacher ? 'تعریف تکلیف' : 'تکالیف من'}</span>
               </Link>
             )}
 
             {!isAdmin && (
               <Link href="/dashboard/quizzes/" className={styles.heroBtn}>
-                <HiOutlineQuestionMarkCircle style={{ color: '#d97706' }} />
+                <HiOutlineQuestionMarkCircle style={{ color: '#fcd34d', fontSize: '1.15rem' }} />
                 <span>آزمون آنلاین</span>
               </Link>
             )}
 
             <Link href="/dashboard/messages/" className={styles.heroBtn}>
-              <HiOutlineMegaphone style={{ color: '#e11d48' }} />
+              <HiOutlineMegaphone style={{ color: '#fda4af', fontSize: '1.15rem' }} />
               <span>پیام امن</span>
             </Link>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {/* ── Student Profile & School Quick Banner ── */}
       {isStudent && (
@@ -1029,7 +1022,12 @@ export default function DashboardPage() {
       )}
 
       {/* ── 2. KPI Metrics Grid ── */}
-      <div className={styles.kpiGrid}>
+      <motion.div
+        className={styles.kpiGrid}
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.42, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+      >
         {isAdmin ? (
           <>
             {/* Admin KPI 1: Active Teachers */}
@@ -1165,7 +1163,7 @@ export default function DashboardPage() {
             </div>
           </>
         )}
-      </div>
+      </motion.div>
 
       {/* ── 3. Split Layout: Classes Grid & Timetable/AI ── */}
       <div className={styles.splitSection}>
@@ -1215,10 +1213,10 @@ export default function DashboardPage() {
             <div className={styles.classGrid}>
               {classes.map((cls, i) => {
                 const gradients = [
-                  'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
-                  'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)',
-                  'linear-gradient(135deg, #059669 0%, #0d9488 100%)',
-                  'linear-gradient(135deg, #d97706 0%, #ea580c 100%)',
+                  'linear-gradient(135deg, #10173a 0%, #2e2a85 100%)',
+                  'linear-gradient(135deg, #0b2538 0%, #0f5f7a 100%)',
+                  'linear-gradient(135deg, #0a2a24 0%, #0b6e56 100%)',
+                  'linear-gradient(135deg, #2d1c0c 0%, #8a5c1c 100%)',
                 ];
                 const bgGrad = gradients[i % gradients.length];
                 return (
@@ -1226,18 +1224,22 @@ export default function DashboardPage() {
                     <div className={styles.classCardBanner} style={{ background: bgGrad }}>
                       <span
                         style={{
-                          background: 'rgba(255,255,255,0.2)',
-                          backdropFilter: 'blur(6px)',
-                          padding: '3px 10px',
+                          position: 'relative',
+                          zIndex: 1,
+                          background: 'rgba(255,255,255,0.16)',
+                          border: '1px solid rgba(255,255,255,0.22)',
+                          backdropFilter: 'blur(8px)',
+                          padding: '3px 11px',
                           borderRadius: 'var(--radius-full)',
-                          fontSize: '0.75rem',
-                          fontWeight: 600,
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
                           width: 'fit-content',
+                          color: '#ffffff',
                         }}
                       >
                         {cls.subject}
                       </span>
-                      <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'white' }}>{cls.name}</h3>
+                      <h3 style={{ position: 'relative', zIndex: 1, fontSize: '1.2rem', fontWeight: 850, color: '#ffffff' }}>{cls.name}</h3>
                     </div>
 
                     <div className={styles.classCardBody}>
@@ -1390,8 +1392,8 @@ export default function DashboardPage() {
             </p>
             <Link
               href={isAdmin ? '/dashboard/school-meetings/' : (classes.length > 0 ? '/dashboard/quizzes/' : '/dashboard/classes/')}
-              className="btn btn-primary btn-sm"
-              style={{ alignSelf: 'flex-start', background: 'linear-gradient(135deg, #a855f7 0%, #6366f1 100%)' }}
+              className="btn btn-gold btn-sm"
+              style={{ alignSelf: 'flex-start', position: 'relative', zIndex: 1 }}
             >
               <HiOutlineSparkles />
               <span>{isAdmin ? 'مدیریت وبینار و جلسات مدرسه' : (classes.length > 0 ? 'تولید تمرین تقویتی هوشمند' : 'ایجاد اولین کلاس')}</span>

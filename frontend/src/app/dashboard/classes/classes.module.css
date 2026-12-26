@@ -49,8 +49,8 @@
 .classCard:hover {
   transform: translateY(-4px);
   background: var(--bg-card-hover);
-  box-shadow: var(--shadow-lg), var(--glow-primary);
-  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: var(--shadow-lg), var(--glow-gold);
+  border-color: var(--gold-border);
 }
 
 .banner {
@@ -63,11 +63,21 @@
   justify-content: space-between;
 }
 
+.banner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
 .banner::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(transparent 30%, rgba(0, 0, 0, 0.35));
+  background: linear-gradient(transparent 30%, rgba(9, 14, 31, 0.45));
 }
 
 .bannerText {

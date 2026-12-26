@@ -11,8 +11,23 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-4);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 24px;
+  padding: 22px 28px;
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
+}
+
+.header::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
 }
 
 .title {
@@ -27,17 +42,18 @@
   margin-top: 4px;
 }
 
-/* ── Discipline Score Banner ── */
+/* ── Architectural Discipline Score Banner ── */
 .scoreBanner {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(16, 185, 129, 0.1) 100%);
-  border: 1px solid rgba(99, 102, 241, 0.3);
-  border-radius: var(--radius-2xl);
-  padding: var(--space-6);
+  background: linear-gradient(135deg, #0b1024 0%, #191d4a 55%, #163038 100%);
+  border: 1px solid rgba(216, 178, 90, 0.34);
+  border-radius: 26px;
+  padding: 26px 32px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-4);
+  box-shadow: 0 20px 48px -18px rgba(9, 14, 31, 0.5), inset 0 1px 0 rgba(243, 223, 162, 0.22);
 }
 
 .scoreBannerInfo {
@@ -48,13 +64,13 @@
 
 .scoreBannerTitle {
   font-size: 1.25rem;
-  font-weight: 800;
+  font-weight: 850;
   color: #ffffff;
 }
 
 .scoreBannerDesc {
-  font-size: 0.875rem;
-  color: #c7d2fe;
+  font-size: 0.87rem;
+  color: rgba(226, 232, 240, 0.82);
 }
 
 .scoreCircle {
@@ -64,15 +80,15 @@
 }
 
 .scoreBig {
-  font-size: 2.75rem;
+  font-size: 2.7rem;
   font-weight: 900;
-  color: #34d399;
-  letter-spacing: -0.02em;
+  color: #f3dfa2;
+  letter-spacing: -0.025em;
 }
 
 .scoreBase {
   font-size: 1rem;
-  color: #94a3b8;
+  color: rgba(226, 232, 240, 0.65);
   font-weight: 700;
 }
 
@@ -98,9 +114,10 @@
 }
 
 .tabBtnActive {
-  background: var(--primary-600);
-  color: white;
-  border-color: var(--primary-500);
+  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  color: #ffffff;
+  border-color: rgba(216, 178, 90, 0.38);
+  box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.38);
 }
 
 /* ── Discipline Cards Grid ── */
@@ -261,11 +278,23 @@
     text-align: center;
   }
 
-  .scoreBannerTitle {
+  .scoreBannerInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.scoreBannerTitle {
     font-size: 1.1rem;
   }
 
-  .scoreBig {
+  .scoreCircle {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.scoreBig {
     font-size: 2.2rem;
   }
 
