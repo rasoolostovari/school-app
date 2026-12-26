@@ -12,7 +12,7 @@ const {
   assertTeacherOfStudent,
 } = require('../../middleware/auth');
 const { generateId, insertAndReturn } = require('../../utils/dbHelpers');
-const { emitToSchool, emitToSchoolAdmins, emitToUsers, emitNotifications } = require('../../utils/realtime');
+const { emitToSchool, emitToSchoolAdmins, emitToClassFeed, emitToUsers, emitNotifications, refreshUserRooms } = require('../../utils/realtime');
 
 /**
  * Normalize website URL so it always has http:// or https:// protocol
@@ -137,10 +137,28 @@ router.get('/members', async (req, res, next) => {
     }
 
     const STAFF_ROLES = ['teacher', 'counselor', 'financial_officer', 'accountant'];
-    const [rawTeachers, rawStudents] = await Promise.all([
+    const [rawTeachers, rawStudents, rawEnrollments] = await Promise.all([
       db('users').whereIn('role', STAFF_ROLES).andWhere({ school_id: schoolId }).orderBy('created_at', 'desc'),
       db('users').where({ role: 'student', school_id: schoolId }).orderBy('created_at', 'desc'),
+      db('class_members')
+        .join('classes', 'classes.id', 'class_members.class_id')
+        .where({ 'classes.school_id': schoolId })
+        .select('class_members.user_id', 'class_members.class_id', 'classes.name as class_name')
+        .catch(() => []),
     ]);
+
+    const studentClassIdsMap = new Map();
+    const studentClassNamesMap = new Map();
+    for (const row of rawEnrollments) {
+      const uid = String(row.user_id);
+      if (!studentClassIdsMap.has(uid)) studentClassIdsMap.set(uid, []);
+      if (!studentClassNamesMap.has(uid)) studentClassNamesMap.set(uid, []);
+      const ids = studentClassIdsMap.get(uid);
+      if (!ids.includes(row.class_id)) {
+        ids.push(row.class_id);
+        studentClassNamesMap.get(uid).push(row.class_name);
+      }
+    }
 
     const isStaffViewer = isSchoolAdmin(req.user) || ['teacher', 'counselor', 'financial_officer', 'accountant'].includes(req.user.role);
 
@@ -155,9 +173,11 @@ router.get('/members', async (req, res, next) => {
         name: t.display_name,
         role: t.role,
         code: t.personnel_code || `TCH-${t.id.slice(-4)}`,
+        personnel_code: t.personnel_code || '',
         subject: t.job_title || settings.subject || 'عمومی',
         phone: isStaffViewer ? (t.phone || 'ثبت نشده') : 'محرمانه',
-        grades: Array.isArray(settings.taught_grades) && settings.taught_grades.length > 0 ? settings.taught_grades : ['پایه دهم'],
+        grades: Array.isArray(settings.taught_grades) && settings.taught_grades.length > 0 ? settings.taught_grades : [],
+        status: t.is_active === false || t.is_active === 0 ? 'inactive' : 'active',
         created_at: t.created_at,
       };
     });
@@ -169,13 +189,17 @@ router.get('/members', async (req, res, next) => {
       } catch (e) {}
 
       const isSelf = s.id === req.user.id;
+      const enrolledIds = studentClassIdsMap.get(String(s.id)) || [];
+      const enrolledNames = studentClassNamesMap.get(String(s.id)) || [];
       return {
         id: s.id,
         name: s.display_name,
         code: s.student_code || `STD-${s.id.slice(-4)}`,
-        grade: s.department || settings.grade || 'پایه دهم',
-        class_name: settings.class_name || 'کلاس عمومی',
-        teacher_name: settings.teacher_name || 'دبیر محترم',
+        grade: s.department || settings.grade || '',
+        class_ids: enrolledIds,
+        class_id: enrolledIds[0] || null,
+        class_name: enrolledNames[0] || settings.class_name || '',
+        teacher_name: settings.teacher_name || '',
         parent_phone: (isStaffViewer || isSelf) ? (settings.parent_phone || s.phone || 'ثبت نشده') : 'محرمانه',
         created_at: s.created_at,
       };
@@ -264,6 +288,116 @@ router.post('/teachers', authorize('admin', 'manager'), async (req, res, next) =
       },
     });
     if (schoolId) emitToSchoolAdmins(schoolId, 'school:member_updated', { user_id: newTeacher.id, action: 'teacher_added' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * PUT /api/v1/school/teachers/:id
+ * Update teacher/staff member in database (scoped to caller's school)
+ */
+router.put('/teachers/:id', authorize('admin', 'manager'), async (req, res, next) => {
+  try {
+    const teacherId = req.params.id;
+    const STAFF_ROLES = ['teacher', 'counselor', 'financial_officer', 'accountant'];
+    const teacher = await db('users').where({ id: teacherId }).whereIn('role', STAFF_ROLES).first();
+    if (!teacher) {
+      return res.status(404).json({
+        success: false,
+        message: 'همکار یافت نشد',
+      });
+    }
+
+    assertSameSchool(req.user, teacher);
+
+    const { name, code, personnel_code, subject, phone, grades, status } = req.body;
+    const updatePayload = {};
+
+    if (name !== undefined) {
+      const cleanName = String(name).trim();
+      if (!cleanName) {
+        return res.status(400).json({ success: false, message: 'نام و نام خانوادگی همکار نمی‌تواند خالی باشد' });
+      }
+      updatePayload.display_name = cleanName;
+    }
+
+    const nextCode = personnel_code !== undefined ? personnel_code : code;
+    if (nextCode !== undefined) {
+      const cleanCode = String(nextCode).trim().toUpperCase();
+      updatePayload.personnel_code = cleanCode || null;
+    }
+
+    if (subject !== undefined) {
+      updatePayload.job_title = String(subject).trim() || teacher.job_title;
+    }
+
+    if (phone !== undefined) {
+      const cleanPhone = String(phone).trim();
+      updatePayload.phone = cleanPhone && cleanPhone !== 'ثبت نشده' ? cleanPhone : null;
+    }
+
+    if (status !== undefined) {
+      updatePayload.is_active = status === 'inactive' || status === false ? false : true;
+    }
+
+    let currentSettings = {};
+    try {
+      currentSettings = typeof teacher.settings === 'string'
+        ? JSON.parse(teacher.settings || '{}')
+        : (teacher.settings || {});
+    } catch (_e) {}
+
+    const nextSettings = { ...currentSettings };
+    if (Array.isArray(grades)) {
+      nextSettings.taught_grades = grades.map((g) => String(g || '').trim()).filter(Boolean);
+    }
+    if (subject !== undefined) {
+      nextSettings.subject = String(subject).trim() || currentSettings.subject;
+    }
+    updatePayload.settings = JSON.stringify(nextSettings);
+
+    await db('users')
+      .where({ id: teacherId, school_id: req.user.school_id })
+      .whereIn('role', STAFF_ROLES)
+      .update(updatePayload);
+
+    const updated = await db('users')
+      .where({ id: teacherId, school_id: req.user.school_id })
+      .first();
+
+    let updatedSettings = {};
+    try {
+      updatedSettings = typeof updated.settings === 'string'
+        ? JSON.parse(updated.settings || '{}')
+        : (updated.settings || {});
+    } catch (_e) {}
+
+    if (req.user.school_id) {
+      emitToSchoolAdmins(req.user.school_id, 'school:member_updated', {
+        user_id: teacherId,
+        action: 'teacher_updated',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `اطلاعات «${updated.display_name}» با موفقیت در دیتابیس بروزرسانی شد`,
+      data: {
+        teacher: {
+          id: updated.id,
+          name: updated.display_name,
+          role: updated.role,
+          code: updated.personnel_code || `TCH-${updated.id.slice(-4)}`,
+          personnel_code: updated.personnel_code || '',
+          subject: updated.job_title || updatedSettings.subject || 'عمومی',
+          phone: updated.phone || 'ثبت نشده',
+          grades: Array.isArray(updatedSettings.taught_grades) ? updatedSettings.taught_grades : [],
+          status: updated.is_active === false || updated.is_active === 0 ? 'inactive' : 'active',
+          created_at: updated.created_at,
+        },
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -366,16 +500,29 @@ router.post('/students', authorize('admin', 'manager', 'teacher'), async (req, r
     }
 
     if (targetClassId) {
-    await db.transaction(async (trx) => {
-      await trx('class_members').insert({
-        id: generateId(),
-        class_id: targetClassId,
-        user_id: newStudent.id,
-        role: 'student',
-        joined_at: db.fn.now(),
-      });
-    }).catch(() => {});
+      await db.transaction(async (trx) => {
+        await trx('class_members').insert({
+          id: generateId(),
+          class_id: targetClassId,
+          user_id: newStudent.id,
+          role: 'student',
+          joined_at: db.fn.now(),
+        });
+      }).catch(() => {});
     }
+
+    try {
+      if (schoolId) {
+        emitToSchoolAdmins(schoolId, 'school:member_updated', { user_id: newStudent.id, action: 'student_added' });
+      }
+      if (targetClassId) {
+        await refreshUserRooms([newStudent.id]);
+        const payload = { class_id: targetClassId, user_id: newStudent.id };
+        emitToClassFeed(targetClassId, 'class:member_added', payload);
+        emitToClassFeed(targetClassId, 'class:roster_updated', payload);
+        if (schoolId) emitToSchoolAdmins(schoolId, 'class:roster_updated', payload);
+      }
+    } catch (_e) {}
 
     res.status(201).json({
       success: true,
@@ -386,8 +533,10 @@ router.post('/students', authorize('admin', 'manager', 'teacher'), async (req, r
           name: newStudent.display_name,
           code: newStudent.student_code,
           grade: newStudent.department || 'پایه دهم',
-          class_name: class_name || 'کلاس عمومی',
-          teacher_name: teacher_name || 'دبیر محترم',
+          class_ids: targetClassId ? [targetClassId] : [],
+          class_id: targetClassId || null,
+          class_name: class_name || '',
+          teacher_name: teacher_name || '',
           parent_phone: parent_phone || 'ثبت نشده',
           created_at: newStudent.created_at,
         },
@@ -418,6 +567,11 @@ router.delete('/students/:id', authorize('admin', 'manager', 'teacher'), async (
       await assertTeacherOfStudent(req.user, studentId);
     }
 
+    const studentClassRows = await db('class_members')
+      .where({ user_id: studentId })
+      .select('class_id')
+      .catch(() => []);
+
     await db.transaction(async (trx) => {
       await trx('class_members').where({ user_id: studentId }).del().catch(() => {});
       try { await trx('parent_student_links').where({ student_id: studentId }).del(); } catch (_e) {}
@@ -428,6 +582,11 @@ router.delete('/students/:id', authorize('admin', 'manager', 'teacher'), async (
     });
 
     emitToSchoolAdmins(req.user.school_id, 'school:member_updated', { user_id: studentId, action: 'student_deleted' });
+    for (const row of studentClassRows) {
+      if (row.class_id) {
+        emitToClassFeed(row.class_id, 'class:roster_updated', { class_id: row.class_id, user_id: studentId });
+      }
+    }
 
     res.json({
       success: true,

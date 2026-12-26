@@ -54,6 +54,8 @@ async function startUnifiedServer() {
   const frontendEnv = {
     ...process.env,
     PORT: '3000',
+    BACKEND_INTERNAL_URL:
+      process.env.BACKEND_INTERNAL_URL || `http://127.0.0.1:${process.env.BACKEND_PORT || '5000'}`,
   };
 
   const frontendProc = spawn('npm', ['run', nextScript, '--workspace=frontend'], {

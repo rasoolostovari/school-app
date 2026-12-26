@@ -357,37 +357,20 @@ export default function StudyPlannerPage() {
       let originalName = selectedFile.name;
       let uploadedSize = selectedFile.size;
 
-      // 1. Try uploading binary file to backend /upload
-      try {
-        const formData = new FormData();
-        formData.append('file', selectedFile);
-        formData.append('files', selectedFile);
+      // 1. Upload binary file to backend /upload
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('files', selectedFile);
 
-        const uploadRes = await api.post('/upload', formData);
-        const fileData = uploadRes.data?.data?.file || uploadRes.data?.data?.files?.[0];
-        if (fileData?.url) {
-          uploadedUrl = fileData.url;
-          uploadedFilename = fileData.filename || selectedFile.name;
-          originalName = fileData.originalname || selectedFile.name;
-          uploadedSize = fileData.size || selectedFile.size;
-        }
-      } catch (uploadErr) {
-        console.warn('Backend /upload error, fallback to client-side data url:', uploadErr?.message);
-        if (selectedFile.size <= 8 * 1024 * 1024) {
-          uploadedUrl = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(selectedFile);
-          });
-        } else {
-          uploadedUrl = URL.createObjectURL(selectedFile);
-        }
+      const uploadRes = await api.post('/upload', formData);
+      const fileData = uploadRes.data?.data?.file || uploadRes.data?.data?.files?.[0];
+      if (!fileData?.url) {
+        throw new Error('خطا در بارگذاری فایل روی سرور');
       }
-
-      if (!uploadedUrl) {
-        throw new Error('خطا در پردازش فایل انتخابی');
-      }
+      uploadedUrl = fileData.url;
+      uploadedFilename = fileData.filename || selectedFile.name;
+      originalName = fileData.originalname || selectedFile.name;
+      uploadedSize = fileData.size || selectedFile.size;
 
       // Determine file extension
       let fileType = 'pdf';

@@ -240,6 +240,21 @@ class StudyPlannerService {
       student_notes,
     });
 
+    try {
+      const studentRow = await db('users').where({ id: studentId }).first('school_id');
+      const { allParentIds } = await getStudentParentIds([studentId], studentRow?.school_id);
+      const classTeachers = await db('class_members as cm')
+        .join('classes as c', 'c.id', 'cm.class_id')
+        .where({ 'cm.user_id': studentId })
+        .pluck('c.teacher_id')
+        .catch(() => []);
+      const counselors = studentRow?.school_id
+        ? await db('users').where({ school_id: studentRow.school_id, role: 'counselor' }).pluck('id').catch(() => [])
+        : [];
+      const recipients = Array.from(new Set([studentId, ...allParentIds, ...classTeachers, ...counselors].filter(Boolean)));
+      emitToUsers(recipients, 'study_planner:updated', { log_id: log.id, student_id: studentId });
+    } catch (_e) {}
+
     return log;
   }
 
@@ -271,7 +286,13 @@ class StudyPlannerService {
       }).catch(() => null);
       if (notif) emitNotifications(notif);
       const { allParentIds } = await getStudentParentIds([updated.student_id], user?.school_id);
-      emitToUsers([updated.student_id, ...allParentIds], 'study_planner:updated', { log_id: logId, student_id: updated.student_id });
+      const classTeachers = await db('class_members as cm')
+        .join('classes as c', 'c.id', 'cm.class_id')
+        .where({ 'cm.user_id': updated.student_id })
+        .pluck('c.teacher_id')
+        .catch(() => []);
+      const recipients = Array.from(new Set([updated.student_id, advisorId, ...allParentIds, ...classTeachers].filter(Boolean)));
+      emitToUsers(recipients, 'study_planner:updated', { log_id: logId, student_id: updated.student_id });
     }
 
     return updated;

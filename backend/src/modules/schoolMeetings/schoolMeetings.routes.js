@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const db = require('../../config/database');
 const { authenticate } = require('../../middleware/auth');
+const { ADMIN_ROLE_LIST } = require('../../utils/realtime');
 
 const router = express.Router();
 router.use(authenticate);
@@ -12,7 +13,7 @@ router.use(authenticate);
 const UPLOADS_DIR = path.resolve(__dirname, '../../../uploads/school_meetings');
 const MAX_CHUNK_SIZE = 3 * 1024 * 1024;
 const VALID_MEDIA_TYPES = new Set(['photo', 'video', 'file']);
-const PRINCIPAL_ROLES = new Set(['admin', 'manager', 'principal', 'school_admin', 'super_admin']);
+const PRINCIPAL_ROLES = new Set(ADMIN_ROLE_LIST);
 const ALLOWED_VIEW_ROLES = new Set([...PRINCIPAL_ROLES, 'teacher']);
 
 if (!fs.existsSync(UPLOADS_DIR)) {
@@ -40,7 +41,7 @@ async function resolveUserSchoolId(user) {
     const tRow = await db('teachers').where({ user_id: user.id }).first('school_id');
     if (tRow?.school_id) return String(tRow.school_id);
   }
-  return 'default_school';
+  return null;
 }
 
 function resolveSafeFilePath(fileUrl) {
@@ -89,7 +90,21 @@ function requirePrincipal(req, res, next) {
   return next();
 }
 
+async function requireResolvedSchool(req, res, next) {
+  try {
+    const schoolId = await resolveUserSchoolId(req.user);
+    if (!schoolId) {
+      return res.status(403).json({ success: false, message: 'حساب کاربری شما به هیچ مدرسه‌ای متصل نیست.' });
+    }
+    req.resolvedSchoolId = schoolId;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
 router.use(requireAllowedRole);
+router.use(requireResolvedSchool);
 
 // ============================================================================
 // 1. CATEGORIZED MEDIA & FILES (PHOTOS, VIDEOS, FILES) SCOPED BY SCHOOL_ID
@@ -192,6 +207,16 @@ router.post('/items', requirePrincipal, upload.single('file'), async (req, res, 
       .leftJoin('users', 'school_meeting_items.uploaded_by', 'users.id')
       .where('school_meeting_items.id', id)
       .first('school_meeting_items.*', 'users.display_name as uploader_name');
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`school_meetings_feed:${schoolId}`).emit('school_meeting_item_updated', {
+        action: 'created',
+        id,
+        media_type: mediaType,
+        is_recording: isRecording,
+      });
+    }
 
     res.status(201).json({
       success: true,
@@ -308,6 +333,16 @@ router.delete('/items/:id', requirePrincipal, async (req, res, next) => {
     }
 
     await db('school_meeting_items').where({ id: item.id }).del();
+
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`school_meetings_feed:${schoolId}`).emit('school_meeting_item_updated', {
+        action: 'deleted',
+        id: item.id,
+        media_type: item.media_type,
+      });
+    }
+
     res.json({ success: true, message: 'با موفقیت حذف شد.' });
   } catch (err) {
     next(err);
@@ -407,6 +442,11 @@ router.put('/notices/:id', requirePrincipal, async (req, res, next) => {
       .where('school_meeting_notices.id', existing.id)
       .first('school_meeting_notices.*', 'users.display_name as author_name');
 
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`school_meetings_feed:${schoolId}`).emit('school_notice_updated');
+    }
+
     res.json({
       success: true,
       data: { notice: { ...updated, is_pinned: Boolean(updated.is_pinned) } },
@@ -426,6 +466,11 @@ router.delete('/notices/:id', requirePrincipal, async (req, res, next) => {
     if (!deleted) {
       return res.status(404).json({ success: false, message: 'اعلان یافت نشد.' });
     }
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`school_meetings_feed:${schoolId}`).emit('school_notice_updated');
+    }
+
     res.json({ success: true, message: 'اعلان حذف شد.' });
   } catch (err) {
     next(err);

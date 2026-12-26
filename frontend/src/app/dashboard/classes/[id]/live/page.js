@@ -1031,14 +1031,6 @@ export default function LiveClassroomPage() {
       } catch (e) {
         console.warn('Could not fetch class details from API:', e);
       }
-
-      try {
-        const cached = JSON.parse(localStorage.getItem('educonnect_classes_cache') || '[]');
-        const found = cached.find((c) => String(c.id) === String(classId));
-        if (found) {
-          setClassData(found);
-        }
-      } catch (err) {}
     };
     fetchClassDetails();
   }, [classId]);

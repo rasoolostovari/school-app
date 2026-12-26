@@ -7,7 +7,7 @@
 let _io = null;
 let _refreshSocketRoomsFn = null;
 
-const ADMIN_ROLE_LIST = ['admin', 'manager', 'school_admin', 'principal', 'headmaster'];
+const ADMIN_ROLE_LIST = ['admin', 'manager', 'school_admin', 'principal', 'headmaster', 'super_admin', 'superadmin', 'owner'];
 
 function setIO(io, refreshSocketRoomsFn = null) {
   _io = io || null;
@@ -116,6 +116,7 @@ async function refreshUserRooms(userIds) {
 }
 
 module.exports = {
+  ADMIN_ROLE_LIST,
   setIO,
   getIO,
   emitToUser,

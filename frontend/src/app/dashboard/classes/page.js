@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import useAuthStore from '../../../stores/authStore';
 import useClassStore from '../../../stores/classStore';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import {
@@ -36,6 +37,14 @@ export default function ClassesPage() {
   useEffect(() => {
     fetchClasses();
   }, [user]);
+
+  useRealtimeSync(
+    ['class:updated', 'class:deleted', 'class:member_added', 'class:member_removed', 'class:roster_updated', 'socket:reconnected'],
+    () => {
+      fetchClasses();
+    },
+    350
+  );
 
   const handleCreate = async (e, launchLive = false) => {
     if (e && e.preventDefault) e.preventDefault();

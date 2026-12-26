@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import {
@@ -18,7 +19,6 @@ import {
   HiOutlineSquares2X2,
   HiOutlineTableCells,
   HiOutlineCheckCircle,
-  HiOutlineArrowPath,
   HiOutlineXMark,
   HiOutlineUsers,
   HiOutlineUserGroup,
@@ -57,9 +57,9 @@ export default function TeachersDatabasePage() {
 
   // School Identity
   const [schoolData, setSchoolData] = useState({
-    name: 'مجتمع آموزشی هوشمند علامه حلی',
-    code: 'SCH-4821',
-    principal: 'دکتر تقوی',
+    name: '',
+    code: '',
+    principal: '',
   });
 
   // Teachers State
@@ -72,6 +72,7 @@ export default function TeachersDatabasePage() {
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState(null);
+  const [savingTeacher, setSavingTeacher] = useState(false);
   const [teacherForm, setTeacherForm] = useState({
     name: '',
     code: '',
@@ -83,58 +84,55 @@ export default function TeachersDatabasePage() {
     status: 'active',
   });
 
+  const loadTeachersAndSchool = async () => {
+    try {
+      const [membersRes, infoRes] = await Promise.allSettled([
+        api.get('/school/members'),
+        api.get('/school/info'),
+      ]);
+
+      if (membersRes.status === 'fulfilled' && membersRes.value?.data?.success && Array.isArray(membersRes.value?.data?.data?.teachers)) {
+        setTeachers(membersRes.value.data.data.teachers);
+      }
+
+      if (infoRes.status === 'fulfilled' && infoRes.value?.data?.success && infoRes.value?.data?.data) {
+        const info = infoRes.value.data.data;
+        setSchoolData((prev) => ({
+          name: info.name || prev.name,
+          code: info.code || prev.code,
+          principal: info.principal || prev.principal,
+        }));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // ── 1. Load Data on Mount ──
   useEffect(() => {
-    const currentCode = user?.school_code || 'SCH-4821';
-    const currentName = user?.school_name || 'مجتمع آموزشی هوشمند علامه حلی';
-    const principalName = user?.display_name || user?.name || 'دکتر تقوی';
-
     setSchoolData({
-      name: currentName,
-      code: currentCode,
-      principal: principalName,
+      name: user?.school_name || '',
+      code: user?.school_code || '',
+      principal: user?.display_name || user?.name || '',
     });
 
-    let loaded = [];
-    if (user && user.role === 'teacher') {
-      loaded = [
-        {
-          id: user.id || 'tch-current',
-          name: user.display_name || 'دبیر گرامی',
-          code: user.personnel_code || 'TCH-01',
-          subject: user.job_title || 'دبیر تخصصی',
-          phone: user.phone || '',
-          personnel_code: user.personnel_code || '984020',
-          grades: [],
-          status: 'active',
-          classes_count: 0,
-        },
-      ];
-    }
-    setTeachers(loaded);
-
-    // ── Fetch persistent teachers from SQLite Database ──
-    api
-      .get('/school/members')
-      .then((res) => {
-        if (res.data?.success && res.data?.data?.teachers) {
-          const dbTeachers = res.data.data.teachers;
-          if (Array.isArray(dbTeachers) && dbTeachers.length > 0) {
-            setTeachers(dbTeachers);
-          }
-        }
-        setLoading(false);
-      })
-      .catch(() => {
-        setLoading(false);
-      });
+    loadTeachersAndSchool();
   }, [user]);
 
-  // No-op: Backend API is the single source of truth for school teachers
-  const saveTeachersToStorage = () => {};
+  useRealtimeSync(
+    ['school:member_updated', 'socket:reconnected'],
+    () => {
+      loadTeachersAndSchool();
+    },
+    400
+  );
 
   // Copy School Code
   const copySchoolCode = () => {
+    if (!schoolData.code) {
+      toast.error('کد اختصاصی مدرسه هنوز ثبت نشده است');
+      return;
+    }
     navigator.clipboard.writeText(schoolData.code);
     toast.success(`کد اختصاصی مدرسه (${schoolData.code}) کپی شد 📋`);
   };
@@ -211,62 +209,49 @@ export default function TeachersDatabasePage() {
     const cleanPhone = teacherForm.phone.trim() || '';
     const cleanPersonnel = teacherForm.personnel_code.trim() || cleanCode;
 
+    setSavingTeacher(true);
     try {
-      const res = await api.post('/school/teachers', {
-        name: cleanName,
-        code: cleanCode,
-        subject: finalSubject,
-        phone: cleanPhone,
-        grades: teacherForm.grades && teacherForm.grades.length > 0 ? teacherForm.grades : ['پایه دهم'],
-      });
-
-      const dbTeacher = res.data?.data?.teacher;
-
       if (editingTeacher) {
-        // Update existing
-        const updatedList = teachers.map((t) => {
-          if (t.id === editingTeacher.id) {
-            return {
-              ...t,
-              ...(dbTeacher || {}),
-              name: cleanName,
-              code: cleanCode,
-              subject: finalSubject,
-              phone: cleanPhone || 'ثبت نشده',
-              personnel_code: cleanPersonnel,
-              grades: teacherForm.grades && teacherForm.grades.length > 0 ? teacherForm.grades : ['پایه دهم'],
-              status: teacherForm.status || 'active',
-            };
-          }
-          return t;
+        const res = await api.put(`/school/teachers/${editingTeacher.id}`, {
+          name: cleanName,
+          code: cleanCode,
+          personnel_code: cleanPersonnel,
+          subject: finalSubject,
+          phone: cleanPhone,
+          grades: teacherForm.grades && teacherForm.grades.length > 0 ? teacherForm.grades : [],
+          status: teacherForm.status || 'active',
         });
 
-        setTeachers(updatedList);
-        saveTeachersToStorage(updatedList);
-        toast.success(`اطلاعات دبیر «${cleanName}» با موفقیت در دیتابیس بروزرسانی شد ✨`);
+        const dbTeacher = res.data?.data?.teacher;
+        if (!dbTeacher?.id) {
+          throw new Error('پاسخ معتبری از سرور دریافت نشد');
+        }
+
+        setTeachers((prev) => prev.map((t) => (t.id === editingTeacher.id ? { ...t, ...dbTeacher } : t)));
+        toast.success(`اطلاعات دبیر «${dbTeacher.name}» با موفقیت در دیتابیس بروزرسانی شد ✨`);
       } else {
-        // Add new
-        const newTeacherObj = dbTeacher || {
-          id: `tch-${Date.now()}`,
+        const res = await api.post('/school/teachers', {
           name: cleanName,
           code: cleanCode,
           subject: finalSubject,
-          phone: cleanPhone || 'ثبت نشده',
-          personnel_code: cleanPersonnel,
+          phone: cleanPhone,
           grades: teacherForm.grades && teacherForm.grades.length > 0 ? teacherForm.grades : ['پایه دهم'],
-          status: teacherForm.status || 'active',
-          classes_count: 0,
-        };
+        });
 
-        const updatedList = [newTeacherObj, ...teachers.filter((t) => t.id !== newTeacherObj.id)];
-        setTeachers(updatedList);
-        saveTeachersToStorage(updatedList);
-        toast.success(`دبیر «${newTeacherObj.name}» با کد ${newTeacherObj.code} با موفقیت در دیتابیس ذخیره شد 🎉`);
+        const dbTeacher = res.data?.data?.teacher;
+        if (!dbTeacher?.id) {
+          throw new Error('شناسه دبیر ثبت‌شده از سرور دریافت نشد');
+        }
+
+        setTeachers((prev) => [dbTeacher, ...prev.filter((t) => t.id !== dbTeacher.id)]);
+        toast.success(`دبیر «${dbTeacher.name}» با کد ${dbTeacher.code} با موفقیت در دیتابیس ذخیره شد 🎉`);
       }
 
       setIsModalOpen(false);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'خطا در ذخیره دبیر در دیتابیس');
+      toast.error(err.response?.data?.message || err.message || 'خطا در ذخیره دبیر در دیتابیس');
+    } finally {
+      setSavingTeacher(false);
     }
   };
 
@@ -275,78 +260,11 @@ export default function TeachersDatabasePage() {
     if (!window.confirm(`آیا از حذف دبیر «${name}» از دیتابیس مدرسه اطمینان دارید؟`)) return;
     try {
       await api.delete(`/school/teachers/${id}`);
-      const updatedList = teachers.filter((t) => t.id !== id);
-      setTeachers(updatedList);
-      saveTeachersToStorage(updatedList);
+      setTeachers((prev) => prev.filter((t) => t.id !== id));
       toast.success(`دبیر «${name}» از دیتابیس حذف شد.`);
     } catch (err) {
-      toast.error('خطا در حذف دبیر از دیتابیس');
+      toast.error(err.response?.data?.message || 'خطا در حذف دبیر از دیتابیس');
     }
-  };
-
-  // ── Reset to Standard Seed ──
-  const handleResetToSeed = () => {
-    if (!window.confirm('آیا مایلید دیتابیس معلمان را با ۵ دبیر نمونه استاندارد بازنشانی کنید؟')) return;
-    const defaultSeed = [
-      {
-        id: 'tch-101',
-        name: 'مهندس حسین میرزایی',
-        code: 'TCH-101',
-        subject: 'ریاضی و هندسه',
-        phone: '09121110002',
-        personnel_code: '984021',
-        grades: ['پایه دهم', 'پایه یازدهم'],
-        status: 'active',
-        classes_count: 2,
-      },
-      {
-        id: 'tch-102',
-        name: 'دکتر فاطمه صادقی',
-        code: 'TCH-102',
-        subject: 'زیست‌شناسی و ژنتیک',
-        phone: '09121110003',
-        personnel_code: '984022',
-        grades: ['پایه دهم', 'پایه دوازدهم'],
-        status: 'active',
-        classes_count: 1,
-      },
-      {
-        id: 'tch-103',
-        name: 'استاد مسعود اکبری',
-        code: 'TCH-103',
-        subject: 'فیزیک',
-        phone: '09121110004',
-        personnel_code: '984023',
-        grades: ['پایه یازدهم', 'پایه دوازدهم'],
-        status: 'active',
-        classes_count: 2,
-      },
-      {
-        id: 'tch-104',
-        name: 'سرکار خانم مهندس جلالی',
-        code: 'TCH-104',
-        subject: 'شیمی',
-        phone: '09121110005',
-        personnel_code: '984024',
-        grades: ['پایه دهم', 'پایه یازدهم', 'پایه دوازدهم'],
-        status: 'active',
-        classes_count: 1,
-      },
-      {
-        id: 'tch-105',
-        name: 'دکتر مهدی رحمانی',
-        code: 'TCH-105',
-        subject: 'مشاوره و سلامت روان',
-        phone: '09121110006',
-        personnel_code: '984025',
-        grades: ['پایه دوازدهم'],
-        status: 'active',
-        classes_count: 1,
-      },
-    ];
-    setTeachers(defaultSeed);
-    saveTeachersToStorage(defaultSeed);
-    toast.success('دیتابیس معلمان با موفقیت بازنشانی شد.');
   };
 
   // ── Filtered Teachers ──
@@ -517,16 +435,6 @@ export default function TeachersDatabasePage() {
               <HiOutlineTableCells />
             </button>
           </div>
-
-          {/* Reset Seed Button */}
-          <button
-            onClick={handleResetToSeed}
-            className={styles.cardActionBtn}
-            title="بازنشانی معلمان استاندارد"
-          >
-            <HiOutlineArrowPath />
-            بازنشانی
-          </button>
 
           {/* Add Teacher Button */}
           <button className={styles.primaryAddBtn} onClick={handleOpenAddModal}>
@@ -851,8 +759,8 @@ export default function TeachersDatabasePage() {
                 <button type="button" className={styles.modalCancelBtn} onClick={() => setIsModalOpen(false)}>
                   انصراف
                 </button>
-                <button type="submit" className={styles.modalSubmitBtn}>
-                  {editingTeacher ? 'ذخیره تغییرات دبیر' : 'ثبت قطعی در دیتابیس معلمان'}
+                <button type="submit" className={styles.modalSubmitBtn} disabled={savingTeacher}>
+                  {savingTeacher ? 'در حال ذخیره...' : (editingTeacher ? 'ذخیره تغییرات دبیر' : 'ثبت قطعی در دیتابیس معلمان')}
                 </button>
               </div>
             </form>

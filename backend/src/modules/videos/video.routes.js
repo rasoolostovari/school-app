@@ -811,6 +811,18 @@ router.post('/folders', authorize('teacher', 'admin', 'manager', 'school_admin')
       );
     }
 
+    try {
+      const notifyClassIds = Array.from(new Set([
+        ...classIds,
+        ...(existing ? parseJsonArray(existing.target_class_ids) : []),
+        ...(existing?.class_id ? [existing.class_id] : []),
+      ].filter(Boolean)));
+      for (const cid of notifyClassIds) {
+        emitToClassFeed(cid, 'video:updated', { folder_id: folderId, action: existing ? 'folder_updated' : 'folder_created' });
+      }
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:updated', { folder_id: folderId, action: existing ? 'folder_updated' : 'folder_created' });
+    } catch (_e) {}
+
     res.status(existing ? 200 : 201).json({
       success: true,
       data: {
@@ -889,6 +901,19 @@ router.put('/folders/:id', authorize('teacher', 'admin', 'manager', 'school_admi
       }
     });
 
+    try {
+      const oldClassIds = [
+        ...parseJsonArray(folder.target_class_ids),
+        ...(folder.class_id ? [folder.class_id] : []),
+      ];
+      const newClassIds = resolvedClasses ? resolvedClasses.map((c) => c.id) : oldClassIds;
+      const notifyClassIds = Array.from(new Set([...oldClassIds, ...newClassIds].filter(Boolean)));
+      for (const cid of notifyClassIds) {
+        emitToClassFeed(cid, 'video:updated', { folder_id: folder.id, action: 'folder_updated' });
+      }
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:updated', { folder_id: folder.id, action: 'folder_updated' });
+    } catch (_e) {}
+
     res.json({
       success: true,
       data: {
@@ -928,6 +953,11 @@ router.delete('/folders/:nameOrId', authorize('teacher', 'admin', 'manager', 'sc
       return res.status(404).json({ success: false, message: 'پوشه یافت نشد.' });
     }
 
+    const folderClassesRows = await db('video_folder_classes')
+      .where({ folder_id: folder.id })
+      .select('class_id')
+      .catch(() => []);
+
     await db.transaction(async (trx) => {
       await trx('video_folder_items').where({ folder_id: folder.id }).del();
       await trx('video_folder_items').where({ folder_name: folder.name }).del();
@@ -936,6 +966,18 @@ router.delete('/folders/:nameOrId', authorize('teacher', 'admin', 'manager', 'sc
         .update({ folder_name: DEFAULT_FOLDER_NAME });
       await trx('video_folders').where({ id: folder.id }).del();
     });
+
+    try {
+      const notifyClassIds = Array.from(new Set([
+        ...folderClassesRows.map((r) => r.class_id),
+        ...parseJsonArray(folder.target_class_ids),
+        ...(folder.class_id ? [folder.class_id] : []),
+      ].filter(Boolean)));
+      for (const cid of notifyClassIds) {
+        emitToClassFeed(cid, 'video:updated', { folder_id: folder.id, action: 'folder_deleted' });
+      }
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:updated', { folder_id: folder.id, action: 'folder_deleted' });
+    } catch (_e) {}
 
     res.json({ success: true, message: 'پوشه با موفقیت حذف شد.' });
   } catch (err) {
@@ -1678,6 +1720,15 @@ router.delete('/:id', authorize('teacher', 'admin', 'manager', 'school_admin'), 
     }
 
     const pdfRows = await db('video_pdfs').where({ video_id: video.id }).select('file_url');
+    const videoClassRows = await db('video_classes')
+      .where({ video_id: video.id })
+      .select('class_id')
+      .catch(() => []);
+    const allClassIds = Array.from(new Set([
+      ...(video.class_id ? [video.class_id] : []),
+      ...parseJsonArray(video.target_class_ids),
+      ...videoClassRows.map((r) => r.class_id),
+    ].filter(Boolean)));
     const variants = parseJsonArray(video.quality_variants);
 
     safeUnlinkUpload(video.file_url);
@@ -1691,7 +1742,9 @@ router.delete('/:id', authorize('teacher', 'admin', 'manager', 'school_admin'), 
 
     try {
       if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:deleted', { video_id: video.id });
-      if (video.class_id) emitToClassFeed(video.class_id, 'video:deleted', { video_id: video.id });
+      for (const cid of allClassIds) {
+        emitToClassFeed(cid, 'video:deleted', { video_id: video.id, class_id: cid });
+      }
     } catch (_e) {}
 
     res.json({ success: true, message: 'ویدیو با موفقیت حذف شد.' });

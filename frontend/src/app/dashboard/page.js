@@ -50,6 +50,7 @@ export default function DashboardPage() {
   const isStudent = user?.role === 'student';
   const isParent = user?.role === 'parent';
   const isAdmin = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'financial_officer';
+  const isPrincipalUser = ['admin', 'manager', 'school_admin', 'principal', 'headmaster', 'super_admin', 'superadmin', 'owner'].includes(String(user?.role || '').toLowerCase());
 
   // Parse user settings
   const userSettings = (() => {
@@ -132,6 +133,7 @@ export default function DashboardPage() {
 
     if (isParent) {
       fetchParentData();
+      fetchNotifications();
     } else {
       fetchClasses();
       fetchNotifications();
@@ -258,6 +260,7 @@ export default function DashboardPage() {
         .catch(() => {});
       if (isParent) {
         fetchParentData();
+        fetchNotifications();
       } else {
         fetchClasses();
         fetchNotifications();
@@ -622,47 +625,6 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* ── 3.5 School Online Meetings Banner for Parents ── */}
-        <div
-          className={styles.parentMessageCard}
-          style={{
-            background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.12) 0%, rgba(239, 68, 68, 0.08) 100%)',
-            borderColor: 'rgba(99, 102, 241, 0.35)',
-            boxShadow: '0 8px 24px rgba(79, 70, 229, 0.12)',
-            marginBottom: '16px',
-          }}
-        >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-              <span style={{ background: '#ef4444', color: '#fff', fontSize: '0.6875rem', fontWeight: 900, padding: '2px 8px', borderRadius: '4px' }}>
-                پخش زنده و آنلاین
-              </span>
-              <h3 style={{ fontSize: '1.125rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <HiOutlineVideoCamera style={{ color: '#ef4444', fontSize: '1.4rem' }} />
-                <span>جلسات آنلاین اولیا از طرف مدرسه</span>
-              </h3>
-            </div>
-            <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', margin: 0 }}>
-              شرکت مستقیم در نشست‌های مجازی انجمن اولیا و مربیان، کارگاه‌های آموزش خانواده و جلسات هماهنگی با کادر مدیریت مدرسه.
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-            <Link
-              href="/dashboard/school-meetings/"
-              className="btn btn-primary"
-              style={{
-                background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
-                boxShadow: '0 4px 14px rgba(239, 68, 68, 0.4)',
-                fontWeight: 800,
-              }}
-            >
-              <HiOutlineVideoCamera />
-              <span>ورود به جلسات آنلاین مدرسه 🚀</span>
-            </Link>
-          </div>
-        </div>
-
         {/* ── 4. Communication Banner for All School Members ── */}
         <div className={styles.parentMessageCard}>
           <div>
@@ -747,17 +709,19 @@ export default function DashboardPage() {
               <span>وب‌سایت مدرسه</span>
             </button>
 
-            {/* School Online Meetings & Webinars Hero Button */}
-            <Link
-              href="/dashboard/school-meetings/"
-              className={`${styles.heroBtn} ${styles.heroBtnLive}`}
-              title={isAdmin ? 'وبینارها و جلسات آنلاین مدرسه' : 'جلسات آنلاین و وبینارها از طرف مدرسه'}
-            >
-              <HiOutlineVideoCamera style={{ color: '#fda4af', fontSize: '1.22rem' }} />
-              <span>
-                {isAdmin ? 'وبینار مدرسه' : 'جلسات آنلاین مدرسه'}
-              </span>
-            </Link>
+            {/* School Online Meetings & Webinars Hero Button (Principal & Teachers only) */}
+            {['admin', 'manager', 'school_admin', 'principal', 'headmaster', 'super_admin', 'superadmin', 'owner', 'teacher'].includes(String(user?.role || '').toLowerCase()) && (
+              <Link
+                href="/dashboard/school-meetings/"
+                className={`${styles.heroBtn} ${styles.heroBtnLive}`}
+                title={isAdmin ? 'وبینارها و جلسات آنلاین مدرسه' : 'جلسات آنلاین و وبینارها از طرف مدرسه'}
+              >
+                <HiOutlineVideoCamera style={{ color: '#fda4af', fontSize: '1.22rem' }} />
+                <span>
+                  {isAdmin ? 'وبینار مدرسه' : 'جلسات آنلاین مدرسه'}
+                </span>
+              </Link>
+            )}
             {isTeacher && (
               <>
                 <Link href="/dashboard/report-card/" className={`${styles.heroBtn} ${styles.heroBtnGold}`}>
@@ -1143,7 +1107,7 @@ export default function DashboardPage() {
         <div>
           <div className={styles.sectionHeader}>
             <h2 className={styles.sectionTitle}>
-              {isAdmin ? (
+              {isPrincipalUser ? (
                 <>
                   <HiOutlineVideoCamera style={{ color: '#ef4444' }} />
                   <span>وبینارها و جلسات آنلاین مدرسه</span>
@@ -1156,10 +1120,10 @@ export default function DashboardPage() {
               )}
             </h2>
             <Link
-              href={isAdmin ? "/dashboard/school-meetings/" : "/dashboard/classes/"}
+              href={isPrincipalUser ? "/dashboard/school-meetings/" : "/dashboard/classes/"}
               className="btn btn-secondary btn-sm"
             >
-              <span>{isAdmin ? "ورود به اتاق وبینار ←" : "مدیریت همه کلاس‌ها"}</span>
+              <span>{isPrincipalUser ? "ورود به اتاق وبینار ←" : "مدیریت همه کلاس‌ها"}</span>
             </Link>
           </div>
 
@@ -1363,12 +1327,12 @@ export default function DashboardPage() {
                 : 'پس از ثبت کلاس‌ها و برگزاری اولین آزمون یا تکلیف، گزارش‌های تحلیلی هوشمند یادگیری در این بخش فعال خواهد شد.'}
             </p>
             <Link
-              href={isAdmin ? '/dashboard/school-meetings/' : (classes.length > 0 ? '/dashboard/quizzes/' : '/dashboard/classes/')}
+              href={isPrincipalUser ? '/dashboard/school-meetings/' : (classes.length > 0 ? '/dashboard/quizzes/' : '/dashboard/classes/')}
               className="btn btn-gold btn-sm"
               style={{ alignSelf: 'flex-start', position: 'relative', zIndex: 1 }}
             >
               <HiOutlineSparkles />
-              <span>{isAdmin ? 'مدیریت وبینار و جلسات مدرسه' : (classes.length > 0 ? 'تولید تمرین تقویتی هوشمند' : 'ایجاد اولین کلاس')}</span>
+              <span>{isPrincipalUser ? 'مدیریت وبینار و جلسات مدرسه' : (classes.length > 0 ? 'تولید تمرین تقویتی هوشمند' : 'ایجاد اولین کلاس')}</span>
             </Link>
           </div>
         </div>

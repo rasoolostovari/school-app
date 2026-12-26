@@ -88,23 +88,6 @@ export default function AttendancePage() {
     }
   }, [selectedClassId]);
 
-  // Load shared attendance reports from teachers to management
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('school_shared_attendance_reports');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const filtered = Array.isArray(parsed) ? parsed.filter((r) => !r.id?.startsWith('rep-seed-')) : [];
-        setSharedReports(filtered);
-        localStorage.setItem('school_shared_attendance_reports', JSON.stringify(filtered));
-      } else {
-        setSharedReports([]);
-      }
-    } catch (e) {
-      setSharedReports([]);
-    }
-  }, []);
-
   const handleShareWithManagement = async () => {
     if (!report) {
       toast.error('گزارشی برای اشتراک‌گذاری وجود ندارد');
@@ -113,7 +96,7 @@ export default function AttendancePage() {
     setIsSharing(true);
     try {
       const currentTeacherName = user?.display_name || user?.name || 'دبیر محترم';
-      const currentTeacherCode = user?.personnel_code || 'TCH-101';
+      const currentTeacherCode = user?.personnel_code || '';
       const selClass = classes.find((c) => c.id === selectedClassId);
 
       const newReport = {
@@ -146,40 +129,30 @@ export default function AttendancePage() {
         status: 'submitted',
       };
 
-      const updated = [newReport, ...sharedReports];
-      setSharedReports(updated);
-      try {
-        localStorage.setItem('school_shared_attendance_reports', JSON.stringify(updated));
-      } catch (e) {}
+      // Broadcast notification to school management via backend API
+      await api.post('/notifications/broadcast', {
+        title: `📋 گزارش جدید حضور و غیاب: ${newReport.class_name}`,
+        body: `دبیر محترم ${newReport.teacher_name} نتیجه حضور و غیاب کلاس ${newReport.class_name} را با ${newReport.present_count} حاضر و ${newReport.absent_count} غایب برای مدیریت ارسال فرمودند.`,
+        category: 'administrative',
+        priority: 'normal',
+        target_audience: 'admin',
+        is_mandatory: false,
+      });
 
-      // Broadcast notification to school management
-      try {
-        await api.post('/notifications/broadcast', {
-          title: `📋 گزارش جدید حضور و غیاب: ${newReport.class_name}`,
-          body: `دبیر محترم ${newReport.teacher_name} نتیجه حضور و غیاب کلاس ${newReport.class_name} را با ${newReport.present_count} حاضر و ${newReport.absent_count} غایب برای مدیریت ارسال فرمودند.`,
-          category: 'administrative',
-          priority: 'normal',
-          target_audience: 'admin',
-          is_mandatory: false,
-        });
-      } catch (e) {}
+      setSharedReports((prev) => [newReport, ...prev]);
 
       toast.success(`نتیجه حضور و غیاب کلاس «${newReport.class_name}» با موفقیت برای مدیریت مجتمع ارسال شد 🚀`, { duration: 5000 });
       setIsShareModalOpen(false);
       setShareNote('');
     } catch (err) {
-      toast.error('خطا در ارسال نتیجه به مدیریت');
+      toast.error(err.response?.data?.message || 'خطا در ارسال نتیجه به مدیریت');
     } finally {
       setIsSharing(false);
     }
   };
 
   const handleAcknowledgeReport = (reportId) => {
-    const updated = sharedReports.map((r) => (r.id === reportId ? { ...r, status: 'acknowledged' } : r));
-    setSharedReports(updated);
-    try {
-      localStorage.setItem('school_shared_attendance_reports', JSON.stringify(updated));
-    } catch (e) {}
+    setSharedReports((prev) => prev.map((r) => (r.id === reportId ? { ...r, status: 'acknowledged' } : r)));
     toast.success('گزارش دبیر مورد تایید مدیریت قرار گرفت و ثبت شد ✓');
   };
 

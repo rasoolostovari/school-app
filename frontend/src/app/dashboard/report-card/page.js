@@ -138,23 +138,11 @@ export default function ReportCardPage() {
       const res = await api.get('/gradebook/shared-reports');
       if (res.data?.success && Array.isArray(res.data.data?.reports)) {
         setSharedReports(res.data.data.reports);
-        try {
-          localStorage.setItem('school_shared_gradebook_reports', JSON.stringify(res.data.data.reports));
-        } catch (e) {}
-      }
-    } catch (e) {
-      try {
-        const saved = localStorage.getItem('school_shared_gradebook_reports');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          const filtered = Array.isArray(parsed) ? parsed.filter((r) => !r.id?.startsWith('gb-seed-')) : [];
-          setSharedReports(filtered);
-        } else {
-          setSharedReports([]);
-        }
-      } catch (err) {
+      } else {
         setSharedReports([]);
       }
+    } catch (_e) {
+      setSharedReports([]);
     }
   };
 
@@ -220,24 +208,12 @@ export default function ReportCardPage() {
       };
 
       const res = await api.post('/gradebook/shared-reports', payload);
-      const savedReport = res.data?.data?.report || {
-        ...payload,
-        id: `gb-${Date.now()}`,
-        teacher_name: currentTeacherName,
-        teacher_code: currentTeacherCode,
-        date: new Date().toLocaleDateString('fa-IR'),
-        time: new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }),
-        status: 'submitted',
-      };
+      const savedReport = res.data?.data?.report;
+      if (!savedReport?.id) {
+        throw new Error('پاسخ معتبری از سرور هنگام ثبت کارنامه دریافت نشد');
+      }
 
       setSharedReports((prev) => [savedReport, ...prev.filter((p) => p.id !== savedReport.id)]);
-      try {
-        const saved = JSON.parse(localStorage.getItem('school_shared_gradebook_reports') || '[]');
-        localStorage.setItem(
-          'school_shared_gradebook_reports',
-          JSON.stringify([savedReport, ...saved.filter((p) => p.id !== savedReport.id)])
-        );
-      } catch (e) {}
 
       toast.success(
         res.data?.message || `لیست نمرات کلاس «${payload.class_name}» با موفقیت برای مدیریت مجتمع ارسال شد 🚀`,
@@ -247,7 +223,7 @@ export default function ReportCardPage() {
       setShareNote('');
     } catch (err) {
       console.error('Error sharing gradebook with management:', err);
-      toast.error(err.response?.data?.message || 'خطا در ارسال کارنامه به مدیریت');
+      toast.error(err.response?.data?.message || err.message || 'خطا در ارسال کارنامه به مدیریت');
     } finally {
       setIsSharing(false);
     }
@@ -259,20 +235,10 @@ export default function ReportCardPage() {
       setSharedReports((prev) =>
         prev.map((r) => (r.id === reportId ? { ...r, status: 'acknowledged' } : r))
       );
-      try {
-        const saved = JSON.parse(localStorage.getItem('school_shared_gradebook_reports') || '[]');
-        localStorage.setItem(
-          'school_shared_gradebook_reports',
-          JSON.stringify(saved.map((r) => (r.id === reportId ? { ...r, status: 'acknowledged' } : r)))
-        );
-      } catch (e) {}
       toast.success('رویت و تایید کارنامه کلاسی توسط مدیریت با موفقیت در سامانه ثبت شد ✓');
     } catch (err) {
       console.error('Error acknowledging report:', err);
-      setSharedReports((prev) =>
-        prev.map((r) => (r.id === reportId ? { ...r, status: 'acknowledged' } : r))
-      );
-      toast.success('رویت و تایید کارنامه کلاسی ثبت شد ✓');
+      toast.error(err.response?.data?.message || 'خطا در ثبت تایید مدیریت');
     }
   };
 
@@ -498,25 +464,15 @@ export default function ReportCardPage() {
     const raw = cellValues[cellKey]?.trim() ?? '';
     const currentClassId = selectedClassId || (classes.length > 0 ? classes[0].id : null);
 
-    // If emptied, delete score
+    // If emptied, delete score in DB
     if (raw === '') {
       try {
         setSavingCells((prev) => ({ ...prev, [cellKey]: true }));
-
-        if (currentClassId) {
-          const scoreKey = `gradebook_scores_${currentClassId}`;
-          const localScores = JSON.parse(localStorage.getItem(scoreKey) || '{}');
-          delete localScores[cellKey];
-          localStorage.setItem(scoreKey, JSON.stringify(localScores));
-        }
-
-        try {
-          await api.post('/gradebook/scores', {
-            category_id: categoryId,
-            student_id: studentId,
-            score: '',
-          });
-        } catch (e) {}
+        await api.post('/gradebook/scores', {
+          category_id: categoryId,
+          student_id: studentId,
+          score: '',
+        });
 
         setSavedCells((prev) => ({ ...prev, [cellKey]: true }));
         setTimeout(() => {
@@ -529,6 +485,7 @@ export default function ReportCardPage() {
         recalcStudentAverage(studentId, categoryId, null);
       } catch (err) {
         console.error('Error clearing score:', err);
+        toast.error(err.response?.data?.message || 'خطا در پاک کردن نمره در دیتابیس');
       } finally {
         setSavingCells((prev) => {
           const next = { ...prev };
@@ -549,23 +506,11 @@ export default function ReportCardPage() {
     try {
       setSavingCells((prev) => ({ ...prev, [cellKey]: true }));
 
-      // Always save locally first
-      if (currentClassId) {
-        const scoreKey = `gradebook_scores_${currentClassId}`;
-        const localScores = JSON.parse(localStorage.getItem(scoreKey) || '{}');
-        localScores[cellKey] = num;
-        localStorage.setItem(scoreKey, JSON.stringify(localScores));
-      }
-
-      try {
-        await api.post('/gradebook/scores', {
-          category_id: categoryId,
-          student_id: studentId,
-          score: num,
-        });
-      } catch (apiErr) {
-        console.warn('API save score fallback to local:', apiErr.message);
-      }
+      await api.post('/gradebook/scores', {
+        category_id: categoryId,
+        student_id: studentId,
+        score: num,
+      });
 
       setSavedCells((prev) => ({ ...prev, [cellKey]: true }));
       setTimeout(() => {
@@ -577,10 +522,10 @@ export default function ReportCardPage() {
       }, 1500);
 
       recalcStudentAverage(studentId, categoryId, num);
-      toast.success('نمره با موفقیت ذخیره شد ✓', { id: 'score-ok', duration: 1000 });
+      toast.success('نمره با موفقیت در دیتابیس ذخیره شد ✓', { id: 'score-ok', duration: 1000 });
     } catch (err) {
       console.error('Error saving score:', err);
-      toast.error('خطا در ثبت نمره');
+      toast.error(err.response?.data?.message || 'خطا در ثبت نمره در دیتابیس');
     } finally {
       setSavingCells((prev) => {
         const next = { ...prev };
@@ -595,7 +540,6 @@ export default function ReportCardPage() {
     if (!gradebookData?.students || !gradebookData?.categories) return;
     const currentClassId = selectedClassId || (classes.length > 0 ? classes[0].id : null);
     const batch = [];
-    const localScores = currentClassId ? JSON.parse(localStorage.getItem(`gradebook_scores_${currentClassId}`) || '{}') : {};
 
     for (const st of gradebookData.students) {
       for (const cat of gradebookData.categories) {
@@ -609,27 +553,24 @@ export default function ReportCardPage() {
               category_id: cat.id,
               score: num,
             });
-            localScores[key] = num;
           }
         }
       }
     }
 
-    if (currentClassId) {
-      try {
-        localStorage.setItem(`gradebook_scores_${currentClassId}`, JSON.stringify(localScores));
-      } catch (e) {}
+    if (batch.length === 0) {
+      toast('نمره‌ای برای ثبت انتخاب نشده است');
+      return;
     }
 
     try {
       setSavingAll(true);
       await api.post('/gradebook/scores/batch', { scores: batch });
-      toast.success('تمام نمرات این کلاس با موفقیت ذخیره شدند ✓');
+      toast.success('تمام نمرات این کلاس با موفقیت در دیتابیس ذخیره شدند ✓');
       await fetchClassGradebook(currentClassId);
     } catch (err) {
-      console.warn('API batch save fallback to local:', err);
-      toast.success('تمام نمرات این کلاس با موفقیت در سیستم ثبت شدند ✓');
-      await fetchClassGradebook(currentClassId);
+      console.error('API batch save error:', err);
+      toast.error(err.response?.data?.message || 'خطا در ذخیره دسته‌جمعی نمرات در دیتابیس');
     } finally {
       setSavingAll(false);
     }
@@ -645,57 +586,30 @@ export default function ReportCardPage() {
 
     setIsCreatingClass(true);
     const teacherSubject = newClassSubject.trim() || user?.department || 'دروس تخصصی';
-    const fallbackId = `roster-cls-${Date.now()}`;
-    let newClassObj = {
-      id: fallbackId,
-      name: newClassName.trim(),
-      grade: newClassGrade,
-      subject: teacherSubject,
-      join_code: `CLS${Math.floor(100 + Math.random() * 900)}`,
-      teacher_id: user?.id,
-      teacher_name: user?.display_name || user?.name || 'دبیر گرامی',
-      is_active: true,
-      created_at: new Date().toISOString(),
-    };
 
     try {
       const res = await api.post('/classes', {
         name: newClassName.trim(),
         grade: newClassGrade,
         subject: teacherSubject,
-        join_code: newClassObj.join_code,
       });
-      if (res.data?.success && res.data.data?.class) {
-        newClassObj = { ...newClassObj, ...res.data.data.class };
+      const newClassObj = res.data?.data?.class;
+      if (!newClassObj?.id) {
+        throw new Error('پاسخ معتبری هنگام ساخت کلاس دریافت نشد');
       }
+
+      setClasses((prev) => [newClassObj, ...prev.filter((c) => String(c.id) !== String(newClassObj.id))]);
+      setSelectedClassId(newClassObj.id);
+      setNewClassName('');
+      setNewClassSubject('');
+      setShowCreateClassModal(false);
+      toast.success(`کلاس «${newClassObj.name}» با موفقیت در دیتابیس ثبت شد! 🎉`);
+      await fetchClassGradebook(newClassObj.id, [newClassObj, ...classes]);
     } catch (err) {
-      console.warn('API create class fallback to local:', err.message);
+      toast.error(err.response?.data?.message || err.message || 'خطا در ایجاد کلاس در دیتابیس');
+    } finally {
+      setIsCreatingClass(false);
     }
-
-    try {
-      // Seed standard categories for this new class
-      const starterCats = [
-        { id: `cat-cont-${newClassObj.id}`, title: 'ارزشیابی مستمر کلاسی', weight: 1.0, max_score: 20 },
-        { id: `cat-mid-${newClassObj.id}`, title: 'آزمون میان‌ترم', weight: 1.0, max_score: 20 },
-        { id: `cat-fin-${newClassObj.id}`, title: 'امتحان پایانی نوبت اول', weight: 2.0, max_score: 20 },
-      ];
-      localStorage.setItem(`gradebook_categories_${newClassObj.id}`, JSON.stringify(starterCats));
-    } catch (e) {}
-
-    // Update classes state and select it
-    setClasses((prev) => [newClassObj, ...prev.filter((c) => String(c.id) !== String(newClassObj.id))]);
-    setSelectedClassId(newClassObj.id);
-
-    // Reset modal form
-    setNewClassName('');
-    setNewClassSubject('');
-    setShowCreateClassModal(false);
-    setIsCreatingClass(false);
-
-    toast.success(`کلاس «${newClassObj.name}» با موفقیت افزوده شد و انتخاب گردید! 🎉`);
-
-    // Fetch or initialize gradebook for this new class
-    await fetchClassGradebook(newClassObj.id, [newClassObj, ...classes]);
   };
 
   // Create Exam Category
@@ -706,95 +620,56 @@ export default function ReportCardPage() {
       return;
     }
 
-    let targetClass = selectedClassId || (classes.length > 0 ? classes[0].id : null);
+    const targetClass = selectedClassId || (classes.length > 0 ? classes[0].id : null);
     if (!targetClass) {
-      targetClass = 'cls-gradebook-default';
-      const defaultCls = {
-        id: targetClass,
-        name: 'دفتر نمرات کلاسی من',
-        subject: 'دروس تخصصی',
-        grade: 'پایه دهم',
-      };
-      setClasses((prev) => (prev.length > 0 ? prev : [defaultCls]));
-      setSelectedClassId(targetClass);
+      toast.error('ابتدا یک کلاس انتخاب یا ایجاد کنید');
+      return;
     }
 
-    const newCat = {
-      id: `cat-${Date.now()}`,
-      title: newCatTitle.trim(),
-      weight: parseFloat(newCatWeight) || 1.0,
-      max_score: parseFloat(newCatMaxScore) || 20.0,
-    };
-
     try {
-      await api.post('/gradebook/categories', {
+      const res = await api.post('/gradebook/categories', {
         class_id: targetClass,
         title: newCatTitle.trim(),
         weight: parseFloat(newCatWeight) || 1.0,
         max_score: parseFloat(newCatMaxScore) || 20.0,
       });
-    } catch (err) {
-      console.warn('API create category fallback to local:', err.message);
-    }
-
-    // Always persist category locally
-    try {
-      const catKey = `gradebook_categories_${targetClass}`;
-      const savedCats = JSON.parse(localStorage.getItem(catKey) || '[]');
-      const updatedCats = [...savedCats, newCat];
-      localStorage.setItem(catKey, JSON.stringify(updatedCats));
-    } catch (e) {}
-
-    // Immediately update gradebook UI state so new column appears instantly
-    setGradebookData((prev) => {
-      if (!prev) {
-        return {
-          class: { id: targetClass, name: 'دفتر نمرات کلاسی من', grade: 'پایه دهم', subject: 'دروس تخصصی' },
-          categories: [newCat],
-          students: [],
-        };
+      const createdCat = res.data?.data?.category;
+      if (createdCat?.id) {
+        setGradebookData((prev) => {
+          if (!prev) return prev;
+          const existing = prev.categories || [];
+          if (existing.some((c) => String(c.id) === String(createdCat.id))) return prev;
+          return { ...prev, categories: [...existing, createdCat] };
+        });
       }
-      const existing = prev.categories || [];
-      if (existing.some((c) => String(c.id) === String(newCat.id))) return prev;
-      return {
-        ...prev,
-        categories: [...existing, newCat],
-      };
-    });
 
-    toast.success(`آزمون جدید «${newCatTitle.trim()}» با موفقیت اضافه شد! 🎉`);
-    setShowCatModal(false);
-    setNewCatTitle('');
-    setNewCatWeight('1.0');
-    setNewCatMaxScore('20');
-    if (!selectedClassId) {
-      setSelectedClassId(targetClass);
+      toast.success(`آزمون جدید «${newCatTitle.trim()}» با موفقیت در دیتابیس اضافه شد! 🎉`);
+      setShowCatModal(false);
+      setNewCatTitle('');
+      setNewCatWeight('1.0');
+      setNewCatMaxScore('20');
+      await fetchClassGradebook(targetClass);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'خطا در ثبت آزمون در دیتابیس');
     }
-    await fetchClassGradebook(targetClass);
   };
 
   // Delete Exam Category
   const handleDeleteCategory = async (catId, catTitle) => {
     if (!window.confirm(`آیا از حذف آزمون «${catTitle || 'انتخابی'}» و تمام نمرات ثبت‌شده برای آن اطمینان دارید؟`)) return;
-    const targetClass = selectedClassId || (classes.length > 0 ? classes[0].id : 'cls-gradebook-default');
     try {
       await api.delete(`/gradebook/categories/${catId}`);
-    } catch (e) {}
-    try {
-      const catKey = `gradebook_categories_${targetClass}`;
-      const savedCats = JSON.parse(localStorage.getItem(catKey) || '[]');
-      const filtered = savedCats.filter((c) => String(c.id) !== String(catId));
-      localStorage.setItem(catKey, JSON.stringify(filtered));
-    } catch (e) {}
-
-    setGradebookData((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        categories: (prev.categories || []).filter((c) => String(c.id) !== String(catId)),
-      };
-    });
-    toast.success(`آزمون «${catTitle || ''}» با موفقیت حذف شد`);
+      setGradebookData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          categories: (prev.categories || []).filter((c) => String(c.id) !== String(catId)),
+        };
+      });
+      toast.success(`آزمون «${catTitle || ''}» با موفقیت از دیتابیس حذف شد`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'خطا در حذف آزمون از دیتابیس');
+    }
   };
 
   // Open Add Student Modal & Fetch available students
@@ -838,67 +713,32 @@ export default function ReportCardPage() {
   // Submit Add Student to Class
   const handleAddStudentToClass = async (e) => {
     e.preventDefault();
-    let currentClsId = selectedClassId || (classes.length > 0 ? classes[0].id : null);
+    const currentClsId = selectedClassId || (classes.length > 0 ? classes[0].id : null);
     if (!currentClsId) {
-      currentClsId = 'cls-gradebook-default';
-      setSelectedClassId(currentClsId);
+      toast.error('ابتدا یک کلاس انتخاب یا ایجاد کنید');
+      return;
     }
 
     setIsSubmittingStudent(true);
     try {
-      let newStudentObj = null;
       if (addStudentMode === 'existing') {
         if (!selectedStudentToAdd) {
           toast.error('لطفاً یک دانش‌آموز را انتخاب کنید');
           setIsSubmittingStudent(false);
           return;
         }
-        const found = availableStudents.find((s) => String(s.id) === String(selectedStudentToAdd));
-        if (found) {
-          newStudentObj = {
-            id: found.id,
-            display_name: found.display_name || found.name,
-            student_code: found.student_code || found.code,
-            phone: found.phone || '',
-          };
-        }
-        try {
-          await api.post(`/classes/${currentClsId}/students`, { student_id: selectedStudentToAdd });
-        } catch (e) {}
+        await api.post(`/classes/${currentClsId}/students`, { student_id: selectedStudentToAdd });
       } else {
         if (!newStudentForm.display_name.trim()) {
           toast.error('نام و نام خانوادگی دانش‌آموز الزامی است');
           setIsSubmittingStudent(false);
           return;
         }
-        newStudentObj = {
-          id: `std-${Date.now()}`,
+        await api.post(`/classes/${currentClsId}/students`, {
           display_name: newStudentForm.display_name.trim(),
           student_code: newStudentForm.student_code.trim() || `STD-${Math.floor(10000 + Math.random() * 90000)}`,
           phone: newStudentForm.phone.trim(),
-        };
-        try {
-          await api.post(`/classes/${currentClsId}/students`, {
-            display_name: newStudentObj.display_name,
-            student_code: newStudentObj.student_code,
-            phone: newStudentObj.phone,
-          });
-        } catch (e) {}
-      }
-
-      // Add student to local roster class_roster_${currentClsId}
-      if (newStudentObj) {
-        try {
-          const rosterKey = `class_roster_${currentClsId}`;
-          const currentRoster = JSON.parse(localStorage.getItem(rosterKey) || '{"students": []}');
-          const currentList = Array.isArray(currentRoster.students) ? currentRoster.students : [];
-          if (!currentList.some((s) => String(s.id) === String(newStudentObj.id))) {
-            currentList.push(newStudentObj);
-          }
-          currentRoster.students = currentList;
-          currentRoster.total_students = currentList.length;
-          localStorage.setItem(rosterKey, JSON.stringify(currentRoster));
-        } catch (e) {}
+        });
       }
 
       toast.success('دانش‌آموز با موفقیت به کلاس اضافه شد 🎉');
@@ -908,7 +748,7 @@ export default function ReportCardPage() {
       await fetchClassGradebook(currentClsId);
     } catch (err) {
       console.error('Error adding student to class:', err);
-      toast.error('خطا در افزودن دانش‌آموز');
+      toast.error(err.response?.data?.message || 'خطا در افزودن دانش‌آموز به دیتابیس');
     } finally {
       setIsSubmittingStudent(false);
     }

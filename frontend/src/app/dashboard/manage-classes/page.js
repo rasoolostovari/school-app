@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import {
@@ -49,8 +50,8 @@ export default function ManageClassesPage() {
 
   // School Identity
   const [schoolData, setSchoolData] = useState({
-    name: 'مدرسه من',
-    code: 'SCH-1001',
+    name: '',
+    code: '',
     principal: '',
   });
 
@@ -65,6 +66,7 @@ export default function ManageClassesPage() {
   // Modals
   const [isClassModalOpen, setIsClassModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState(null);
+  const [savingClass, setSavingClass] = useState(false);
   const [classForm, setClassForm] = useState({
     name: '',
     grade: 'پایه دهم',
@@ -82,6 +84,38 @@ export default function ManageClassesPage() {
     parent_phone: '',
   });
 
+  const loadDatabaseData = async () => {
+    try {
+      const [classesRes, membersRes, infoRes] = await Promise.allSettled([
+        api.get('/classes'),
+        api.get('/school/members'),
+        api.get('/school/info'),
+      ]);
+
+      if (classesRes.status === 'fulfilled' && classesRes.value?.data?.success && Array.isArray(classesRes.value?.data?.data?.classes)) {
+        setClasses(classesRes.value.data.data.classes);
+      }
+
+      if (membersRes.status === 'fulfilled' && membersRes.value?.data?.success && membersRes.value?.data?.data) {
+        const { teachers: dbTeachers, students: dbStudents } = membersRes.value.data.data;
+        if (Array.isArray(dbTeachers)) setTeachers(dbTeachers);
+        if (Array.isArray(dbStudents)) setStudents(dbStudents);
+      }
+
+      if (infoRes.status === 'fulfilled' && infoRes.value?.data?.success && infoRes.value?.data?.data) {
+        const dbInfo = infoRes.value.data.data;
+        setSchoolData((prev) => ({
+          ...prev,
+          name: dbInfo.name || prev.name,
+          code: dbInfo.code || prev.code,
+          principal: dbInfo.principal || prev.principal,
+        }));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // ── 1. Load Data on Mount ──
   useEffect(() => {
     const userSettings = (() => {
@@ -92,90 +126,44 @@ export default function ManageClassesPage() {
       }
     })();
 
-    let currentCode = user?.school_code || userSettings?.school_code || 'SCH-1001';
-    let currentName = user?.school_name || userSettings?.school_name || (userSettings?.schools?.[0]) || 'مدرسه من';
-    let principalName = user?.display_name || user?.name || 'مدیر / دبیر گرامی';
-
     setSchoolData({
-      name: currentName,
-      code: currentCode,
-      principal: principalName,
+      name: user?.school_name || userSettings?.school_name || (userSettings?.schools?.[0]) || '',
+      code: user?.school_code || userSettings?.school_code || '',
+      principal: user?.display_name || user?.name || '',
     });
 
-    // 1. Initialize Teachers state (populated from Backend API)
-    let loadedTeachers = [];
-    if (user && user.role === 'teacher') {
-      loadedTeachers = [
-        {
-          id: user.id || 'tch-current',
-          name: user.display_name || 'دبیر گرامی',
-          code: user.personnel_code || 'TCH-01',
-          subject: user.job_title || userSettings?.subject || 'دبیر تخصصی',
-          phone: user.phone || '',
-        },
-      ];
-    }
-    setTeachers(loadedTeachers);
-
-    // 2. Initialize Students and Classes state (populated from Backend API)
-    setStudents([]);
-    setClasses([]);
-
-    // ── Fetch Fresh Data Directly From SQLite Database ──
-    Promise.allSettled([
-      api.get('/classes'),
-      api.get('/school/members'),
-      api.get('/school/info'),
-    ]).then(([classesRes, membersRes, infoRes]) => {
-      // Classes from DB
-      if (classesRes.status === 'fulfilled' && classesRes.value?.data?.success && classesRes.value?.data?.data?.classes) {
-        const dbClasses = classesRes.value.data.data.classes;
-        if (Array.isArray(dbClasses)) {
-          setClasses(dbClasses);
-        }
-      }
-
-      // Members (Teachers & Students) from DB
-      if (membersRes.status === 'fulfilled' && membersRes.value?.data?.success && membersRes.value?.data?.data) {
-        const { teachers: dbTeachers, students: dbStudents } = membersRes.value.data.data;
-        if (Array.isArray(dbTeachers) && dbTeachers.length > 0) {
-          setTeachers(dbTeachers);
-        }
-        if (Array.isArray(dbStudents)) {
-          setStudents(dbStudents);
-        }
-      }
-
-      // School info
-      if (infoRes.status === 'fulfilled' && infoRes.value?.data?.success && infoRes.value?.data?.data) {
-        const dbInfo = infoRes.value.data.data;
-        setSchoolData((prev) => ({
-          ...prev,
-          name: dbInfo.name || prev.name,
-          code: dbInfo.code || prev.code,
-          principal: dbInfo.principal || prev.principal,
-        }));
-      }
-
-      setLoading(false);
-    }).catch(() => {
-      setLoading(false);
-    });
+    loadDatabaseData();
   }, [user]);
 
-  // No-op: Backend API is the single source of truth for classes
-  const saveClassesToStorage = () => {};
+  useRealtimeSync(
+    ['class:updated', 'class:deleted', 'class:member_added', 'class:member_removed', 'class:roster_updated', 'school:member_updated', 'socket:reconnected'],
+    () => {
+      loadDatabaseData();
+    },
+    400
+  );
 
-  // No-op: Backend API is the single source of truth for students
-  const saveStudentsToStorage = () => {};
+  // Helper: Check if a student is enrolled in a class using real DB class IDs
+  const isStudentInClass = (student, classId) => {
+    if (!student || !classId) return false;
+    if (Array.isArray(student.class_ids)) {
+      return student.class_ids.includes(classId);
+    }
+    return student.class_id === classId;
+  };
 
-  // Helper: Get students enrolled in a class
-  const getStudentsForClass = (className) => {
-    return students.filter((s) => s.class_name === className);
+  // Helper: Get students enrolled in a class by real DB class ID
+  const getStudentsForClass = (classId) => {
+    if (!classId) return [];
+    return students.filter((s) => isStudentInClass(s, classId));
   };
 
   // Copy School Code
   const copySchoolCode = () => {
+    if (!schoolData.code) {
+      toast.error('کد اختصاصی مدرسه هنوز ثبت نشده است');
+      return;
+    }
     navigator.clipboard.writeText(schoolData.code);
     toast.success(`کد اختصاصی مدرسه (${schoolData.code}) کپی شد 📋`);
   };
@@ -198,11 +186,11 @@ export default function ManageClassesPage() {
   // ── Open Edit Class Modal ──
   const handleOpenEditModal = (cls) => {
     setEditingClass(cls);
-    const enrolledIds = students.filter((s) => s.class_name === cls.name).map((s) => s.id);
+    const enrolledIds = students.filter((s) => isStudentInClass(s, cls.id)).map((s) => s.id);
     setClassForm({
       name: cls.name || '',
       grade: cls.grade || 'پایه دهم',
-      major: cls.major || 'ریاضی و فیزیک',
+      major: cls.major || cls.subject || 'ریاضی و فیزیک',
       teacher_id: cls.teacher_id || (teachers[0]?.id || ''),
       room: cls.room || 'اتاق ۱۰۱',
       selectedStudentIds: enrolledIds,
@@ -210,19 +198,17 @@ export default function ManageClassesPage() {
     setIsClassModalOpen(true);
   };
 
-  // ── Save Class (Add or Edit) ──
+  // ── Save Class (Add or Edit) + Persist Enrollments in Database ──
   const handleSaveClass = async (e) => {
     e.preventDefault();
     if (!classForm.name.trim()) return toast.error('لطفاً نام کلاس را وارد فرمایید');
     if (!classForm.teacher_id) return toast.error('لطفاً دبیر سرپرست کلاس را از دیتابیس انتخاب کنید');
 
-    const teacherObj = teachers.find((t) => t.id === classForm.teacher_id);
-    const teacherName = teacherObj ? teacherObj.name : 'نامشخص';
-    const teacherCode = teacherObj ? teacherObj.code : 'TCH';
+    const selectedIds = Array.from(new Set(classForm.selectedStudentIds || []));
+    setSavingClass(true);
 
     try {
       if (editingClass) {
-        // Update Class in SQLite Database
         const res = await api.put(`/classes/${editingClass.id}`, {
           name: classForm.name.trim(),
           grade: classForm.grade,
@@ -232,41 +218,31 @@ export default function ManageClassesPage() {
         });
 
         const updatedDbClass = res.data?.data?.class;
+        if (!updatedDbClass?.id && !editingClass.id) {
+          throw new Error('پاسخ معتبری از سرور دریافت نشد');
+        }
 
-        const updatedClasses = classes.map((c) => {
-          if (c.id === editingClass.id) {
-            return {
-              ...c,
-              ...(updatedDbClass || {}),
-              name: classForm.name.trim(),
-              grade: classForm.grade,
-              major: classForm.major,
-              teacher_id: classForm.teacher_id,
-              teacher_name: teacherName,
-              teacher_code: teacherCode,
-              room: classForm.room.trim() || 'کلاس عمومی',
-            };
-          }
-          return c;
-        });
+        const prevEnrolledIds = students
+          .filter((s) => isStudentInClass(s, editingClass.id))
+          .map((s) => s.id);
 
-        // Update enrolled students assignment
-        const updatedStudents = students.map((s) => {
-          if (classForm.selectedStudentIds.includes(s.id)) {
-            return { ...s, class_name: classForm.name.trim(), teacher_name: teacherName };
-          } else if (s.class_name === editingClass.name) {
-            return { ...s, class_name: 'تخصیص نیافته', teacher_name: '---' };
-          }
-          return s;
-        });
+        const toAdd = selectedIds.filter((id) => !prevEnrolledIds.includes(id));
+        const toRemove = prevEnrolledIds.filter((id) => !selectedIds.includes(id));
 
-        setClasses(updatedClasses);
-        setStudents(updatedStudents);
-        saveClassesToStorage(updatedClasses);
-        saveStudentsToStorage(updatedStudents);
-        toast.success(`کلاس «${classForm.name}» با موفقیت در دیتابیس بروزرسانی شد ✨`);
+        if (toAdd.length > 0) {
+          await api.post(`/classes/${editingClass.id}/roster/add-students`, {
+            student_ids: toAdd,
+          });
+        }
+        if (toRemove.length > 0) {
+          await Promise.all(
+            toRemove.map((studentId) => api.delete(`/classes/${editingClass.id}/students/${studentId}`))
+          );
+        }
+
+        await loadDatabaseData();
+        toast.success(`کلاس «${classForm.name.trim()}» و لیست دانش‌آموزان در دیتابیس بروزرسانی شد ✨`);
       } else {
-        // Create New Class in SQLite Database
         const res = await api.post('/classes', {
           name: classForm.name.trim(),
           grade: classForm.grade,
@@ -276,62 +252,37 @@ export default function ManageClassesPage() {
         });
 
         const dbClass = res.data?.data?.class;
+        if (!dbClass?.id) {
+          throw new Error('شناسه کلاس ایجادشده از سرور دریافت نشد');
+        }
 
-        const newClassObj = {
-          id: dbClass?.id || `cls-${Date.now()}`,
-          name: dbClass?.name || classForm.name.trim(),
-          grade: dbClass?.grade || classForm.grade,
-          major: dbClass?.subject || classForm.major,
-          teacher_id: classForm.teacher_id,
-          teacher_name: teacherName,
-          teacher_code: teacherCode,
-          room: classForm.room.trim() || 'کلاس عمومی',
-          join_code: dbClass?.join_code || 'CLS',
-          students_count: 0,
-        };
+        if (selectedIds.length > 0) {
+          await api.post(`/classes/${dbClass.id}/roster/add-students`, {
+            student_ids: selectedIds,
+          });
+        }
 
-        // Assign selected students to this new class
-        const updatedStudents = students.map((s) => {
-          if (classForm.selectedStudentIds.includes(s.id)) {
-            return { ...s, class_name: newClassObj.name, teacher_name: teacherName };
-          }
-          return s;
-        });
-
-        const updatedClasses = [newClassObj, ...classes.filter((c) => c.id !== newClassObj.id)];
-        setClasses(updatedClasses);
-        setStudents(updatedStudents);
-        saveClassesToStorage(updatedClasses);
-        saveStudentsToStorage(updatedStudents);
-        toast.success(`کلاس «${newClassObj.name}» با موفقیت در دیتابیس ثبت شد 🎉`);
+        await loadDatabaseData();
+        toast.success(`کلاس «${dbClass.name}» با موفقیت در دیتابیس ثبت شد 🎉`);
       }
 
       setIsClassModalOpen(false);
     } catch (err) {
-      toast.error(err.response?.data?.message || 'خطا در ثبت کلاس در دیتابیس');
+      toast.error(err.response?.data?.message || err.message || 'خطا در ثبت کلاس در دیتابیس');
+    } finally {
+      setSavingClass(false);
     }
   };
 
   // ── Delete Class ──
   const handleDeleteClass = async (cls) => {
-    if (!window.confirm(`آیا از حذف کلاس «${cls.name}» اطمینان دارید؟ دانش‌آموزان این کلاس از حالت تخصیص خارج می‌شوند.`)) return;
+    if (!window.confirm(`آیا از حذف کلاس «${cls.name}» اطمینان دارید؟ دانش‌آموزان این کلاس از این کلاس خارج می‌شوند اما حسابشان در مدرسه باقی می‌ماند.`)) return;
     try {
       await api.delete(`/classes/${cls.id}`);
-      const updatedClasses = classes.filter((c) => c.id !== cls.id);
-      const updatedStudents = students.map((s) => {
-        if (s.class_name === cls.name) {
-          return { ...s, class_name: 'تخصیص نیافته', teacher_name: '---' };
-        }
-        return s;
-      });
-
-      setClasses(updatedClasses);
-      setStudents(updatedStudents);
-      saveClassesToStorage(updatedClasses);
-      saveStudentsToStorage(updatedStudents);
+      await loadDatabaseData();
       toast.success(`کلاس «${cls.name}» از دیتابیس حذف گردید.`);
     } catch (err) {
-      toast.error('خطا در حذف کلاس از دیتابیس');
+      toast.error(err.response?.data?.message || 'خطا در حذف کلاس از دیتابیس');
     }
   };
 
@@ -346,26 +297,20 @@ export default function ManageClassesPage() {
   };
 
   const handleRemoveStudentFromClass = async (studentId) => {
+    if (!selectedClassForRoster?.id) return;
     try {
-      await api.delete(`/school/students/${studentId}`).catch(() => {});
-      const updatedStudents = students.map((s) => {
-        if (s.id === studentId) {
-          return { ...s, class_name: 'تخصیص نیافته', teacher_name: '---' };
-        }
-        return s;
-      });
-      setStudents(updatedStudents);
-      saveStudentsToStorage(updatedStudents);
-      toast.success('دانش‌آموز از این کلاس حذف شد');
+      await api.delete(`/classes/${selectedClassForRoster.id}/students/${studentId}`);
+      await loadDatabaseData();
+      toast.success('دانش‌آموز با موفقیت از این کلاس خارج شد (حساب او در مدرسه محفوظ است)');
     } catch (err) {
-      toast.error('خطا در حذف دانش‌آموز');
+      toast.error(err.response?.data?.message || 'خطا در خارج کردن دانش‌آموز از کلاس');
     }
   };
 
   const handleAddQuickStudentToClass = async (e) => {
     e.preventDefault();
     if (!newStudentQuickForm.name.trim()) return toast.error('نام دانش‌آموز را بنویسید');
-    if (!selectedClassForRoster) return;
+    if (!selectedClassForRoster?.id) return;
 
     try {
       const res = await api.post('/school/students', {
@@ -378,28 +323,20 @@ export default function ManageClassesPage() {
         parent_phone: newStudentQuickForm.parent_phone.trim() || '',
       });
 
-      const savedStd = res.data?.data?.student || {
-        id: `std-${Date.now()}`,
-        name: newStudentQuickForm.name.trim(),
-        code: newStudentQuickForm.code.trim().toUpperCase() || `STD-${Date.now().toString().slice(-4)}`,
-        grade: selectedClassForRoster.grade,
-        class_name: selectedClassForRoster.name,
-        teacher_name: selectedClassForRoster.teacher_name,
-        parent_phone: newStudentQuickForm.parent_phone.trim() || 'ثبت نشده',
-      };
+      const savedStd = res.data?.data?.student;
+      if (!savedStd?.id) {
+        throw new Error('پاسخ معتبری هنگام ثبت دانش‌آموز دریافت نشد');
+      }
 
-      const updatedStudents = [savedStd, ...students.filter((s) => s.id !== savedStd.id)];
-      setStudents(updatedStudents);
-      saveStudentsToStorage(updatedStudents);
-
-      toast.success(`دانش‌آموز «${savedStd.name}» با موفقیت در دیتابیس ثبت شد 🎓`);
+      await loadDatabaseData();
+      toast.success(`دانش‌آموز «${savedStd.name}» با موفقیت در دیتابیس ثبت و به کلاس اضافه شد 🎓`);
       setNewStudentQuickForm({
         name: '',
         code: `STD-${Math.floor(1000 + Math.random() * 9000)}`,
         parent_phone: '',
       });
     } catch (err) {
-      toast.error(err.response?.data?.message || 'خطا در ثبت دانش‌آموز در دیتابیس');
+      toast.error(err.response?.data?.message || err.message || 'خطا در ثبت دانش‌آموز در دیتابیس');
     }
   };
 
@@ -470,7 +407,7 @@ export default function ManageClassesPage() {
           <div className={styles.statInfo}>
             <span className={styles.statLabel}>کل دانش‌آموزان تخصیص‌یافته</span>
             <span className={styles.statValue}>
-              {students.filter((s) => s.class_name && s.class_name !== 'تخصیص نیافته').length} نفر
+              {students.filter((s) => Array.isArray(s.class_ids) && s.class_ids.length > 0).length} نفر
             </span>
           </div>
         </div>
@@ -563,7 +500,7 @@ export default function ManageClassesPage() {
           /* ── GRID CARDS VIEW ── */
           <div className={styles.classesGrid}>
             {filteredClasses.map((cls) => {
-              const enrolledStudents = getStudentsForClass(cls.name);
+              const enrolledStudents = getStudentsForClass(cls.id);
 
               return (
                 <div key={cls.id} className={styles.classCard}>
@@ -672,7 +609,7 @@ export default function ManageClassesPage() {
               </thead>
               <tbody>
                 {filteredClasses.map((cls) => {
-                  const enrolled = getStudentsForClass(cls.name);
+                  const enrolled = getStudentsForClass(cls.id);
 
                   return (
                     <tr key={cls.id}>
@@ -902,8 +839,8 @@ export default function ManageClassesPage() {
                 <button type="button" className={styles.modalCancelBtn} onClick={() => setIsClassModalOpen(false)}>
                   انصراف
                 </button>
-                <button type="submit" className={styles.modalSubmitBtn}>
-                  {editingClass ? 'ذخیره تغییرات کلاس' : 'ثبت قطعی کلاس در مدرسه'}
+                <button type="submit" className={styles.modalSubmitBtn} disabled={savingClass}>
+                  {savingClass ? 'در حال ذخیره در دیتابیس...' : (editingClass ? 'ذخیره تغییرات کلاس' : 'ثبت قطعی کلاس در مدرسه')}
                 </button>
               </div>
             </form>
@@ -985,12 +922,12 @@ export default function ManageClassesPage() {
             {/* List of Enrolled Students in this class */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '300px', overflowY: 'auto' }}>
               <span style={{ fontSize: '0.8125rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
-                دانش‌آموزان ثبت‌نامی ({getStudentsForClass(selectedClassForRoster.name).length} نفر):
+                دانش‌آموزان ثبت‌نامی ({getStudentsForClass(selectedClassForRoster.id).length} نفر):
               </span>
 
-              {getStudentsForClass(selectedClassForRoster.name).length > 0 ? (
+              {getStudentsForClass(selectedClassForRoster.id).length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  {getStudentsForClass(selectedClassForRoster.name).map((std, idx) => (
+                  {getStudentsForClass(selectedClassForRoster.id).map((std, idx) => (
                     <div
                       key={std.id}
                       style={{

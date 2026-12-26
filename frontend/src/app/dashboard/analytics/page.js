@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineChartBar,
@@ -36,6 +37,14 @@ export default function AnalyticsPage() {
   useEffect(() => {
     fetchAnalytics();
   }, []);
+
+  useRealtimeSync(
+    ['class:updated', 'class:deleted', 'class:roster_updated', 'gradebook:updated', 'attendance:updated', 'attendance:session_closed', 'school:member_updated', 'socket:reconnected'],
+    () => {
+      fetchAnalytics();
+    },
+    500
+  );
 
   // Export to Excel (CSV with UTF-8 BOM for Persian compatibility)
   const handleExportExcel = () => {
@@ -98,7 +107,9 @@ export default function AnalyticsPage() {
             <HiOutlineUserGroup />
           </div>
           <div>
-            <div className={styles.kpiVal}>{data?.schoolSummary?.total_students || 87}</div>
+            <div className={styles.kpiVal}>
+              {loading ? '...' : (data?.schoolSummary?.total_students ?? 0).toLocaleString('fa-IR')}
+            </div>
             <div className={styles.kpiLbl}>کل دانش‌آموزان مدرسه</div>
           </div>
         </div>
@@ -109,7 +120,7 @@ export default function AnalyticsPage() {
           </div>
           <div>
             <div className={styles.kpiVal} style={{ color: '#34d399' }}>
-              {data?.schoolSummary?.overall_school_gpa || '۱۸.۷۴'}
+              {loading ? '...' : (data?.schoolSummary?.overall_school_gpa ?? '—')}
             </div>
             <div className={styles.kpiLbl}>معدل کل مجتمع (GPA)</div>
           </div>
@@ -120,7 +131,9 @@ export default function AnalyticsPage() {
             <HiOutlineCheckBadge />
           </div>
           <div>
-            <div className={styles.kpiVal}>{data?.schoolSummary?.overall_attendance || '۹۶.۲٪'}</div>
+            <div className={styles.kpiVal}>
+              {loading ? '...' : (data?.schoolSummary?.overall_attendance ?? '—')}
+            </div>
             <div className={styles.kpiLbl}>درصد حضور و غیاب میانگین</div>
           </div>
         </div>
@@ -130,7 +143,9 @@ export default function AnalyticsPage() {
             <HiOutlineTrophy />
           </div>
           <div>
-            <div className={styles.kpiVal}>{data?.schoolSummary?.active_olympiad_teams || 6}</div>
+            <div className={styles.kpiVal}>
+              {loading ? '...' : (data?.schoolSummary?.active_olympiad_teams ?? 0).toLocaleString('fa-IR')}
+            </div>
             <div className={styles.kpiLbl}>تیم‌های فعال المپیاد کشوری</div>
           </div>
         </div>
@@ -142,7 +157,7 @@ export default function AnalyticsPage() {
         <div className={styles.chartCard}>
           <h2 className={styles.chartTitle}>مقایسه بازدهی و میانگین نمرات کلاس‌ها (از ۲۰)</h2>
           <div className={styles.classBarList}>
-            {data?.classes?.map((c) => (
+            {data?.classes?.length > 0 ? data.classes.map((c) => (
               <div key={c.id} className={styles.classBarItem}>
                 <div className={styles.classBarLabelRow}>
                   <span>{c.name} ({c.subject})</span>
@@ -155,7 +170,11 @@ export default function AnalyticsPage() {
                   />
                 </div>
               </div>
-            ))}
+            )) : (
+              <p style={{ fontSize: '0.85rem', color: 'var(--text-tertiary)' }}>
+                {loading ? 'در حال بارگذاری آمار کلاس‌ها...' : 'هنوز داده‌ای برای نمایش میانگین کلاس‌ها ثبت نشده است.'}
+              </p>
+            )}
           </div>
         </div>
 

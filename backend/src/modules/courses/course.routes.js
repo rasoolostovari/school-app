@@ -8,6 +8,7 @@ const {
   forbiddenError,
 } = require('../../middleware/auth');
 const { getParentChildIds } = require('../../utils/parentLinkHelper');
+const { emitToUsers, emitToSchoolAdmins, refreshUserRooms } = require('../../utils/realtime');
 const { v4: uuidv4 } = require('uuid');
 
 router.use(authenticate);
@@ -107,6 +108,15 @@ router.post('/:id/enroll', async (req, res, next) => {
       return record;
     });
 
+    try {
+      await refreshUserRooms([req.user.id]);
+      const targets = [req.user.id, initialCourse.teacher_id].filter(Boolean);
+      emitToUsers(targets, 'school:member_updated', { user_id: req.user.id, course_id: req.params.id, action: 'course_enrolled' });
+      if (req.user.school_id) {
+        emitToSchoolAdmins(req.user.school_id, 'school:member_updated', { user_id: req.user.id, course_id: req.params.id, action: 'course_enrolled' });
+      }
+    } catch (_e) {}
+
     res.status(201).json({ success: true, message: 'انتخاب واحد با موفقیت انجام شد', data: { enrollment } });
   } catch (err) { next(err); }
 });
@@ -141,6 +151,16 @@ router.post('/:id/drop', async (req, res, next) => {
         await trx('courses').where('id', req.params.id).decrement('enrolled_count', 1);
       }
     });
+
+    try {
+      await refreshUserRooms([req.user.id]);
+      const courseRow = await db('courses').where({ id: req.params.id }).first('teacher_id');
+      const targets = [req.user.id, courseRow?.teacher_id].filter(Boolean);
+      emitToUsers(targets, 'school:member_updated', { user_id: req.user.id, course_id: req.params.id, action: 'course_dropped' });
+      if (req.user.school_id) {
+        emitToSchoolAdmins(req.user.school_id, 'school:member_updated', { user_id: req.user.id, course_id: req.params.id, action: 'course_dropped' });
+      }
+    } catch (_e) {}
 
     res.json({ success: true, message: 'درس با موفقیت حذف شد' });
   } catch (err) { next(err); }

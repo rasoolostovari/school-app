@@ -3,13 +3,17 @@
  * Register inside backend/src/socket.js -> io.on('connection', (socket) => { registerSchoolWebinarSocket(io, socket, authUser); });
  */
 
-const PRINCIPAL_ROLES = new Set(['admin', 'manager', 'principal', 'school_admin', 'super_admin']);
+const { ADMIN_ROLE_LIST } = require('../../utils/realtime');
+
+const PRINCIPAL_ROLES = new Set(ADMIN_ROLE_LIST);
+const ALLOWED_ROLES = new Set([...PRINCIPAL_ROLES, 'teacher']);
 
 // In-memory state per schoolId: { participants: Map<socketId, participantInfo>, chat: Array }
 const schoolWebinarRooms = new Map();
 
 function getOrCreateRoom(schoolId) {
-  const key = String(schoolId || 'default_school');
+  if (!schoolId) return null;
+  const key = String(schoolId);
   if (!schoolWebinarRooms.has(key)) {
     schoolWebinarRooms.set(key, {
       participants: new Map(),
@@ -21,8 +25,12 @@ function getOrCreateRoom(schoolId) {
 
 function registerSchoolWebinarSocket(io, socket, authUser) {
   if (!authUser || !authUser.id) return;
-  const schoolId = String(authUser.school_id || 'default_school');
   const role = String(authUser.role || '').toLowerCase();
+  if (!ALLOWED_ROLES.has(role)) return;
+  const rawSchoolId = authUser.school_id ? String(authUser.school_id).trim() : '';
+  if (!rawSchoolId) return;
+
+  const schoolId = rawSchoolId;
   const isHost = PRINCIPAL_ROLES.has(role);
 
   // Subscribe to school meetings feed for live webinar status updates
@@ -31,8 +39,9 @@ function registerSchoolWebinarSocket(io, socket, authUser) {
   let joinedRoomKey = null;
 
   socket.on('school_webinar_join', ({ sessionId } = {}) => {
-    const roomName = `school_webinar:${schoolId}`;
     const room = getOrCreateRoom(schoolId);
+    if (!room) return;
+    const roomName = `school_webinar:${schoolId}`;
     joinedRoomKey = schoolId;
 
     socket.join(roomName);
@@ -67,7 +76,7 @@ function registerSchoolWebinarSocket(io, socket, authUser) {
   socket.on('school_webinar_signal', ({ targetSocketId, signal } = {}) => {
     if (!joinedRoomKey || !targetSocketId || !signal) return;
     const room = getOrCreateRoom(joinedRoomKey);
-    if (!room.participants.has(targetSocketId)) return;
+    if (!room || !room.participants.has(targetSocketId)) return;
 
     io.to(targetSocketId).emit('school_webinar_signal', {
       fromSocketId: socket.id,

@@ -16,6 +16,12 @@ const {
 const { validateTeacherTeachingInfo } = require('../../utils/teacherRegistrationHelper');
 const { validateParentRelation } = require('../../utils/parentRegistrationHelper');
 const localCaptcha = require('../../utils/localCaptcha');
+const {
+  refreshUserRooms,
+  emitToClassFeed,
+  emitToSchoolAdmins,
+} = require('../../utils/realtime');
+const { getLinkedParentIds } = require('../../utils/parentLinkHelper');
 
 /**
  * Roles an unauthenticated (self-service) request may end up with.
@@ -1311,6 +1317,15 @@ class AuthService {
     const safeParent = { ...(parentRecord || {}) };
     delete safeParent.password_hash;
 
+    try {
+      await refreshUserRooms([user.id]);
+      emitToSchoolAdmins(matchedSchool.id, 'school:member_updated', {
+        type: 'parent_registered',
+        parent_id: user.id,
+        student_id: studentUser.id,
+      });
+    } catch (_e) {}
+
     const tokens = this.generateTokens(user.id, user.role, user.token_version);
     return {
       user,
@@ -1729,6 +1744,17 @@ class AuthService {
         is_verified: true,
       });
     }
+
+    try {
+      await refreshUserRooms([parent.id]);
+      if (student.school_id) {
+        emitToSchoolAdmins(student.school_id, 'school:member_updated', {
+          type: 'parent_linked',
+          parent_id: parent.id,
+          student_id: student.id,
+        });
+      }
+    } catch (_e) {}
 
     delete parent.password_hash;
     const tokens = this.generateTokens(parent.id, parent.role, parent.token_version);
@@ -2187,6 +2213,7 @@ class AuthService {
       return `CL${Date.now().toString(36).toUpperCase().slice(-4)}`;
     };
 
+    let syncedClassIds = [];
     await db.transaction(async (trx) => {
       const classService = require('../classes/class.service');
       const affectedClassIds = new Set();
@@ -2336,7 +2363,24 @@ class AuthService {
       for (const cid of affectedClassIds) {
         await classService.syncClassRosterGroup(cid, trx);
       }
+      syncedClassIds = Array.from(affectedClassIds);
     });
+
+    try {
+      const parentIds = await getLinkedParentIds(studentId);
+      await refreshUserRooms([studentId, ...parentIds]);
+      for (const cid of syncedClassIds) {
+        emitToClassFeed(cid, 'class:member_added', { class_id: cid, user_id: studentId });
+        emitToClassFeed(cid, 'class:roster_updated', { class_id: cid, user_id: studentId });
+      }
+      if (student.school_id) {
+        emitToSchoolAdmins(student.school_id, 'school:member_updated', {
+          type: 'student_setup_updated',
+          student_id: studentId,
+          class_ids: syncedClassIds,
+        });
+      }
+    } catch (_e) {}
 
     const updatedUser = await db('users').where({ id: studentId }).first();
     delete updatedUser.password_hash;

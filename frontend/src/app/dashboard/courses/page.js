@@ -5,6 +5,7 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import useClassStore from '@/stores/classStore';
+import { useRealtimeSync } from '@/lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineBuildingLibrary,
@@ -54,6 +55,14 @@ export default function CoursesEnrollmentPage() {
   useEffect(() => {
     loadData();
   }, [user?.id]);
+
+  useRealtimeSync(
+    ['class:updated', 'class:deleted', 'class:member_added', 'class:member_removed', 'school:member_updated', 'socket:reconnected'],
+    () => {
+      loadData();
+    },
+    400
+  );
 
   const handleEnroll = async (courseId) => {
     setBusyId(courseId);

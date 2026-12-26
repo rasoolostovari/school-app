@@ -213,6 +213,9 @@ export const useAuthStore = create((set, get) => ({
       admin_password,
     });
     const { user, school, accessToken, refreshToken } = data.data;
+    disconnectSocket();
+    clearAccountCaches();
+    purgeParallelRoleCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -229,6 +232,9 @@ export const useAuthStore = create((set, get) => ({
   registerStudent: async (payload) => {
     const { data } = await api.post('/auth/register-student', payload);
     const { user, student, school, accessToken, refreshToken } = data.data;
+    disconnectSocket();
+    clearAccountCaches();
+    purgeParallelRoleCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -245,6 +251,9 @@ export const useAuthStore = create((set, get) => ({
   registerTeacher: async (payload) => {
     const { data } = await api.post('/auth/register-teacher', payload);
     const { user, teacher, school, accessToken, refreshToken } = data.data;
+    disconnectSocket();
+    clearAccountCaches();
+    purgeParallelRoleCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -261,6 +270,9 @@ export const useAuthStore = create((set, get) => ({
   registerParent: async (payload) => {
     const { data } = await api.post('/auth/register-parent', payload);
     const { user, parent, student, school, accessToken, refreshToken } = data.data;
+    disconnectSocket();
+    clearAccountCaches();
+    purgeParallelRoleCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -286,6 +298,9 @@ export const useAuthStore = create((set, get) => ({
       subject,
     });
     const { user, accessToken, refreshToken, isNew } = data.data;
+    disconnectSocket();
+    clearAccountCaches();
+    purgeParallelRoleCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -310,6 +325,7 @@ export const useAuthStore = create((set, get) => ({
     const { user, accessToken, refreshToken } = data.data;
     disconnectSocket();
     clearAccountCaches();
+    purgeParallelRoleCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -362,6 +378,9 @@ export const useAuthStore = create((set, get) => ({
 
     const { data } = await api.post('/auth/parent-login', payload);
     const { user, student, accessToken, refreshToken } = data.data;
+    disconnectSocket();
+    clearAccountCaches();
+    purgeParallelRoleCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -391,6 +410,7 @@ export const useAuthStore = create((set, get) => ({
     const { user, accessToken, refreshToken } = resData;
     disconnectSocket();
     clearAccountCaches();
+    purgeParallelRoleCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -406,6 +426,9 @@ export const useAuthStore = create((set, get) => ({
   register: async (userData) => {
     const { data } = await api.post('/auth/register', userData);
     const { user, accessToken, refreshToken } = data.data;
+    disconnectSocket();
+    clearAccountCaches();
+    purgeParallelRoleCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));

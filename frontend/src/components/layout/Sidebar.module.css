@@ -85,6 +85,7 @@
   margin-bottom: 14px;
   border-bottom: 1px solid var(--border-color-light);
   position: relative;
+  flex-shrink: 0;
 }
 
 .brandRow::after {
@@ -201,6 +202,7 @@
   cursor: pointer;
   position: relative;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .userCard::before {

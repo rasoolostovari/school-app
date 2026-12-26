@@ -22,7 +22,7 @@ import api, { getApiBaseUrl } from '@/lib/api';
 import LiveWebinarRoom from '@/components/schoolMeetings/LiveWebinarRoom';
 import styles from './schoolMeetings.module.css';
 
-const PRINCIPAL_ROLES = new Set(['admin', 'manager', 'principal', 'school_admin', 'super_admin']);
+const PRINCIPAL_ROLES = new Set(['admin', 'manager', 'school_admin', 'principal', 'headmaster', 'super_admin', 'superadmin', 'owner']);
 
 const MEDIA_TABS = [
   { key: 'video', label: 'فیلم‌ها و جلسات ضبط‌شده', icon: HiOutlineFilm, accept: 'video/*' },
@@ -43,6 +43,7 @@ export default function SchoolMeetingsPage() {
   const user = useAuthStore((s) => s.user);
   const role = String(user?.role || '').toLowerCase();
   const isPrincipal = PRINCIPAL_ROLES.has(role);
+  const canAccess = isPrincipal || role === 'teacher';
 
   // Active live webinar
   const [activeWebinar, setActiveWebinar] = useState(null);
@@ -108,16 +109,19 @@ export default function SchoolMeetingsPage() {
   }, [activeTab]);
 
   useEffect(() => {
+    if (!canAccess) return;
     fetchActiveWebinar();
     fetchNotices();
-  }, [fetchActiveWebinar, fetchNotices]);
+  }, [canAccess, fetchActiveWebinar, fetchNotices]);
 
   useEffect(() => {
+    if (!canAccess) return;
     fetchItems();
-  }, [fetchItems]);
+  }, [canAccess, fetchItems]);
 
   // Real-time Socket listener reusing shared singleton socket (no duplicate connections)
   useEffect(() => {
+    if (!canAccess) return undefined;
     const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : '';
     if (!token) return undefined;
 
@@ -126,7 +130,9 @@ export default function SchoolMeetingsPage() {
     const onStarted = ({ session }) => {
       if (session) {
         setActiveWebinar(session);
-        toast.success(`وبینار زنده «${session.title}» توسط مدیر مدرسه آغاز شد!`);
+        if (String(session.host_id || '') !== String(user?.id || '')) {
+          toast.success(`وبینار زنده «${session.title}» توسط مدیر مدرسه آغاز شد!`);
+        }
       }
     };
     const onEnded = () => {
@@ -135,17 +141,22 @@ export default function SchoolMeetingsPage() {
     const onNotice = () => {
       fetchNotices();
     };
+    const onItemUpdated = () => {
+      fetchItems();
+    };
 
     socket.on('school_webinar_started', onStarted);
     socket.on('school_webinar_ended', onEnded);
     socket.on('school_notice_updated', onNotice);
+    socket.on('school_meeting_item_updated', onItemUpdated);
 
     return () => {
       socket.off('school_webinar_started', onStarted);
       socket.off('school_webinar_ended', onEnded);
       socket.off('school_notice_updated', onNotice);
+      socket.off('school_meeting_item_updated', onItemUpdated);
     };
-  }, [fetchNotices]);
+  }, [canAccess, fetchNotices, fetchItems, user?.id]);
 
   const handleStartOrEnterWebinar = async () => {
     if (isPrincipal) {
@@ -287,6 +298,34 @@ export default function SchoolMeetingsPage() {
     setUploadMediaType(type);
     setShowUploadModal(true);
   };
+
+  if (!user) return null;
+
+  if (!canAccess) {
+    return (
+      <div className={styles.pageContainer} dir="rtl">
+        <div
+          style={{
+            maxWidth: '520px',
+            margin: '80px auto',
+            padding: '32px',
+            borderRadius: '16px',
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-subtle)',
+            textAlign: 'center',
+          }}
+        >
+          <HiOutlineVideoCamera style={{ fontSize: '2.5rem', color: '#ef4444', marginBottom: '12px' }} />
+          <h1 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: '8px' }}>
+            عدم دسترسی به بخش جلسات آنلاین مدرسه
+          </h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.7 }}>
+            این بخش صرفاً مخصوص مدیر و معلمان مدرسه است.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.pageContainer} dir="rtl">

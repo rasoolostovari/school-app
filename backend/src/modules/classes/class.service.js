@@ -292,14 +292,115 @@ class ClassService {
       }
     } catch (_e) {}
 
-    return children.map((c) => ({
-      id: c.id,
-      display_name: c.display_name,
-      student_code: c.student_code,
-      department: c.department,
-      avatar_url: c.avatar_url,
-      relation: relationMap.get(String(c.id)) || 'ولی',
-    }));
+    let schoolNamesMap = new Map();
+    const schoolIds = Array.from(new Set(children.map((c) => c.school_id).filter(Boolean)));
+    if (schoolIds.length > 0) {
+      try {
+        const sRows = await db('schools').whereIn('id', schoolIds).select('id', 'name');
+        schoolNamesMap = new Map(sRows.map((s) => [String(s.id), s.name]));
+      } catch (_e) {}
+    }
+
+    const activeChildIds = children.map((c) => c.id);
+    const classIdsByChild = new Map();
+    const classNameById = new Map();
+    try {
+      let enrollQuery = db('class_members')
+        .join('classes', 'classes.id', 'class_members.class_id')
+        .whereIn('class_members.user_id', activeChildIds)
+        .select('class_members.user_id', 'class_members.class_id', 'classes.name as class_name', 'classes.school_id');
+      if (parentUser.school_id) {
+        enrollQuery = enrollQuery.andWhere('classes.school_id', parentUser.school_id);
+      }
+      const enrollRows = await enrollQuery;
+      for (const r of enrollRows) {
+        const uid = String(r.user_id);
+        if (!classIdsByChild.has(uid)) classIdsByChild.set(uid, new Set());
+        classIdsByChild.get(uid).add(r.class_id);
+        if (r.class_id && r.class_name) classNameById.set(String(r.class_id), r.class_name);
+      }
+    } catch (_e) {}
+
+    const attendanceByChild = new Map();
+    try {
+      const attRows = await db('attendance_records')
+        .whereIn('student_id', activeChildIds)
+        .select('student_id', 'status');
+      for (const r of attRows) {
+        const uid = String(r.student_id);
+        if (!attendanceByChild.has(uid)) attendanceByChild.set(uid, { total: 0, present: 0 });
+        const entry = attendanceByChild.get(uid);
+        entry.total += 1;
+        if (r.status === 'present' || r.status === 'late') entry.present += 1;
+      }
+    } catch (_e) {}
+
+    const pendingByChild = new Map();
+    try {
+      const allClassIds = Array.from(classNameById.keys());
+      if (allClassIds.length > 0) {
+        const assignRows = await db('assignments')
+          .whereIn('class_id', allClassIds)
+          .select('id', 'class_id');
+        const assignIds = assignRows.map((a) => a.id);
+        const submittedSet = new Set();
+        if (assignIds.length > 0) {
+          const subRows = await db('submissions')
+            .whereIn('assignment_id', assignIds)
+            .whereIn('student_id', activeChildIds)
+            .select('assignment_id', 'student_id');
+          for (const s of subRows) submittedSet.add(`${s.student_id}:${s.assignment_id}`);
+        }
+        for (const c of children) {
+          const cidSet = classIdsByChild.get(String(c.id)) || new Set();
+          let pending = 0;
+          for (const a of assignRows) {
+            if (cidSet.has(a.class_id) && !submittedSet.has(`${c.id}:${a.id}`)) pending += 1;
+          }
+          pendingByChild.set(String(c.id), pending);
+        }
+      }
+    } catch (_e) {}
+
+    const lastGradeByChild = new Map();
+    try {
+      const scoreRows = await db('gradebook_scores as gs')
+        .join('gradebook_categories as gc', 'gc.id', 'gs.category_id')
+        .whereIn('gs.student_id', activeChildIds)
+        .orderBy('gs.graded_at', 'desc')
+        .select('gs.student_id', 'gs.score', 'gc.title', 'gc.class_id');
+      for (const s of scoreRows) {
+        const uid = String(s.student_id);
+        if (lastGradeByChild.has(uid)) continue;
+        const numScore = Number(s.score);
+        if (Number.isNaN(numScore)) continue;
+        lastGradeByChild.set(uid, {
+          score: numScore,
+          title: s.title || '',
+          class_name: classNameById.get(String(s.class_id)) || '',
+        });
+      }
+    } catch (_e) {}
+
+    return children.map((c) => {
+      const uid = String(c.id);
+      const classSet = classIdsByChild.get(uid) || new Set();
+      const att = attendanceByChild.get(uid);
+      const attendanceRate = att && att.total > 0 ? Math.round((att.present / att.total) * 100) : null;
+      return {
+        id: c.id,
+        display_name: c.display_name,
+        student_code: c.student_code,
+        department: c.department,
+        avatar_url: c.avatar_url,
+        relation: relationMap.get(uid) || 'ولی',
+        school_name: schoolNamesMap.get(String(c.school_id)) || null,
+        class_count: classSet.size,
+        attendance_rate: attendanceRate,
+        pending_assignments: pendingByChild.has(uid) ? pendingByChild.get(uid) : 0,
+        last_grade: lastGradeByChild.get(uid) || null,
+      };
+    });
   }
 
   async getClassById(classId) {

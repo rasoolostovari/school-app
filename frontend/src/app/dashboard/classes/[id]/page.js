@@ -158,19 +158,7 @@ export default function ClassDetailPage() {
         setBbbSecret(c.bbb_secret || '');
         setBbbMeetingId(c.bbb_meeting_id || '');
       } else {
-        try {
-          const cached = JSON.parse(localStorage.getItem('educonnect_classes_cache') || '[]');
-          const c = cached.find((item) => String(item.id) === String(classId));
-          if (c) {
-            setClassData(c);
-            setSelectedProvider(c.live_provider || 'native');
-            setSkyroomUrl(c.skyroom_url || '');
-            setSkyroomApiKey(c.skyroom_api_key || '');
-            setBbbServerUrl(c.bbb_server_url || '');
-            setBbbSecret(c.bbb_secret || '');
-            setBbbMeetingId(c.bbb_meeting_id || '');
-          }
-        } catch (e) {}
+        toast.error('خطا در دریافت اطلاعات کلاس');
       }
       if (membersRes.status === 'fulfilled') {
         setMembers(membersRes.value.data.data.members || []);
@@ -217,25 +205,21 @@ export default function ClassDetailPage() {
       if (res.data?.data?.class) {
         updatedClass = res.data.data.class;
       }
+
+      setClassData(updatedClass);
+      toast.success('تنظیمات بستر کلاس آنلاین ذخیره شد! 🎉');
+      setShowLiveSettingsModal(false);
+
+      if (launchImmediately) {
+        setTimeout(() => {
+          handleLaunchLive();
+        }, 150);
+      }
     } catch (err) {
-      console.warn('API save live settings failed, saving locally:', err.message);
-    }
-
-    setClassData(updatedClass);
-    try {
-      const cached = JSON.parse(localStorage.getItem('educonnect_classes_cache') || '[]');
-      const updated = cached.map((c) => (String(c.id) === String(classId) ? { ...c, ...updatedClass } : c));
-      localStorage.setItem('educonnect_classes_cache', JSON.stringify(updated));
-    } catch (e) {}
-
-    toast.success('تنظیمات بستر کلاس آنلاین ذخیره شد! 🎉');
-    setShowLiveSettingsModal(false);
-    setSavingSettings(false);
-
-    if (launchImmediately) {
-      setTimeout(() => {
-        handleLaunchLive();
-      }, 150);
+      console.error('API save live settings failed:', err);
+      toast.error(err.response?.data?.message || 'خطا در ذخیره تنظیمات کلاس آنلاین');
+    } finally {
+      setSavingSettings(false);
     }
   };
 

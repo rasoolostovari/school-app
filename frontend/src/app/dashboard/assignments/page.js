@@ -513,20 +513,9 @@ export default function AssignmentsPage() {
         }
       });
       setAssignments(data);
-      try {
-        localStorage.setItem('cached_assignments', JSON.stringify(data));
-      } catch (e) {}
     } catch (err) {
-      console.warn('Could not fetch assignments from server, checking local cache:', err.message);
-      try {
-        const cached = JSON.parse(localStorage.getItem('cached_assignments') || '[]');
-        if (cached.length > 0) {
-          setAssignments(cached);
-          return;
-        }
-      } catch (e) {}
       if (err.response?.status && err.response.status !== 401) {
-        toast.error('خطا در بارگذاری تکالیف');
+        toast.error(err.response?.data?.message || 'خطا در بارگذاری تکالیف');
       }
     } finally {
       setLoading(false);

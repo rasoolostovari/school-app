@@ -45,6 +45,7 @@ const REALTIME_EVENTS = [
   'school_webinar_started',
   'school_webinar_ended',
   'school_notice_updated',
+  'school_meeting_item_updated',
 ];
 
 const CLASS_REFRESH_EVENTS = new Set([

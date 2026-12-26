@@ -91,14 +91,8 @@ export default function ClassRostersPage() {
   const fetchClasses = async () => {
     try {
       setLoading(true);
-      let list = [];
-      try {
-        const res = await api.get('/classes');
-        list = res.data?.data?.classes || [];
-      } catch (apiErr) {
-        console.warn('API get classes failed:', apiErr);
-      }
-
+      const res = await api.get('/classes');
+      const list = res.data?.data?.classes || [];
       setClasses(list);
       if (list.length > 0 && !selectedClassId) {
         setSelectedClassId(list[0].id);
@@ -107,7 +101,8 @@ export default function ClassRostersPage() {
         setRosterData(null);
       }
     } catch (err) {
-      console.warn('fetchClasses fallback:', err);
+      console.error('API get classes failed:', err);
+      toast.error(err.response?.data?.message || 'خطا در دریافت لیست کلاس‌ها');
     } finally {
       setLoading(false);
     }
@@ -115,68 +110,22 @@ export default function ClassRostersPage() {
 
   const fetchClassRoster = async (classId) => {
     if (!classId) return;
-
-    // Helper to get school students pool not in this class (populated via API available_students)
-    const getSchoolStudentsPool = () => [];
-
     try {
       const res = await api.get(`/classes/${classId}/roster`);
       if (res.data?.data) {
         const data = res.data.data;
         const students = data.students || [];
-        const enrolledIds = new Set(students.map((s) => s.id));
-        const enrolledCodes = new Set(students.map((s) => s.student_code).filter(Boolean));
-
-        const pool = getSchoolStudentsPool(enrolledIds, enrolledCodes);
-        const combinedAvailable = [...(data.available_students || [])];
-        pool.forEach((p) => {
-          if (!combinedAvailable.some((ca) => ca.id === p.id || (p.student_code && ca.student_code === p.student_code))) {
-            combinedAvailable.push(p);
-          }
-        });
-
-        const completeRoster = {
+        setRosterData({
           ...data,
           students,
           total_students: students.length,
-          available_students: combinedAvailable,
-        };
-        setRosterData(completeRoster);
-        try {
-          localStorage.setItem(`class_roster_${classId}`, JSON.stringify(completeRoster));
-        } catch (e) {}
-        return;
+          available_students: data.available_students || [],
+        });
       }
     } catch (err) {
-      console.warn('API roster fetch failed, checking local storage:', err);
+      console.error('API roster fetch failed:', err);
+      toast.error(err.response?.data?.message || 'خطا در دریافت لیست دانش‌آموزان کلاس');
     }
-
-    // Local fallback
-    let localSavedRoster = null;
-    try {
-      const saved = localStorage.getItem(`class_roster_${classId}`);
-      if (saved) {
-        localSavedRoster = JSON.parse(saved);
-      }
-    } catch (e) {}
-
-    const targetClass = classes.find((c) => c.id === classId) || { id: classId, name: 'کلاس انتخابی' };
-    const students = localSavedRoster?.students || [];
-
-    const enrolledIds = new Set(students.map((s) => s.id));
-    const enrolledCodes = new Set(students.map((s) => s.student_code).filter(Boolean));
-    const available = getSchoolStudentsPool(enrolledIds, enrolledCodes);
-
-    const newRoster = {
-      class: targetClass,
-      students: students,
-      total_students: students.length,
-      available_students: available,
-    };
-    try {
-      localStorage.setItem(`class_roster_${classId}`, JSON.stringify(newRoster));
-    } catch (e) {}
-    setRosterData(newRoster);
   };
 
   const handleSelectExistingStudent = (e) => {
@@ -212,7 +161,6 @@ export default function ClassRostersPage() {
     }
 
     setSubmitting(true);
-    let addedStudent = null;
     const finalStudentCode = singleStudentForm.student_code.trim() || `STD-${Math.floor(10000 + Math.random() * 90000)}`;
 
     try {
@@ -223,78 +171,37 @@ export default function ClassRostersPage() {
       };
 
       const res = await api.post(`/classes/${currentClassId}/students`, payload);
-      if (res.data?.data?.student) {
-        addedStudent = res.data.data.student;
+      const addedStudent = res.data?.data?.student;
+      if (!addedStudent) {
+        throw new Error('پاسخ نامعتبر از سرور دریافت شد');
       }
-    } catch (err) {
-      console.warn('API student addition failed, using local persistence:', err);
-    }
 
-    if (!addedStudent) {
-      addedStudent = {
-        id: selectedExistingId || `std-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        display_name: singleStudentForm.display_name.trim(),
-        student_code: finalStudentCode,
-        department: singleStudentForm.department.trim() || activeClass?.grade || 'پایه عمومی',
-        phone: singleStudentForm.phone.trim(),
-        parent_name: singleStudentForm.parent_name.trim(),
-        parent_phone: singleStudentForm.parent_phone.trim(),
-        created_at: new Date().toISOString(),
-      };
-    } else {
-      addedStudent = {
-        ...addedStudent,
-        display_name: addedStudent.display_name || singleStudentForm.display_name.trim(),
-        student_code: addedStudent.student_code || finalStudentCode,
-        department: addedStudent.department || singleStudentForm.department.trim() || activeClass?.grade || 'پایه عمومی',
-        phone: addedStudent.phone || singleStudentForm.phone.trim(),
-        parent_name: addedStudent.parent_name || singleStudentForm.parent_name.trim(),
-        parent_phone: addedStudent.parent_phone || singleStudentForm.parent_phone.trim(),
-      };
-    }
-
-    // 1. Update Roster State & localStorage
-    setRosterData((prev) => {
-      const existing = prev?.students || [];
-      const updated = [addedStudent, ...existing.filter((s) => s.id !== addedStudent.id && s.student_code !== addedStudent.student_code)];
-      const updatedAvailable = (prev?.available_students || []).filter(
-        (s) => s.id !== addedStudent.id && s.student_code !== addedStudent.student_code
+      await fetchClassRoster(currentClassId);
+      setClasses((prev) =>
+        prev.map((c) =>
+          c.id === currentClassId
+            ? { ...c, student_count: (c.student_count || 0) + 1 }
+            : c
+        )
       );
-      const newRoster = {
-        ...prev,
-        students: updated,
-        total_students: updated.length,
-        available_students: updatedAvailable,
-      };
-      try {
-        localStorage.setItem(`class_roster_${currentClassId}`, JSON.stringify(newRoster));
-      } catch (e) {}
-      return newRoster;
-    });
 
-    // 2. Backend API (/classes/:id/students) already persisted the student to SQLite
-
-    // 3. Update classes count
-    setClasses((prev) =>
-      prev.map((c) =>
-        c.id === currentClassId
-          ? { ...c, student_count: (c.student_count || 0) + 1 }
-          : c
-      )
-    );
-
-    toast.success(`دانش‌آموز «${addedStudent.display_name}» با موفقیت به لیست این کلاس اضافه شد 🎉`);
-    setShowAddSingleModal(false);
-    setSingleStudentForm({
-      display_name: '',
-      student_code: '',
-      department: '',
-      phone: '',
-      parent_name: '',
-      parent_phone: '',
-    });
-    setSelectedExistingId('');
-    setSubmitting(false);
+      toast.success(`دانش‌آموز «${addedStudent.display_name || singleStudentForm.display_name.trim()}» با موفقیت به لیست این کلاس اضافه شد 🎉`);
+      setShowAddSingleModal(false);
+      setSingleStudentForm({
+        display_name: '',
+        student_code: '',
+        department: '',
+        phone: '',
+        parent_name: '',
+        parent_phone: '',
+      });
+      setSelectedExistingId('');
+    } catch (err) {
+      console.error('API student addition failed:', err);
+      toast.error(err.response?.data?.message || err.message || 'خطا در افزودن دانش‌آموز به کلاس');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // Batch Add Students
@@ -305,60 +212,24 @@ export default function ClassRostersPage() {
       return;
     }
     setSubmitting(true);
-    let apiSuccess = false;
 
     try {
       const res = await api.post(`/classes/${selectedClassId}/students/batch`, {
         raw_text: batchRawText,
       });
-      if (res.data?.data?.added_students) {
-        apiSuccess = true;
-        fetchClassRoster(selectedClassId);
+      if (!res.data?.data?.added_students) {
+        throw new Error('پاسخ نامعتبر از سرور دریافت شد');
       }
+      await fetchClassRoster(selectedClassId);
+      toast.success('دانش‌آموزان با موفقیت به کلاس اضافه شدند 🚀');
+      setShowBatchModal(false);
+      setBatchRawText('');
     } catch (err) {
-      console.warn('API batch addition failed, using local parser:', err);
+      console.error('API batch addition failed:', err);
+      toast.error(err.response?.data?.message || err.message || 'خطا در افزودن گروهی دانش‌آموزان');
+    } finally {
+      setSubmitting(false);
     }
-
-    if (!apiSuccess) {
-      const lines = batchRawText
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l.length > 0);
-
-      const parsedStudents = lines.map((line, idx) => {
-        const parts = line.split(/[\t,-]+/).map((p) => p.trim());
-        const name = parts[0] || `دانش‌آموز ${idx + 1}`;
-        const code = parts[1] || `STD-${Math.floor(10000 + Math.random() * 90000)}`;
-        return {
-          id: `std-${Date.now()}-${idx}`,
-          display_name: name,
-          student_code: code,
-          department: activeClass?.grade || 'پایه عمومی',
-          phone: parts[2] || '',
-          parent_name: '',
-          parent_phone: '',
-        };
-      });
-
-      setRosterData((prev) => {
-        const existing = prev?.students || [];
-        const updated = [...parsedStudents, ...existing];
-        const newRoster = {
-          ...prev,
-          students: updated,
-          total_students: updated.length,
-        };
-        try {
-          localStorage.setItem(`class_roster_${selectedClassId}`, JSON.stringify(newRoster));
-        } catch (e) {}
-        return newRoster;
-      });
-    }
-
-    toast.success('دانش‌آموزان با موفقیت به کلاس اضافه شدند 🚀');
-    setShowBatchModal(false);
-    setBatchRawText('');
-    setSubmitting(false);
   };
 
   // Edit Student
@@ -375,23 +246,15 @@ export default function ClassRostersPage() {
         department: st.department,
         phone: st.phone,
       });
+      await fetchClassRoster(selectedClassId);
+      toast.success('مشخصات دانش‌آموز به‌روزرسانی شد ✨');
+      setEditStudentModal({ isOpen: false, student: null });
     } catch (err) {
-      console.warn('API update failed, updating locally:', err);
+      console.error('API update failed:', err);
+      toast.error(err.response?.data?.message || 'خطا در ویرایش مشخصات دانش‌آموز');
+    } finally {
+      setSubmitting(false);
     }
-
-    setRosterData((prev) => {
-      const existing = prev?.students || [];
-      const updated = existing.map((s) => (s.id === st.id ? { ...s, ...st } : s));
-      const newRoster = { ...prev, students: updated };
-      try {
-        localStorage.setItem(`class_roster_${selectedClassId}`, JSON.stringify(newRoster));
-      } catch (e) {}
-      return newRoster;
-    });
-
-    toast.success('مشخصات دانش‌آموز به‌روزرسانی شد ✨');
-    setEditStudentModal({ isOpen: false, student: null });
-    setSubmitting(false);
   };
 
   // Remove Student
@@ -401,26 +264,13 @@ export default function ClassRostersPage() {
 
     try {
       await api.delete(`/classes/${selectedClassId}/students/${st.id}`);
+      await fetchClassRoster(selectedClassId);
+      toast.success(`${st.display_name} از لیست این کلاس حذف شد`);
+      setDeleteConfirmModal({ isOpen: false, student: null });
     } catch (err) {
-      console.warn('API remove failed, removing locally:', err);
+      console.error('API remove failed:', err);
+      toast.error(err.response?.data?.message || 'خطا در حذف دانش‌آموز از کلاس');
     }
-
-    setRosterData((prev) => {
-      const existing = prev?.students || [];
-      const updated = existing.filter((s) => s.id !== st.id);
-      const newRoster = {
-        ...prev,
-        students: updated,
-        total_students: updated.length,
-      };
-      try {
-        localStorage.setItem(`class_roster_${selectedClassId}`, JSON.stringify(newRoster));
-      } catch (e) {}
-      return newRoster;
-    });
-
-    toast.success(`${st.display_name} از لیست این کلاس حذف شد`);
-    setDeleteConfirmModal({ isOpen: false, student: null });
   };
 
   // Create New Class / List
@@ -432,65 +282,35 @@ export default function ClassRostersPage() {
     }
 
     setSubmitting(true);
-    let newCls = null;
-
     try {
       const res = await api.post('/classes', {
         name: createClassForm.name.trim(),
         subject: createClassForm.subject.trim() || 'عمومی',
         grade: createClassForm.grade.trim() || 'پایه عمومی',
       });
-      if (res.data?.data?.class) {
-        newCls = res.data.data.class;
-      }
-    } catch (apiErr) {
-      console.warn('API class creation failed, saving to local database:', apiErr);
-    }
-
-    if (!newCls) {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let joinCode = '';
-      for (let i = 0; i < 6; i++) {
-        joinCode += chars.charAt(Math.floor(Math.random() * chars.length));
+      const newCls = res.data?.data?.class;
+      if (!newCls) {
+        throw new Error('پاسخ نامعتبر از سرور دریافت شد');
       }
 
-      newCls = {
-        id: `cls-${Date.now()}`,
-        name: createClassForm.name.trim(),
-        subject: createClassForm.subject.trim() || 'عمومی',
-        grade: createClassForm.grade.trim() || 'پایه عمومی',
-        join_code: joinCode,
-        students_count: 0,
-        is_active: true,
-        created_at: new Date().toISOString(),
-      };
-    }
-
-    try {
-      // Initialize empty roster
-      const initialRoster = {
+      toast.success(`لیست و کلاس «${newCls.name}» با موفقیت ثبت و ایجاد شد ✨`);
+      setShowCreateClassModal(false);
+      setCreateClassForm({ name: '', subject: '', grade: '' });
+      setClasses((prev) => [newCls, ...prev.filter((c) => c.id !== newCls.id)]);
+      setSelectedClassId(newCls.id);
+      setRosterData({
         class: newCls,
         students: [],
         total_students: 0,
         available_students: [],
-      };
-      localStorage.setItem(`class_roster_${newCls.id}`, JSON.stringify(initialRoster));
-    } catch (e) {
-      console.warn('LocalStorage save failed:', e);
+      });
+      await fetchClassRoster(newCls.id);
+    } catch (apiErr) {
+      console.error('API class creation failed:', apiErr);
+      toast.error(apiErr.response?.data?.message || apiErr.message || 'خطا در ایجاد کلاس جدید');
+    } finally {
+      setSubmitting(false);
     }
-
-    toast.success(`لیست و کلاس «${newCls.name}» با موفقیت ثبت و ایجاد شد ✨`);
-    setShowCreateClassModal(false);
-    setCreateClassForm({ name: '', subject: '', grade: '' });
-    setClasses((prev) => [newCls, ...prev.filter((c) => c.id !== newCls.id)]);
-    setSelectedClassId(newCls.id);
-    setRosterData({
-      class: newCls,
-      students: [],
-      total_students: 0,
-      available_students: [],
-    });
-    setSubmitting(false);
   };
 
   // XML Escaper for safe Excel HTML generation
