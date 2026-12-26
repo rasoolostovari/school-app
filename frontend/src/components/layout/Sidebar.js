@@ -41,7 +41,7 @@ const navByRole = {
     { href: '/dashboard/management/', icon: HiOutlineBuildingLibrary, fa: 'اتوماسیون جامع مدرسه', en: 'School Management', group: 'مدیریت و عملیات' },
     { href: '/dashboard/teachers/', icon: HiOutlineUserGroup, fa: 'مدیریت کادر و دبیران', en: 'Teachers Directory', group: 'مدیریت و عملیات' },
     { href: '/dashboard/manage-classes/', icon: HiOutlineAcademicCap, fa: 'مدیریت کلاس‌ها و پایه‌ها', en: 'Manage Classes', group: 'مدیریت و عملیات' },
-    { href: '/dashboard/smart-operations/', icon: HiOutlineCpuChip, fa: 'عملیات هوشمند (سیدا و OCR)', en: 'Smart Operations', group: 'مدیریت و عملیات', tag: 'هوشمند' },
+    { href: '/dashboard/smart-operations/', icon: HiOutlineCpuChip, fa: 'عملیات سیدا و OCR', en: 'Smart Operations', group: 'مدیریت و عملیات', tag: 'هوشمند' },
     { href: '/dashboard/finance/', icon: HiOutlineBanknotes, fa: 'امور مالی و درگاه شاپرک', en: 'Finance & Shaparak', group: 'مدیریت و عملیات' },
     { href: '/dashboard/class-rosters/', icon: HiOutlineUserGroup, fa: 'لیست کلاس‌ها و آمار', en: 'Class Rosters', group: 'آموزش و ارزشیابی' },
     { href: '/dashboard/classes/', icon: HiOutlineAcademicCap, fa: 'کلاس‌های درس و آنلاین', en: 'Classes', group: 'آموزش و ارزشیابی' },

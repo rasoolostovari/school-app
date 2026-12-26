@@ -17,9 +17,9 @@
   height: 640px;
   max-height: 92vh;
   background: #070b14;
-  border: 1px solid rgba(216, 178, 90, 0.34);
+  border: 1px solid rgba(99, 102, 241, 0.34);
   border-radius: 26px;
-  box-shadow: 0 32px 75px -16px rgba(0, 0, 0, 0.92), 0 0 44px rgba(19, 25, 54, 0.55), inset 0 1px 0 rgba(243, 223, 162, 0.2);
+  box-shadow: 0 32px 75px -16px rgba(0, 0, 0, 0.92), 0 0 44px rgba(19, 25, 54, 0.55), inset 0 1px 0 rgba(165, 180, 252, 0.2);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -115,15 +115,15 @@
   width: 114px;
   height: 114px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #131936 0%, #3730a3 60%, #c59b38 100%);
-  color: #f6e7bc;
-  border: 2px solid rgba(243, 223, 162, 0.55);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 60%, #4f46e5 100%);
+  color: #eef2ff;
+  border: 2px solid rgba(165, 180, 252, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 2.75rem;
   font-weight: 850;
-  box-shadow: 0 0 0 8px rgba(216, 178, 90, 0.08), 0 0 40px rgba(67, 56, 202, 0.38);
+  box-shadow: 0 0 0 8px rgba(99, 102, 241, 0.08), 0 0 40px rgba(67, 56, 202, 0.38);
   margin-bottom: 20px;
   z-index: 2;
 }
@@ -178,7 +178,7 @@
 
 .audioBar {
   width: 5px;
-  background: linear-gradient(to top, #3730a3, #d8b25a);
+  background: linear-gradient(to top, #3730a3, #6366f1);
   border-radius: 3px;
   transition: height 0.15s ease-in-out;
 }
@@ -392,10 +392,10 @@
 
 .incomingCard {
   background: linear-gradient(145deg, rgba(15, 23, 42, 0.96) 0%, rgba(19, 25, 54, 0.96) 100%);
-  border: 1px solid rgba(216, 178, 90, 0.5);
+  border: 1px solid rgba(99, 102, 241, 0.5);
   border-radius: 20px;
   padding: 16px 18px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 28px rgba(216, 178, 90, 0.2);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 28px rgba(99, 102, 241, 0.2);
   backdrop-filter: blur(18px);
 }
 
@@ -412,9 +412,9 @@
   gap: 6px;
   font-size: 0.76rem;
   font-weight: 700;
-  color: #f6e7bc;
-  background: rgba(216, 178, 90, 0.16);
-  border: 1px solid rgba(216, 178, 90, 0.35);
+  color: #eef2ff;
+  background: rgba(99, 102, 241, 0.16);
+  border: 1px solid rgba(99, 102, 241, 0.35);
   padding: 4px 10px;
   border-radius: 999px;
 }
@@ -431,15 +431,15 @@
   height: 54px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: linear-gradient(135deg, #131936 0%, #3730a3 60%, #c59b38 100%);
-  border: 2px solid rgba(243, 223, 162, 0.6);
-  color: #f6e7bc;
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 60%, #4f46e5 100%);
+  border: 2px solid rgba(165, 180, 252, 0.6);
+  color: #eef2ff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.4rem;
   font-weight: 800;
-  box-shadow: 0 0 0 6px rgba(216, 178, 90, 0.12);
+  box-shadow: 0 0 0 6px rgba(99, 102, 241, 0.12);
 }
 
 .incomingInfo h4 {

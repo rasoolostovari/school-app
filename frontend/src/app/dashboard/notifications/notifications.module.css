@@ -34,7 +34,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .title {
@@ -92,7 +92,7 @@
   right: 0;
   bottom: 0;
   width: 4px;
-  background: linear-gradient(180deg, #e5be67 0%, #99701e 100%);
+  background: linear-gradient(180deg, #e5be67 0%, #4338ca 100%);
 }
 
 .iconBox {

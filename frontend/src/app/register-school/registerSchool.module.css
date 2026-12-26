@@ -4,9 +4,9 @@
   max-width: 100%;
   overflow-x: hidden;
   background:
-    radial-gradient(ellipse 60% 42% at 92% -4%, rgba(190, 145, 50, 0.08), transparent 55%),
+    radial-gradient(ellipse 60% 42% at 92% -4%, rgba(14, 165, 233, 0.08), transparent 55%),
     radial-gradient(ellipse 55% 40% at 8% 102%, rgba(67, 56, 202, 0.065), transparent 55%),
-    var(--bg-body, #f5f4f0);
+    var(--bg-body, #f4f7fe);
   padding: 28px 16px 56px;
   display: flex;
   flex-direction: column;
@@ -66,9 +66,9 @@
   width: 36px;
   height: 36px;
   border-radius: 11px;
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   border: 1px solid var(--gold-border);
-  color: #f3dfa2;
+  color: #e0e7ff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -93,7 +93,7 @@
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, #131936 0%, #3730a3 35%, #d8b25a 68%, #99701e 100%);
+  background: linear-gradient(90deg, #312e81 0%, #3730a3 35%, #6366f1 68%, #4338ca 100%);
 }
 
 .header {
@@ -164,9 +164,9 @@
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   border: 1px solid var(--gold-border);
-  color: #f3dfa2;
+  color: #e0e7ff;
   font-size: 0.78rem;
   font-weight: 900;
   display: inline-flex;
@@ -290,8 +290,8 @@
 }
 
 .majorChipActive {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
-  border-color: rgba(216, 178, 90, 0.42);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
+  border-color: rgba(99, 102, 241, 0.42);
   color: #ffffff;
   box-shadow: 0 6px 14px -4px rgba(19, 25, 54, 0.35);
 }
@@ -315,8 +315,8 @@
 }
 
 .customMajorBtn:hover {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
-  color: #f3dfa2;
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
+  color: #e0e7ff;
   border-color: transparent;
 }
 
@@ -337,8 +337,8 @@
   width: 100%;
   padding: 15px 20px;
   border-radius: 15px;
-  border: 1px solid rgba(216, 178, 90, 0.36);
-  background: linear-gradient(135deg, #131936 0%, #2b2c73 60%, #3730a3 100%);
+  border: 1px solid rgba(99, 102, 241, 0.36);
+  background: linear-gradient(135deg, #312e81 0%, #2b2c73 60%, #3730a3 100%);
   color: #ffffff;
   font-size: 1rem;
   font-weight: 850;

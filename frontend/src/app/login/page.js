@@ -672,7 +672,7 @@ export default function LoginPage() {
         aria-label="تغییر حالت شب و روز"
         title="تغییر حالت شب و روز"
       >
-        {currentTheme === 'dark' ? <HiOutlineSun style={{ color: '#f3dfa2' }} /> : <HiOutlineMoon />}
+        {currentTheme === 'dark' ? <HiOutlineSun style={{ color: '#e0e7ff' }} /> : <HiOutlineMoon />}
       </button>
 
       {/* Left Side — Hero */}

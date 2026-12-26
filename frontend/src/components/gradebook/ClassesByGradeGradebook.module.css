@@ -29,7 +29,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .headerTitleGroup {
@@ -47,9 +47,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   border: 1px solid var(--gold-border);
-  color: #f3dfa2;
+  color: #e0e7ff;
   font-size: 1.35rem;
   flex-shrink: 0;
 }

@@ -9,9 +9,9 @@
 
 /* Top Live Webinar Hero Banner */
 .webinarHero {
-  background: linear-gradient(135deg, #0b1024 0%, #191d4a 55%, #231942 100%);
+  background: linear-gradient(135deg, #1e1b4b 0%, #191d4a 55%, #231942 100%);
   color: #ffffff;
-  border: 1px solid rgba(216, 178, 90, 0.32);
+  border: 1px solid rgba(99, 102, 241, 0.32);
   border-radius: 26px;
   padding: 28px 32px;
   display: flex;
@@ -21,7 +21,7 @@
   gap: 1.25rem;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 22px 50px -18px rgba(9, 14, 31, 0.5), inset 0 1px 0 rgba(243, 223, 162, 0.22);
+  box-shadow: 0 22px 50px -18px rgba(9, 14, 31, 0.5), inset 0 1px 0 rgba(165, 180, 252, 0.22);
 }
 
 .webinarHeroText {
@@ -45,7 +45,7 @@
 
 .heroIcon {
   font-size: 1.7rem;
-  color: #f3dfa2;
+  color: #e0e7ff;
 }
 
 .webinarHeroText p {
@@ -282,8 +282,8 @@
 }
 
 .mediaTabActive {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
-  border-color: rgba(216, 178, 90, 0.35);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
+  border-color: rgba(99, 102, 241, 0.35);
   color: #ffffff;
   box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.38);
 }
@@ -297,8 +297,8 @@
 }
 
 .mediaTabActive .tabCountBadge {
-  background: rgba(243, 223, 162, 0.22);
-  color: #f6e7bc;
+  background: rgba(165, 180, 252, 0.22);
+  color: #eef2ff;
 }
 
 .itemsGrid {

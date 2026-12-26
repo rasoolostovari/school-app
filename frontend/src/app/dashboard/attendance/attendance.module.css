@@ -105,7 +105,7 @@
 
 [data-theme='dark'] .creatorCard {
   background: linear-gradient(145deg, #101727 0%, #171c3a 100%);
-  border: 1px solid rgba(216, 178, 90, 0.3);
+  border: 1px solid rgba(99, 102, 241, 0.3);
   box-shadow: var(--shadow-lg);
   color: #f8fafc;
 }

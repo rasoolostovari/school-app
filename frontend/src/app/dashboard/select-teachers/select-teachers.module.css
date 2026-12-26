@@ -8,12 +8,12 @@
 }
 
 .heroCard {
-  background: linear-gradient(135deg, #0b1024 0%, #191d4a 55%, #231942 100%);
-  border: 1px solid rgba(216, 178, 90, 0.34);
+  background: linear-gradient(135deg, #1e1b4b 0%, #191d4a 55%, #231942 100%);
+  border: 1px solid rgba(99, 102, 241, 0.34);
   color: #ffffff;
   border-radius: 26px;
   padding: 28px 30px;
-  box-shadow: 0 22px 50px -18px rgba(9, 14, 31, 0.5), inset 0 1px 0 rgba(243, 223, 162, 0.24);
+  box-shadow: 0 22px 50px -18px rgba(9, 14, 31, 0.5), inset 0 1px 0 rgba(165, 180, 252, 0.24);
   display: flex;
   flex-direction: column;
   gap: 14px;

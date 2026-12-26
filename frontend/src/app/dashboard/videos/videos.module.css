@@ -29,7 +29,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .pageTitle {
@@ -69,7 +69,7 @@
 }
 
 .btnPrimary {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   color: #ffffff;
   padding: 0.65rem 1.2rem;
   font-size: 0.9rem;
@@ -82,7 +82,7 @@
 }
 
 .btnPrimarySm {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   color: #ffffff;
   padding: 0.45rem 0.9rem;
   font-size: 0.84rem;

@@ -59,14 +59,14 @@
 
   .navItemActive {
     color: #ffffff !important;
-    background: linear-gradient(135deg, #131936 0%, #3730a3 100%) !important;
+    background: linear-gradient(135deg, #312e81 0%, #3730a3 100%) !important;
     box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.2);
   }
 
   [data-theme='dark'] .navItemActive {
     background: linear-gradient(135deg, #3730a3 0%, #4f46e5 100%) !important;
-    color: #f6e7bc !important;
-    box-shadow: 0 6px 18px -4px rgba(99, 102, 241, 0.5), inset 0 1px 0 rgba(243, 223, 162, 0.25);
+    color: #eef2ff !important;
+    box-shadow: 0 6px 18px -4px rgba(99, 102, 241, 0.5), inset 0 1px 0 rgba(165, 180, 252, 0.25);
   }
 
   .activeIndicator {
@@ -75,8 +75,8 @@
     width: 14px;
     height: 2.5px;
     border-radius: 9999px;
-    background: linear-gradient(90deg, #f3dfa2, #c59b38);
-    box-shadow: 0 0 6px rgba(243, 223, 162, 0.65);
+    background: linear-gradient(90deg, #e0e7ff, #4f46e5);
+    box-shadow: 0 0 6px rgba(165, 180, 252, 0.65);
   }
 
   .iconWrapper {

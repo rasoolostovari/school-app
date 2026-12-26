@@ -27,7 +27,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .title {
@@ -56,7 +56,7 @@
 }
 
 [data-theme='dark'] .clashBanner {
-  color: #f3dfa2;
+  color: #e0e7ff;
 }
 
 /* ── Timetable Grid ── */
@@ -99,7 +99,7 @@
 }
 
 [data-theme='dark'] .dayHeaderCell {
-  color: #f3dfa2 !important;
+  color: #e0e7ff !important;
 }
 
 .periodCell {
@@ -120,8 +120,8 @@
 }
 
 .lessonCard {
-  background: linear-gradient(135deg, #131936 0%, #262b68 100%);
-  border: 1px solid rgba(216, 178, 90, 0.34);
+  background: linear-gradient(135deg, #312e81 0%, #262b68 100%);
+  border: 1px solid rgba(99, 102, 241, 0.34);
   border-radius: 13px;
   padding: 10px 11px;
   display: flex;
@@ -135,7 +135,7 @@
 }
 
 .lessonCard:hover {
-  border-color: rgba(243, 223, 162, 0.65);
+  border-color: rgba(165, 180, 252, 0.65);
   transform: translateY(-2px);
   box-shadow: 0 10px 22px -6px rgba(19, 25, 54, 0.5);
 }

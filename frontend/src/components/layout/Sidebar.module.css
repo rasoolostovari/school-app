@@ -9,11 +9,11 @@
   height: 100vh;
   height: 100dvh;
   width: var(--sidebar-width, 280px);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(249, 248, 244, 0.96) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(245, 248, 255, 0.98) 100%);
   backdrop-filter: var(--glass-blur-heavy);
   -webkit-backdrop-filter: var(--glass-blur-heavy);
   border-left: 1px solid var(--border-color);
-  box-shadow: -4px 0 24px -12px rgba(13, 19, 33, 0.08);
+  box-shadow: -6px 0 28px -14px rgba(79, 70, 229, 0.12);
   display: flex;
   flex-direction: column;
   padding: 20px 14px 16px;
@@ -25,9 +25,9 @@
 }
 
 [data-theme='dark'] .sidebar {
-  background: linear-gradient(180deg, #0b101e 0%, #090d19 100%);
-  border-left-color: rgba(255, 255, 255, 0.065);
-  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.04), -12px 0 38px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(180deg, #0c1326 0%, #090e1d 100%);
+  border-left-color: rgba(129, 140, 248, 0.12);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.045), -14px 0 40px rgba(0, 0, 0, 0.52);
 }
 
 /* ── Mobile Off-Canvas Drawer Styles ── */
@@ -93,9 +93,9 @@
   position: absolute;
   bottom: -1px;
   right: 6px;
-  width: 48px;
-  height: 1.5px;
-  background: linear-gradient(90deg, transparent, var(--gold-500));
+  width: 64px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #0ea5e9, #6366f1);
   border-radius: 2px;
 }
 
@@ -144,7 +144,7 @@
 
 [data-theme='dark'] .brandName,
 [data-theme='dark'] .logoText {
-  background: linear-gradient(135deg, #ffffff 0%, #e5e7eb 60%, #ebd18a 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #e5e7eb 60%, #7dd3fc 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -209,7 +209,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(135deg, rgba(67, 56, 202, 0.04) 0%, rgba(190, 145, 50, 0.05) 100%);
+  background: linear-gradient(135deg, rgba(67, 56, 202, 0.04) 0%, rgba(14, 165, 233, 0.05) 100%);
   opacity: 0.7;
   pointer-events: none;
 }
@@ -229,17 +229,17 @@
   width: 42px;
   height: 42px;
   min-width: 42px;
-  border-radius: 13px;
-  background: linear-gradient(135deg, #161b47 0%, #3730a3 100%);
-  color: #f6e7bc;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 60%, #0ea5e9 100%);
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
   font-size: 1rem;
   position: relative;
-  border: 1.5px solid var(--gold-border);
-  box-shadow: 0 4px 12px -2px rgba(19, 17, 56, 0.3);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 6px 16px -4px rgba(79, 70, 229, 0.45);
   z-index: 1;
 }
 
@@ -318,7 +318,7 @@
 }
 
 [data-theme='dark'] .badgeAdmin {
-  color: #f3dfa2;
+  color: #e0e7ff;
 }
 
 .badgeTeacher {
@@ -409,11 +409,11 @@
 
 .navGroupLabel::before {
   content: '';
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: var(--gold-500);
-  opacity: 0.7;
+  background: linear-gradient(135deg, #6366f1 0%, #0ea5e9 100%);
+  opacity: 0.9;
 }
 
 .navItem {
@@ -453,9 +453,9 @@
 .active,
 .navItemActive {
   color: #ffffff !important;
-  background: linear-gradient(135deg, #131936 0%, #232b68 62%, #3730a3 100%) !important;
-  border-color: rgba(216, 178, 90, 0.35) !important;
-  box-shadow: 0 8px 20px -6px rgba(19, 25, 54, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 58%, #0ea5e9 100%) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  box-shadow: 0 10px 22px -8px rgba(79, 70, 229, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
   font-weight: 700;
   transform: none !important;
 }
@@ -469,14 +469,14 @@
   bottom: 22%;
   width: 3px;
   border-radius: 3px 0 0 3px;
-  background: linear-gradient(180deg, #f3dfa2 0%, #c59b38 100%);
-  box-shadow: 0 0 8px rgba(216, 178, 90, 0.7);
+  background: linear-gradient(180deg, #e0e7ff 0%, #4f46e5 100%);
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.7);
 }
 
 [data-theme='dark'] .active,
 [data-theme='dark'] .navItemActive {
   background: linear-gradient(135deg, rgba(67, 56, 202, 0.45) 0%, rgba(30, 34, 86, 0.85) 100%) !important;
-  border-color: rgba(216, 178, 90, 0.42) !important;
+  border-color: rgba(99, 102, 241, 0.42) !important;
   box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
 }
 
@@ -507,9 +507,9 @@
 
 .active .navIconWrap,
 .navItemActive .navIconWrap {
-  background: rgba(243, 223, 162, 0.16) !important;
-  color: #f3dfa2 !important;
-  box-shadow: inset 0 0 0 1px rgba(243, 223, 162, 0.28) !important;
+  background: rgba(165, 180, 252, 0.16) !important;
+  color: #e0e7ff !important;
+  box-shadow: inset 0 0 0 1px rgba(165, 180, 252, 0.28) !important;
 }
 
 .navIcon {
@@ -539,14 +539,14 @@
 }
 
 [data-theme='dark'] .featureTag {
-  color: #f3dfa2;
+  color: #e0e7ff;
 }
 
 .active .featureTag,
 .navItemActive .featureTag {
-  background: rgba(243, 223, 162, 0.2);
-  color: #f6e7bc;
-  border-color: rgba(243, 223, 162, 0.36);
+  background: rgba(165, 180, 252, 0.2);
+  color: #eef2ff;
+  border-color: rgba(165, 180, 252, 0.36);
 }
 
 .unreadBadge {

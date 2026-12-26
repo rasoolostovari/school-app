@@ -30,7 +30,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .headerInfo h1 {
@@ -77,7 +77,7 @@
 }
 
 [data-theme='dark'] .dbNoticeIcon {
-  color: #f3dfa2;
+  color: #e0e7ff;
 }
 
 /* Class Tabs / Selector Bar */
@@ -112,9 +112,9 @@
 }
 
 .classTabActive {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   color: #ffffff !important;
-  border-color: rgba(216, 178, 90, 0.38);
+  border-color: rgba(99, 102, 241, 0.38);
   box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.4);
 }
 

@@ -7,18 +7,18 @@
   display: flex;
   min-height: 100vh;
   position: relative;
-  background-color: var(--bg-body, #f5f4f0);
+  background-color: var(--bg-body, #f4f7fe);
   color: var(--text-primary, #0d1321);
   overflow: hidden;
   background-image:
-    radial-gradient(ellipse 65% 50% at 88% 10%, rgba(190, 145, 50, 0.08) 0px, transparent 58%),
+    radial-gradient(ellipse 65% 50% at 88% 10%, rgba(14, 165, 233, 0.08) 0px, transparent 58%),
     radial-gradient(ellipse 60% 55% at 10% 90%, rgba(67, 56, 202, 0.06) 0px, transparent 58%);
 }
 
 [data-theme='dark'] .container {
   background-color: #070a12;
   background-image:
-    radial-gradient(ellipse 65% 50% at 88% 10%, rgba(216, 178, 90, 0.08) 0px, transparent 58%),
+    radial-gradient(ellipse 65% 50% at 88% 10%, rgba(99, 102, 241, 0.08) 0px, transparent 58%),
     radial-gradient(ellipse 60% 55% at 10% 90%, rgba(99, 102, 241, 0.14) 0px, transparent 60%);
 }
 
@@ -30,7 +30,7 @@
   width: 520px;
   height: 520px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(216, 178, 90, 0.22) 0%, rgba(190, 145, 50, 0.06) 50%, transparent 72%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.22) 0%, rgba(14, 165, 233, 0.06) 50%, transparent 72%);
   filter: blur(85px);
   pointer-events: none;
   z-index: 0;
@@ -58,7 +58,7 @@
   width: 360px;
   height: 360px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(216, 178, 90, 0.1) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.1) 0%, transparent 70%);
   filter: blur(75px);
   pointer-events: none;
   z-index: 0;
@@ -87,7 +87,7 @@
   flex: 1.12;
   background:
     linear-gradient(155deg, #090e1f 0%, #121836 52%, #1d163c 100%);
-  border-left: 1px solid rgba(216, 178, 90, 0.22);
+  border-left: 1px solid rgba(99, 102, 241, 0.22);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -118,14 +118,14 @@
   width: 440px;
   height: 440px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(216, 178, 90, 0.22) 0%, rgba(99, 102, 241, 0.14) 45%, transparent 72%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.22) 0%, rgba(99, 102, 241, 0.14) 45%, transparent 72%);
   filter: blur(48px);
   pointer-events: none;
 }
 
 [data-theme='dark'] .hero {
   background: linear-gradient(155deg, #070a14 0%, #0f152e 55%, #171232 100%);
-  border-left: 1px solid rgba(216, 178, 90, 0.18);
+  border-left: 1px solid rgba(99, 102, 241, 0.18);
 }
 
 .heroContent {
@@ -146,9 +146,9 @@
   gap: 8px;
   padding: 6px 14px;
   border-radius: var(--radius-full, 9999px);
-  background: rgba(216, 178, 90, 0.13);
-  border: 1px solid rgba(243, 223, 162, 0.34);
-  color: #f3dfa2;
+  background: rgba(99, 102, 241, 0.13);
+  border: 1px solid rgba(165, 180, 252, 0.34);
+  color: #e0e7ff;
   font-size: 0.78rem;
   font-weight: 700;
   width: fit-content;
@@ -156,9 +156,9 @@
 }
 
 [data-theme='dark'] .heroPillBadge {
-  background: rgba(216, 178, 90, 0.14);
-  border-color: rgba(243, 223, 162, 0.34);
-  color: #f3dfa2;
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(165, 180, 252, 0.34);
+  color: #e0e7ff;
 }
 
 .heroPillPulse {
@@ -201,14 +201,14 @@
   letter-spacing: -0.04em;
   margin: 0;
   line-height: 1.08;
-  background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 55%, #f3dfa2 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 55%, #e0e7ff 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 [data-theme='dark'] .heroTitle {
-  background: linear-gradient(135deg, #ffffff 0%, #e2e8f0 55%, #f3dfa2 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #e2e8f0 55%, #e0e7ff 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -256,13 +256,13 @@
 
 .heroFeature:hover {
   background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(243, 223, 162, 0.42);
+  border-color: rgba(165, 180, 252, 0.42);
   transform: translateX(-5px);
 }
 
 [data-theme='dark'] .heroFeature:hover {
   background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(243, 223, 162, 0.42);
+  border-color: rgba(165, 180, 252, 0.42);
 }
 
 .featureIconBox {
@@ -327,13 +327,13 @@
   border-radius: 17px;
   background: rgba(255, 255, 255, 0.055);
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(243, 223, 162, 0.22);
+  border: 1px solid rgba(165, 180, 252, 0.22);
   margin-top: 8px;
 }
 
 [data-theme='dark'] .heroStatsRow {
   background: rgba(255, 255, 255, 0.035);
-  border-color: rgba(243, 223, 162, 0.2);
+  border-color: rgba(165, 180, 252, 0.2);
 }
 
 .heroStatItem {
@@ -348,12 +348,12 @@
   font-family: var(--font-latin), var(--font-fa);
   font-size: 1.12rem;
   font-weight: 800;
-  color: #f3dfa2;
+  color: #e0e7ff;
   direction: ltr;
 }
 
 [data-theme='dark'] .heroStatValue {
-  color: #f3dfa2;
+  color: #e0e7ff;
 }
 
 .heroStatLabel {
@@ -408,7 +408,7 @@
   border: 1px solid rgba(255, 255, 255, 0.085);
   box-shadow:
     0 30px 70px -18px rgba(0, 0, 0, 0.72),
-    0 0 0 1px rgba(216, 178, 90, 0.12);
+    0 0 0 1px rgba(99, 102, 241, 0.12);
 }
 
 /* Royal Sapphire & Champagne Gold Top Hairline Bar */
@@ -419,7 +419,7 @@
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, #131936 0%, #3730a3 35%, #d8b25a 68%, #99701e 100%);
+  background: linear-gradient(90deg, #312e81 0%, #3730a3 35%, #6366f1 68%, #4338ca 100%);
 }
 
 .formHeader {
@@ -446,7 +446,7 @@
 }
 
 [data-theme='dark'] .formHeaderBadge {
-  color: #f3dfa2;
+  color: #e0e7ff;
 }
 
 .formHeader h2 {
@@ -515,21 +515,21 @@
 
 /* Unified Luxury Active Tab Identities */
 .tabBtnSmart.entryTabBtnActive {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%) !important;
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%) !important;
   color: #ffffff !important;
   box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.42) !important;
 }
 
 .tabBtnLogin.entryTabBtnActive {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%) !important;
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%) !important;
   color: #ffffff !important;
   box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.42) !important;
 }
 
 .tabBtnParent.entryTabBtnActive {
-  background: linear-gradient(135deg, #b58626 0%, #dfb85e 100%) !important;
+  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%) !important;
   color: #141006 !important;
-  box-shadow: 0 6px 16px -4px rgba(190, 145, 50, 0.42) !important;
+  box-shadow: 0 6px 16px -4px rgba(14, 165, 233, 0.42) !important;
 }
 
 .tabBtnSchool.entryTabBtnActive {
@@ -1082,7 +1082,7 @@
   max-width: 560px;
   max-height: 92vh;
   overflow-y: auto;
-  box-shadow: 0 30px 70px -16px rgba(7, 10, 18, 0.55), 0 0 0 1px rgba(216, 178, 90, 0.14);
+  box-shadow: 0 30px 70px -16px rgba(7, 10, 18, 0.55), 0 0 0 1px rgba(99, 102, 241, 0.14);
   display: flex;
   flex-direction: column;
   animation: modalSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1105,8 +1105,8 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(216, 178, 90, 0.22);
-  background: linear-gradient(135deg, #0b1024 0%, #181e4a 65%, #231b46 100%);
+  border-bottom: 1px solid rgba(99, 102, 241, 0.22);
+  background: linear-gradient(135deg, #1e1b4b 0%, #181e4a 65%, #231b46 100%);
   gap: 12px;
 }
 
@@ -1121,9 +1121,9 @@
   height: 40px;
   min-width: 40px;
   border-radius: 12px;
-  background: rgba(243, 223, 162, 0.14);
-  border: 1px solid rgba(243, 223, 162, 0.38);
-  color: #f3dfa2;
+  background: rgba(165, 180, 252, 0.14);
+  border: 1px solid rgba(165, 180, 252, 0.38);
+  color: #e0e7ff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1349,7 +1349,7 @@
 }
 
 [data-theme='dark'] .secondarySchoolLink {
-  color: #f3dfa2;
+  color: #e0e7ff;
 }
 
 /* ══════════════════════════════════════════════════════

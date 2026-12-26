@@ -31,6 +31,8 @@ import toast from 'react-hot-toast';
 import StudentSetupModal from '../../components/student/StudentSetupModal';
 import TeacherSetupModal from '../../components/teacher/TeacherSetupModal';
 import SchoolWebsiteModal from '../../components/school/SchoolWebsiteModal';
+import HeroIllustration from '../../components/dashboard/HeroIllustration';
+import DashboardCharts from '../../components/dashboard/DashboardCharts';
 import styles from './dashboard.module.css';
 
 export default function DashboardPage() {
@@ -375,7 +377,7 @@ export default function DashboardPage() {
           {/* Card 1: Assignments */}
           <div className={styles.kpiCard}>
             <div className={styles.kpiHeader}>
-              <div className={styles.kpiIconBox} style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8' }}>
+              <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)', color: '#ffffff' }}>
                 <HiOutlineClipboardDocumentList />
               </div>
               <span className={styles.kpiBadge} style={{ background: pendingAssignments.length > 0 ? '#fffbeb' : '#ecfdf5', color: pendingAssignments.length > 0 ? '#b45309' : '#059669' }}>
@@ -394,7 +396,7 @@ export default function DashboardPage() {
           {/* Card 2: Exams & Quizzes */}
           <div className={styles.kpiCard}>
             <div className={styles.kpiHeader}>
-              <div className={styles.kpiIconBox} style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24' }}>
+              <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #f97316 100%)', color: '#ffffff' }}>
                 <HiOutlineQuestionMarkCircle />
               </div>
               <span className={styles.kpiBadge} style={{ background: '#fffbeb', color: '#b45309' }}>
@@ -413,7 +415,7 @@ export default function DashboardPage() {
           {/* Card 3: Messages & Communication */}
           <div className={styles.kpiCard}>
             <div className={styles.kpiHeader}>
-              <div className={styles.kpiIconBox} style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399' }}>
+              <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', color: '#ffffff' }}>
                 <HiOutlineChatBubbleLeftRight />
               </div>
               <span className={styles.kpiBadge} style={{ background: '#ecfdf5', color: '#059669' }}>
@@ -428,6 +430,15 @@ export default function DashboardPage() {
             </span>
           </div>
         </div>
+
+        {/* ── 2.2 Graphical Progress Charts (Parent Real Data) ── */}
+        <DashboardCharts
+          role="parent"
+          assignmentTotal={parentAssignments.length}
+          assignmentPending={pendingAssignments.length}
+          quizTotal={parentQuizzes.length}
+          quizCompleted={completedQuizzes.length}
+        />
 
         {/* ── 2.5 Live Announcements for Parents ── */}
         <div
@@ -690,12 +701,19 @@ export default function DashboardPage() {
           </h1>
 
           <p className={styles.heroDesc}>
-            {isTeacher
-              ? (classes.length > 0
-                  ? `شما ${classes.length} کلاس فعال دارید. حضور و غیاب دانش‌آموزان را آغاز کنید و تکالیف را مدیریت نمایید.`
-                  : 'به پنل هوشمند آموزشی ادوکانکت خوش آمدید. کلاس‌ها و برنامه‌های درسی خود را برای شروع تدریس ثبت نمایید.')
-              : 'به پنل هوشمند درسی خود خوش آمدید. تکالیف مهلت‌دار و اطلاعیه‌های کلاسی را بررسی کنید.'}
+            {isAdmin
+              ? 'وضعیت کلی کادر آموزشی، دانش‌آموزان، کلاس‌ها، اطلاعیه‌ها و امور مالی مجتمع را به‌صورت زنده پایش کنید.'
+              : isTeacher
+                ? (classes.length > 0
+                    ? `شما ${classes.length} کلاس فعال دارید. حضور و غیاب دانش‌آموزان را آغاز کنید و تکالیف را مدیریت نمایید.`
+                    : 'به پنل هوشمند آموزشی ادوکانکت خوش آمدید. کلاس‌ها و برنامه‌های درسی خود را برای شروع تدریس ثبت نمایید.')
+                : 'به پنل هوشمند درسی خود خوش آمدید. تکالیف مهلت‌دار و اطلاعیه‌های کلاسی را بررسی کنید.'}
           </p>
+        </div>
+
+        {/* Modern Vector Academic Illustration (Hidden cleanly below 1180px) */}
+        <div className={styles.heroVisualWrap}>
+          <HeroIllustration />
         </div>
 
         {/* Quick Command Action Buttons */}
@@ -728,7 +746,7 @@ export default function DashboardPage() {
             {isTeacher && (
               <>
                 <Link href="/dashboard/report-card/" className={`${styles.heroBtn} ${styles.heroBtnGold}`}>
-                  <HiOutlineDocumentText style={{ color: '#f3dfa2', fontSize: '1.15rem' }} />
+                  <HiOutlineDocumentText style={{ color: '#e0e7ff', fontSize: '1.15rem' }} />
                   <span>کارنامه‌ها و نمرات</span>
                 </Link>
                 <button
@@ -745,7 +763,7 @@ export default function DashboardPage() {
 
             {isStudent && (
               <Link href="/dashboard/report-card/" className={`${styles.heroBtn} ${styles.heroBtnGold}`}>
-                <HiOutlineDocumentText style={{ color: '#f3dfa2', fontSize: '1.15rem' }} />
+                <HiOutlineDocumentText style={{ color: '#e0e7ff', fontSize: '1.15rem' }} />
                 <span>کارنامه تحصیلی</span>
               </Link>
             )}
@@ -762,7 +780,7 @@ export default function DashboardPage() {
                   className={`${styles.heroBtn} ${styles.heroBtnGold}`}
                   title="ستاد فرماندهی و نظارت مدیریت مدرسه"
                 >
-                  <HiOutlineBuildingOffice2 style={{ color: '#f3dfa2', fontSize: '1.15rem' }} />
+                  <HiOutlineBuildingOffice2 style={{ color: '#e0e7ff', fontSize: '1.15rem' }} />
                   <span>ستاد مدیریت</span>
                 </Link>
 
@@ -811,6 +829,13 @@ export default function DashboardPage() {
               <HiOutlineMegaphone style={{ color: '#fda4af', fontSize: '1.15rem' }} />
               <span>پیام امن</span>
             </Link>
+
+            {isAdmin && (
+              <Link href="/dashboard/analytics/" className={styles.heroBtn}>
+                <HiOutlineArrowTrendingUp style={{ color: '#6ee7b7', fontSize: '1.15rem' }} />
+                <span>تحلیل و آمار</span>
+              </Link>
+            )}
           </div>
         </div>
       </motion.div>
@@ -972,7 +997,7 @@ export default function DashboardPage() {
             {/* Admin KPI 1: Active Teachers */}
             <div className={styles.kpiCard}>
               <div className={styles.kpiHeader}>
-                <div className={styles.kpiIconBox} style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#6366f1' }}>
+                <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)', color: '#ffffff' }}>
                   <HiOutlineAcademicCap />
                 </div>
                 <span className={styles.kpiBadge} style={{ background: '#eef2ff', color: '#4f46e5' }}>
@@ -988,10 +1013,10 @@ export default function DashboardPage() {
             {/* Admin KPI 2: Enrolled Students */}
             <div className={styles.kpiCard}>
               <div className={styles.kpiHeader}>
-                <div className={styles.kpiIconBox} style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444' }}>
+                <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)', color: '#ffffff' }}>
                   <HiOutlineUserGroup />
                 </div>
-                <span className={styles.kpiBadge} style={{ background: '#fef2f2', color: '#dc2626' }}>
+                <span className={styles.kpiBadge} style={{ background: '#fff1f2', color: '#e11d48' }}>
                   دانش‌آموزان
                 </span>
               </div>
@@ -1004,15 +1029,15 @@ export default function DashboardPage() {
             {/* Admin KPI 3: Registered Classes */}
             <div className={styles.kpiCard}>
               <div className={styles.kpiHeader}>
-                <div className={styles.kpiIconBox} style={{ background: 'rgba(6, 182, 212, 0.15)', color: '#06b6d4' }}>
+                <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)', color: '#ffffff' }}>
                   <HiOutlineBuildingOffice2 />
                 </div>
-                <span className={styles.kpiBadge} style={{ background: '#ecfeff', color: '#0891b2' }}>
+                <span className={styles.kpiBadge} style={{ background: '#f0f9ff', color: '#0284c7' }}>
                   کلاس‌های فعال
                 </span>
               </div>
               <div className={styles.kpiValueRow}>
-                <span className={styles.kpiValue}>{classes.length || '۲'}</span>
+                <span className={styles.kpiValue}>{classes.length.toLocaleString('fa-IR')}</span>
               </div>
               <span className={styles.kpiLabel}>کلاس‌های دایر در مجتمع</span>
             </div>
@@ -1020,7 +1045,7 @@ export default function DashboardPage() {
             {/* Admin KPI 4: Directives & Announcements */}
             <div className={styles.kpiCard}>
               <div className={styles.kpiHeader}>
-                <div className={styles.kpiIconBox} style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981' }}>
+                <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', color: '#ffffff' }}>
                   <HiOutlineMegaphone />
                 </div>
                 <span className={styles.kpiBadge} style={{ background: '#ecfdf5', color: '#059669' }}>
@@ -1038,7 +1063,7 @@ export default function DashboardPage() {
             {/* KPI 1: Attendance Rate */}
             <div className={styles.kpiCard}>
               <div className={styles.kpiHeader}>
-                <div className={styles.kpiIconBox} style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981' }}>
+                <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', color: '#ffffff' }}>
                   <HiOutlineCheckCircle />
                 </div>
                 <span className={styles.kpiBadge} style={{ background: '#ecfdf5', color: '#059669' }}>
@@ -1054,7 +1079,7 @@ export default function DashboardPage() {
             {/* KPI 2: Assignments Pending */}
             <div className={styles.kpiCard}>
               <div className={styles.kpiHeader}>
-                <div className={styles.kpiIconBox} style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8' }}>
+                <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)', color: '#ffffff' }}>
                   <HiOutlineClipboardDocumentList />
                 </div>
                 <span className={styles.kpiBadge} style={{ background: '#eef2ff', color: '#4f46e5' }}>
@@ -1072,10 +1097,10 @@ export default function DashboardPage() {
             {/* KPI 3: Classes & Students */}
             <div className={styles.kpiCard}>
               <div className={styles.kpiHeader}>
-                <div className={styles.kpiIconBox} style={{ background: 'rgba(6, 182, 212, 0.15)', color: '#06b6d4' }}>
+                <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)', color: '#ffffff' }}>
                   <HiOutlineAcademicCap />
                 </div>
-                <span className={styles.kpiBadge} style={{ background: '#ecfeff', color: '#0891b2' }}>
+                <span className={styles.kpiBadge} style={{ background: '#f0f9ff', color: '#0284c7' }}>
                   فعال و جاری
                 </span>
               </div>
@@ -1090,7 +1115,7 @@ export default function DashboardPage() {
             {/* KPI 4: Class Average */}
             <div className={styles.kpiCard}>
               <div className={styles.kpiHeader}>
-                <div className={styles.kpiIconBox} style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b' }}>
+                <div className={styles.kpiIconBox} style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #f97316 100%)', color: '#ffffff' }}>
                   <HiOutlineArrowTrendingUp />
                 </div>
                 <span className={styles.kpiBadge} style={{ background: '#fffbeb', color: '#b45309' }}>
@@ -1105,6 +1130,17 @@ export default function DashboardPage() {
           </>
         )}
       </motion.div>
+
+      {/* ── 2.5 Vivid Interactive Recharts Analytics Bento Row ── */}
+      <DashboardCharts
+        role={isAdmin ? 'admin' : isTeacher ? 'teacher' : 'student'}
+        classesCount={classes.length}
+        teachersCount={schoolMemberCounts.teachers}
+        studentsCount={schoolMemberCounts.students}
+        announcementsCount={recentAnnouncements.length}
+        assignmentTotal={assignmentStats.total}
+        assignmentPending={assignmentStats.pending}
+      />
 
       {/* ── 3. Split Layout: Classes Grid & Timetable/AI ── */}
       <div className={styles.splitSection}>
@@ -1154,10 +1190,12 @@ export default function DashboardPage() {
             <div className={styles.classGrid}>
               {classes.map((cls, i) => {
                 const gradients = [
-                  'linear-gradient(135deg, #10173a 0%, #2e2a85 100%)',
-                  'linear-gradient(135deg, #0b2538 0%, #0f5f7a 100%)',
-                  'linear-gradient(135deg, #0a2a24 0%, #0b6e56 100%)',
-                  'linear-gradient(135deg, #2d1c0c 0%, #8a5c1c 100%)',
+                  'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
+                  'linear-gradient(135deg, #0284c7 0%, #06b6d4 100%)',
+                  'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+                  'linear-gradient(135deg, #e11d48 0%, #f97316 100%)',
+                  'linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)',
+                  'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
                 ];
                 const bgGrad = gradients[i % gradients.length];
                 return (
@@ -1284,7 +1322,7 @@ export default function DashboardPage() {
                 <span>برنامه جلسات امروز</span>
               </h3>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-                {todayClasses.length > 0 ? `${todayClasses.length} زنگ` : 'بدون جلسه'}
+                {todayClasses.length > 0 ? `${todayClasses.length.toLocaleString('fa-IR')} زنگ` : 'بدون جلسه'}
               </span>
             </div>
 
@@ -1332,12 +1370,12 @@ export default function DashboardPage() {
                 : 'پس از ثبت کلاس‌ها و برگزاری اولین آزمون یا تکلیف، گزارش‌های تحلیلی هوشمند یادگیری در این بخش فعال خواهد شد.'}
             </p>
             <Link
-              href={isPrincipalUser ? '/dashboard/school-meetings/' : (classes.length > 0 ? '/dashboard/quizzes/' : '/dashboard/classes/')}
+              href={isPrincipalUser ? '/dashboard/smart-operations/' : (classes.length > 0 ? '/dashboard/quizzes/' : '/dashboard/classes/')}
               className="btn btn-gold btn-sm"
               style={{ alignSelf: 'flex-start', position: 'relative', zIndex: 1 }}
             >
               <HiOutlineSparkles />
-              <span>{isPrincipalUser ? 'مدیریت وبینار و جلسات مدرسه' : (classes.length > 0 ? 'تولید تمرین تقویتی هوشمند' : 'ایجاد اولین کلاس')}</span>
+              <span>{isPrincipalUser ? 'ورود به عملیات هوشمند' : (classes.length > 0 ? 'تولید تمرین تقویتی هوشمند' : 'ایجاد اولین کلاس')}</span>
             </Link>
           </div>
         </div>

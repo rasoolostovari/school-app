@@ -65,17 +65,17 @@
 }
 
 .tabActive {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   color: #ffffff;
-  border-color: rgba(216, 178, 90, 0.35);
+  border-color: rgba(99, 102, 241, 0.35);
   font-weight: 700;
   box-shadow: 0 4px 12px -3px rgba(19, 25, 54, 0.32);
 }
 
 [data-theme='dark'] .tabActive {
   background: linear-gradient(135deg, rgba(67, 56, 202, 0.5) 0%, rgba(30, 34, 86, 0.9) 100%);
-  color: #f3dfa2;
-  border-color: rgba(216, 178, 90, 0.4);
+  color: #e0e7ff;
+  border-color: rgba(99, 102, 241, 0.4);
 }
 
 .selectClass {

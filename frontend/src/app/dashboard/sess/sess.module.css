@@ -27,7 +27,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .headerInfo {
@@ -40,9 +40,9 @@
   width: 54px;
   height: 54px;
   border-radius: 16px;
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   border: 1px solid var(--gold-border);
-  color: #f3dfa2;
+  color: #e0e7ff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -107,7 +107,7 @@
 
 .navTabActive {
   color: #ffffff;
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.38);
 }
 

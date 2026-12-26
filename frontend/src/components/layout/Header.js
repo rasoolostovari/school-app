@@ -529,19 +529,19 @@ export default function Header({ onToggleMobileMenu }) {
               maxWidth: '610px',
               borderRadius: '24px',
               border: '1px solid var(--gold-border)',
-              boxShadow: '0 28px 70px -16px rgba(7, 10, 18, 0.52), 0 0 0 1px rgba(216, 178, 90, 0.12)',
+              boxShadow: '0 28px 70px -16px rgba(7, 10, 18, 0.52), 0 0 0 1px rgba(99, 102, 241, 0.12)',
               overflow: 'hidden',
             }}
             onClick={(e) => e.stopPropagation()}
           >
             <div
               style={{
-                background: 'linear-gradient(135deg, #0b1024 0%, #1d2257 60%, #2b1d4e 100%)',
+                background: 'linear-gradient(135deg, #1e1b4b 0%, #1d2257 60%, #2b1d4e 100%)',
                 padding: '20px 24px',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                borderBottom: '1px solid rgba(216, 178, 90, 0.28)',
+                borderBottom: '1px solid rgba(99, 102, 241, 0.28)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -550,12 +550,12 @@ export default function Header({ onToggleMobileMenu }) {
                     width: '42px',
                     height: '42px',
                     borderRadius: '13px',
-                    background: 'rgba(243, 223, 162, 0.14)',
-                    border: '1px solid rgba(243, 223, 162, 0.38)',
+                    background: 'rgba(165, 180, 252, 0.14)',
+                    border: '1px solid rgba(165, 180, 252, 0.38)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    color: '#f3dfa2',
+                    color: '#e0e7ff',
                     fontSize: '1.25rem',
                   }}
                 >

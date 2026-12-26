@@ -34,7 +34,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .pageTitleBox {
@@ -45,8 +45,8 @@
 
 .pageIcon {
   font-size: 1.6rem;
-  color: #f3dfa2;
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  color: #e0e7ff;
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   border: 1px solid var(--gold-border);
   padding: 10px;
   border-radius: 14px;
@@ -79,8 +79,8 @@
 
 /* ── Parent Notice & Child Selector Banner ── */
 .parentNoticeBanner {
-  background: linear-gradient(135deg, #0b1024 0%, #191d4a 55%, #231942 100%);
-  border: 1px solid rgba(216, 178, 90, 0.34);
+  background: linear-gradient(135deg, #1e1b4b 0%, #191d4a 55%, #231942 100%);
+  border: 1px solid rgba(99, 102, 241, 0.34);
   border-radius: 24px;
   padding: 22px 26px;
   display: flex;
@@ -102,13 +102,13 @@
   width: 50px;
   height: 50px;
   border-radius: 16px;
-  background: linear-gradient(135deg, #c99d3b 0%, #e5be67 100%);
+  background: linear-gradient(135deg, #4f46e5 0%, #e5be67 100%);
   color: #141006;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.5rem;
-  box-shadow: 0 8px 20px rgba(190, 145, 50, 0.4);
+  box-shadow: 0 8px 20px rgba(14, 165, 233, 0.4);
 }
 
 .parentNoticeText h3 {

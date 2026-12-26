@@ -57,8 +57,8 @@
 
 .header {
   padding: 22px 26px;
-  border-bottom: 1px solid rgba(216, 178, 90, 0.25);
-  background: linear-gradient(135deg, #0b1024 0%, #191d4a 65%, #231942 100%);
+  border-bottom: 1px solid rgba(99, 102, 241, 0.25);
+  background: linear-gradient(135deg, #1e1b4b 0%, #191d4a 65%, #231942 100%);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -75,9 +75,9 @@
   width: 48px;
   height: 48px;
   border-radius: 14px;
-  background: rgba(243, 223, 162, 0.14);
-  border: 1px solid rgba(243, 223, 162, 0.35);
-  color: #f3dfa2;
+  background: rgba(165, 180, 252, 0.14);
+  border: 1px solid rgba(165, 180, 252, 0.35);
+  color: #e0e7ff;
   display: flex;
   align-items: center;
   justify-content: center;

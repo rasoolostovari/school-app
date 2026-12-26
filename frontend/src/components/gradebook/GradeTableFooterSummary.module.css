@@ -73,9 +73,9 @@
   gap: 7px;
   padding: 9px 16px;
   border-radius: 11px;
-  border: 1px solid rgba(216, 178, 90, 0.42);
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
-  color: #f6e7bc;
+  border: 1px solid rgba(99, 102, 241, 0.42);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
+  color: #eef2ff;
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;

@@ -30,8 +30,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 20px 22px;
-  border-bottom: 1px solid rgba(216, 178, 90, 0.25);
-  background: linear-gradient(135deg, #0b1024 0%, #191d4a 65%, #231942 100%);
+  border-bottom: 1px solid rgba(99, 102, 241, 0.25);
+  background: linear-gradient(135deg, #1e1b4b 0%, #191d4a 65%, #231942 100%);
 }
 
 .headerTitle {
@@ -42,7 +42,7 @@
 
 .headerIcon {
   font-size: 1.55rem;
-  color: #f3dfa2;
+  color: #e0e7ff;
   flex-shrink: 0;
   margin-top: 2px;
 }

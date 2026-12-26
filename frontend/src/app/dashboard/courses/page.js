@@ -129,8 +129,8 @@ export default function CoursesEnrollmentPage() {
       <div
         className="glass-bento"
         style={{
-          background: 'linear-gradient(135deg, #0b1024 0%, #191d4a 58%, #231942 100%)',
-          borderColor: 'rgba(216, 178, 90, 0.34)',
+          background: 'linear-gradient(135deg, #1e1b4b 0%, #191d4a 58%, #231942 100%)',
+          borderColor: 'rgba(99, 102, 241, 0.34)',
           boxShadow: '0 22px 50px -18px rgba(9, 14, 31, 0.45)',
           color: '#ffffff',
           display: 'flex',
@@ -146,9 +146,9 @@ export default function CoursesEnrollmentPage() {
               width: '54px',
               height: '54px',
               borderRadius: '16px',
-              background: 'rgba(243, 223, 162, 0.14)',
-              border: '1px solid rgba(243, 223, 162, 0.36)',
-              color: '#f3dfa2',
+              background: 'rgba(165, 180, 252, 0.14)',
+              border: '1px solid rgba(165, 180, 252, 0.36)',
+              color: '#e0e7ff',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',

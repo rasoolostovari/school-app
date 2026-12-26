@@ -331,9 +331,9 @@ export default function SmartOperationsPage() {
       <div
         className="rounded-3xl p-6 md:p-7 mb-6 text-white shadow-xl relative overflow-hidden"
         style={{
-          background: 'linear-gradient(135deg, #0b1024 0%, #191d4a 55%, #231942 100%)',
-          border: '1px solid rgba(216, 178, 90, 0.34)',
-          boxShadow: '0 22px 50px -18px rgba(9, 14, 31, 0.48), inset 0 1px 0 rgba(243, 223, 162, 0.24)',
+          background: 'linear-gradient(135deg, #1e1b4b 0%, #191d4a 55%, #231942 100%)',
+          border: '1px solid rgba(99, 102, 241, 0.34)',
+          boxShadow: '0 22px 50px -18px rgba(9, 14, 31, 0.48), inset 0 1px 0 rgba(165, 180, 252, 0.24)',
         }}
       >
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 relative z-10">
@@ -341,16 +341,16 @@ export default function SmartOperationsPage() {
             <div
               className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold mb-2.5"
               style={{
-                background: 'rgba(216, 178, 90, 0.14)',
-                border: '1px solid rgba(243, 223, 162, 0.34)',
-                color: '#f3dfa2',
+                background: 'rgba(99, 102, 241, 0.14)',
+                border: '1px solid rgba(165, 180, 252, 0.34)',
+                color: '#e0e7ff',
               }}
             >
               <HiOutlineSparkles className="w-4 h-4" />
               <span>ستاد هوشمند عملیات مدرسه • زیرساخت بومی آموزش و پرورش ایران</span>
             </div>
             <h1 className="text-xl md:text-2xl font-black text-white flex items-center gap-2.5">
-              <HiOutlineCpuChip className="w-8 h-8 shrink-0" style={{ color: '#f3dfa2' }} />
+              <HiOutlineCpuChip className="w-8 h-8 shrink-0" style={{ color: '#e0e7ff' }} />
               <span>مرکز یکپارچه سیدا، تبدیل اسناد کاغذی به دیجیتال (AI)، شاپرک و پیامک خدماتی</span>
             </h1>
             <p className="text-sm text-slate-300 mt-1.5 max-w-3xl leading-relaxed">

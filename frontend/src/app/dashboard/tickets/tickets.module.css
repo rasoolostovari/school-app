@@ -32,7 +32,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .title {
@@ -126,7 +126,7 @@
 }
 
 [data-theme='dark'] .ticketNum {
-  color: #f3dfa2;
+  color: #e0e7ff;
 }
 
 .ticketSubject {
@@ -180,9 +180,9 @@
 
 .messageSelf {
   align-self: flex-start;
-  background: linear-gradient(135deg, #131936 0%, #2c2d73 100%);
+  background: linear-gradient(135deg, #312e81 0%, #2c2d73 100%);
   color: #ffffff;
-  border-color: rgba(216, 178, 90, 0.3);
+  border-color: rgba(99, 102, 241, 0.3);
 }
 
 .replyBox {

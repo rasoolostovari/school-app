@@ -32,7 +32,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .heroCard::before {
@@ -117,7 +117,7 @@
 .tabBtnActive:active {
   background: transparent !important;
   color: var(--text-primary) !important;
-  border: 2px solid var(--gold-500, #be9132) !important;
+  border: 2px solid var(--gold-500, #0ea5e9) !important;
   box-shadow: 0 0 0 3px var(--gold-soft);
 }
 

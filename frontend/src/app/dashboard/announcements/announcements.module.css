@@ -27,7 +27,7 @@
   bottom: 0;
   right: 0;
   width: 4px;
-  background: linear-gradient(180deg, #131936 0%, #c59b38 100%);
+  background: linear-gradient(180deg, #312e81 0%, #4f46e5 100%);
 }
 
 .headerTitle {
@@ -134,7 +134,7 @@
 }
 
 .activeTab {
-  background: linear-gradient(135deg, #131936 0%, #3730a3 100%);
+  background: linear-gradient(135deg, #312e81 0%, #3730a3 100%);
   color: #ffffff !important;
   box-shadow: 0 6px 16px -4px rgba(19, 25, 54, 0.42);
 }
