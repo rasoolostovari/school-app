@@ -1208,48 +1208,126 @@ ${url}`;
 
                 {/* Parent status: child score or upcoming */}
                 {isParent && (
-                  <div
-                    style={{
-                      background: quiz.attempt ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-                      padding: '10px 14px',
-                      borderRadius: 'var(--radius-lg)',
-                      fontSize: '0.875rem',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      border: quiz.attempt ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.3)',
-                    }}
-                  >
-                    <span style={{ fontWeight: 600 }}>وضعیت شرکت فرزند:</span>
-                    <strong style={{ color: quiz.attempt ? '#10b981' : '#f59e0b' }}>
-                      {quiz.attempt
-                        ? `نمره کسب شده: ${quiz.attempt.score} از ${quiz.attempt.total_points || 20} 🏆`
-                        : 'در انتظار شرکت فرزند (آزمون دانش‌آموزی) ⏱️'}
-                    </strong>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div
+                      style={{
+                        background: quiz.attempt ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                        padding: '10px 14px',
+                        borderRadius: 'var(--radius-lg)',
+                        fontSize: '0.875rem',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        border: quiz.attempt ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.3)',
+                      }}
+                    >
+                      <span style={{ fontWeight: 600 }}>وضعیت شرکت فرزند:</span>
+                      <strong style={{ color: quiz.attempt ? '#10b981' : '#f59e0b' }}>
+                        {quiz.attempt
+                          ? `نمره کسب شده: ${quiz.attempt.score} از ${quiz.attempt.total_points || 20} 🏆`
+                          : 'در انتظار شرکت فرزند (آزمون دانش‌آموزی) ⏱️'}
+                      </strong>
+                    </div>
+
+                    {quiz.attempt?.completed_at && hasAttachments && (
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {quiz.attachments.map((att, ai) => {
+                          const attName = att.originalname || att.name || `سوالات-آزمون-${ai + 1}`;
+                          return (
+                            <button
+                              key={ai}
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ fontSize: '0.72rem', padding: '4px 8px' }}
+                              onClick={() => handleDownloadQuizFile(att.url, attName, att.mimetype)}
+                            >
+                              <HiOutlineDocumentArrowDown />
+                              <span>سوالات: {attName}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {Array.isArray(quiz.attempt?.answers_data?.student_files) && quiz.attempt.answers_data.student_files.length > 0 && (
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {quiz.attempt.answers_data.student_files.map((sf, si) => {
+                          const sfName = sf.originalname || sf.name || `پاسخنامه-فرزند-${si + 1}`;
+                          const sfIsImg = isImageAttachment(sf);
+                          const sfIsPdf = isPdfAttachment(sf);
+                          return (
+                            <div key={si} style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                              {(sfIsImg || sfIsPdf) && (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  style={{ fontSize: '0.72rem', padding: '4px 8px', color: '#10b981' }}
+                                  onClick={() => setLightboxImage({ url: sf.url, name: sfName, isPdf: sfIsPdf, mimetype: sf.mimetype })}
+                                >
+                                  <HiOutlineEye />
+                                  <span>{sfIsPdf ? 'مشاهده PDF' : 'مشاهده برگه'}</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                style={{ fontSize: '0.72rem', padding: '4px 8px' }}
+                                onClick={() => handleDownloadQuizFile(sf.url, sfName, sf.mimetype)}
+                              >
+                                <HiOutlineDocumentArrowDown />
+                                <span>پاسخنامه: {sfName}</span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {/* Student status */}
                 {isStudent && (
-                  <div
-                    style={{
-                      background: isCompleted ? 'rgba(16, 185, 129, 0.1)' : 'var(--bg-hover)',
-                      padding: '10px 14px',
-                      borderRadius: 'var(--radius-lg)',
-                      fontSize: '0.8125rem',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                    }}
-                  >
-                    <span>وضعیت شما:</span>
-                    <strong style={{ color: isCompleted ? '#059669' : '#6366f1' }}>
-                      {isCompleted
-                        ? quiz.questions_count > 0
-                          ? `نمره: ${quiz.attempt.score} از ${quiz.attempt.total_points}`
-                          : 'پاسخنامه تحویل داده شد (در انتظار نمره دبیر)'
-                        : 'آماده شرکت در آزمون آنلاین'}
-                    </strong>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div
+                      style={{
+                        background: isCompleted ? 'rgba(16, 185, 129, 0.1)' : 'var(--bg-hover)',
+                        padding: '10px 14px',
+                        borderRadius: 'var(--radius-lg)',
+                        fontSize: '0.8125rem',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <span>وضعیت شما:</span>
+                      <strong style={{ color: isCompleted ? '#059669' : '#6366f1' }}>
+                        {isCompleted
+                          ? quiz.questions_count > 0
+                            ? `نمره: ${quiz.attempt.score} از ${quiz.attempt.total_points}`
+                            : 'پاسخنامه تحویل داده شد (در انتظار نمره دبیر)'
+                          : 'آماده شرکت در آزمون آنلاین'}
+                      </strong>
+                    </div>
+
+                    {isCompleted && Array.isArray(quiz.attempt?.answers_data?.student_files) && quiz.attempt.answers_data.student_files.length > 0 && (
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {quiz.attempt.answers_data.student_files.map((sf, si) => {
+                          const sfName = sf.originalname || sf.name || `پاسخنامه-شما-${si + 1}`;
+                          return (
+                            <button
+                              key={si}
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              style={{ fontSize: '0.72rem', padding: '4px 8px' }}
+                              onClick={() => handleDownloadQuizFile(sf.url, sfName, sf.mimetype)}
+                            >
+                              <HiOutlineDocumentArrowDown />
+                              <span>دانلود پاسخنامه: {sfName}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1950,8 +2028,39 @@ ${url}`;
                               </div>
                             )}
                             {parsed.student_files && parsed.student_files.length > 0 && (
-                              <div style={{ marginTop: '12px', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                                تعداد برگه‌های پاسخ ارسالی: {parsed.student_files.length} فایل
+                              <div style={{ marginTop: '12px', fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' }}>
+                                <span>تعداد برگه‌های پاسخ ارسالی: {parsed.student_files.length} فایل</span>
+                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                                  {parsed.student_files.map((sf, si) => {
+                                    const sfName = sf.originalname || sf.name || `پاسخنامه-${si + 1}`;
+                                    const sfIsImg = isImageAttachment(sf);
+                                    const sfIsPdf = isPdfAttachment(sf);
+                                    return (
+                                      <div key={si} style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                                        {(sfIsImg || sfIsPdf) && (
+                                          <button
+                                            type="button"
+                                            className="btn btn-secondary btn-sm"
+                                            style={{ fontSize: '0.75rem', padding: '4px 10px', color: '#10b981' }}
+                                            onClick={() => setLightboxImage({ url: sf.url, name: sfName, isPdf: sfIsPdf, mimetype: sf.mimetype })}
+                                          >
+                                            <HiOutlineEye />
+                                            <span>{sfIsPdf ? 'مشاهده PDF' : `مشاهده برگه ${si + 1}`}</span>
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          className="btn btn-secondary btn-sm"
+                                          style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                                          onClick={() => handleDownloadQuizFile(sf.url, sfName, sf.mimetype)}
+                                        >
+                                          <HiOutlineDocumentArrowDown />
+                                          <span>دانلود {sfName}</span>
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
                               </div>
                             )}
                           </div>

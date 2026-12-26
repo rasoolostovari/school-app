@@ -66,7 +66,11 @@ class SmsService {
       }
     }
 
-    return { success: true, mode: 'local' };
+    return {
+      success: false,
+      mode: 'unsupported_provider',
+      message: `ارائه‌دهنده پیامک «${this.provider}» هنوز پیاده‌سازی نشده است`,
+    };
   }
 
   /**

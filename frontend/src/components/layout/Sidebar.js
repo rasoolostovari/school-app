@@ -167,12 +167,13 @@ export default function Sidebar({ isOpen, onClose }) {
 
   useRealtimeSync(['message:new', 'message:deleted', 'group:message:new', 'socket:reconnected'], fetchUnreadCounts, 250);
 
+  const rawRole = String(user?.role || '').toLowerCase();
   const normalizedRole =
-    ['manager', 'principal', 'school_admin'].includes(user?.role)
+    ['admin', 'manager', 'principal', 'school_admin', 'headmaster', 'super_admin', 'superadmin', 'owner'].includes(rawRole)
       ? 'admin'
-      : user?.role === 'accountant'
+      : ['accountant', 'financial_officer'].includes(rawRole)
       ? 'financial_officer'
-      : user?.role || 'student';
+      : rawRole || 'student';
   const items = navByRole[normalizedRole] || navByRole.student;
   const roleMeta = ROLE_LABELS[user?.role] || ROLE_LABELS.student;
 

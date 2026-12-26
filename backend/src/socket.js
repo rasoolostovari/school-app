@@ -6,6 +6,7 @@ const { getUserFeedClassIds } = require('./utils/parentLinkHelper');
 const { setIO } = require('./utils/realtime');
 const { loadClassroomSnapshot, scheduleSave, clearSession } = require('./services/classroomPersistence');
 const { registerSchoolWebinarSocket } = require('./modules/schoolMeetings/webinar.socket');
+const { registerCallSocket } = require('./modules/messages/call.socket');
 
 // In-memory active live classrooms manager
 const activeClassrooms = new Map();
@@ -247,6 +248,9 @@ function initSocket(server, config) {
 
     // Register school webinar socket signaling and chat
     registerSchoolWebinarSocket(io, socket, authUser);
+
+    // Register 1-on-1 WebRTC audio/video call signaling
+    registerCallSocket(io, socket, authUser);
 
     let currentClassId = null;
     let eventWindowStart = Date.now();

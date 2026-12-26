@@ -352,3 +352,174 @@
     opacity: 0;
   }
 }
+
+.remoteVideo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #020617;
+}
+
+.localVideoScreen {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #020617;
+}
+
+.connectionBanner {
+  background: rgba(245, 158, 11, 0.14);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 6px 14px;
+}
+
+/* Global Incoming Call Overlay */
+.incomingOverlay {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12000;
+  width: min(420px, calc(100vw - 24px));
+  animation: fadeIn 0.25s ease-out;
+}
+
+.incomingCard {
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.96) 0%, rgba(19, 25, 54, 0.96) 100%);
+  border: 1px solid rgba(216, 178, 90, 0.5);
+  border-radius: 20px;
+  padding: 16px 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 28px rgba(216, 178, 90, 0.2);
+  backdrop-filter: blur(18px);
+}
+
+.incomingHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.incomingBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #f6e7bc;
+  background: rgba(216, 178, 90, 0.16);
+  border: 1px solid rgba(216, 178, 90, 0.35);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.incomingBody {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.incomingAvatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #131936 0%, #3730a3 60%, #c59b38 100%);
+  border: 2px solid rgba(243, 223, 162, 0.6);
+  color: #f6e7bc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  font-weight: 800;
+  box-shadow: 0 0 0 6px rgba(216, 178, 90, 0.12);
+}
+
+.incomingInfo h4 {
+  margin: 0 0 4px;
+  color: #f8fafc;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.incomingInfo p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 0.8rem;
+}
+
+.incomingActions {
+  display: flex;
+  gap: 10px;
+}
+
+.incomingBtn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: none;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  color: #ffffff;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.incomingBtn:hover {
+  transform: translateY(-1px);
+  opacity: 0.95;
+}
+
+.acceptBtn {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+}
+
+.rejectBtn {
+  background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+}
+
+@media (max-width: 640px) {
+  .callCard {
+    height: 92vh;
+    border-radius: 18px;
+  }
+
+  .statusBar {
+    padding: 0 12px;
+    font-size: 0.72rem;
+    gap: 6px;
+  }
+
+  .securityTag span {
+    display: none;
+  }
+
+  .pipTile {
+    width: 112px;
+    height: 82px;
+    bottom: 12px;
+    left: 12px;
+  }
+
+  .controlDock {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .ctrlBtn {
+    min-width: 62px;
+    padding: 7px 8px;
+    font-size: 0.68rem;
+  }
+}

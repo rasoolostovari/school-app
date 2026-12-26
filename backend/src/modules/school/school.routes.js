@@ -947,6 +947,7 @@ router.get('/sms/logs', authorize('admin', 'manager', 'teacher', 'counselor', 'f
       data: {
         provider: smsGateway.provider,
         sender_line: smsGateway.senderLine,
+        live_configured: smsGateway.isLiveConfigured(),
         logs,
       },
     });
@@ -973,9 +974,17 @@ router.post('/sms/send-pattern', authorize('admin', 'manager', 'teacher', 'couns
       messagePreview: message_preview || 'اطلاعیه رسمی از طرف مدرسه در سامانه هوشمند ادوکانکت',
       category: category || 'manual_notice',
     });
-    res.status(201).json({
-      success: true,
-      message: 'پیامک خدماتی از طریق خط پترن ارسال شد',
+    const responseMsg =
+      entry.status === 'delivered_service_line'
+        ? 'پیامک خدماتی از طریق خط پترن ارسال شد'
+        : entry.status === 'simulated_local_log'
+          ? 'کلید API پیامک تنظیم نشده است؛ ارسال در حالت شبیه‌ساز محلی ثبت شد'
+          : entry.status === 'queued_invalid_phone'
+            ? 'شماره موبایل گیرنده نامعتبر است'
+            : 'ارسال پیامک از طریق درگاه با خطا مواجه شد';
+    res.status(entry.status === 'failed_gateway' ? 502 : 201).json({
+      success: entry.status !== 'failed_gateway',
+      message: responseMsg,
       data: { sms: entry },
     });
   } catch (err) {

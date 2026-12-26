@@ -22,6 +22,8 @@ import BoardEntryPicker from '../../../components/smartboard/BoardEntryPicker';
 import SmartboardToolbar from '../../../components/smartboard/SmartboardToolbar';
 import SmartboardRecorderBar from '../../../components/smartboard/SmartboardRecorderBar';
 import RecordingActionModal from '../../../components/smartboard/RecordingActionModal';
+import api from '../../../lib/api';
+import { triggerReliableDownload } from '../../../utils/mobileDownload';
 import styles from './record.module.css';
 
 const MAIN_CANVAS_W = 1440;
@@ -791,36 +793,29 @@ export default function SmartBoardPage() {
     }
   };
 
-  const handleDownloadActiveMedia = () => {
+  const handleDownloadActiveMedia = async () => {
     if (!activeMedia) return;
     try {
       const filename = activeMedia.name || 'smartboard-file';
       if (activeMedia.file) {
-        const url = URL.createObjectURL(activeMedia.file);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        a.target = '_blank';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-          try { document.body.removeChild(a); } catch (_e) {}
-          URL.revokeObjectURL(url);
-        }, 1000);
-        toast.success(`فایل «${filename}» دانلود شد 📥`);
+        const mime = activeMedia.file.type || 'application/octet-stream';
+        const ok = await triggerReliableDownload(activeMedia.file, filename, mime);
+        if (ok) toast.success(`فایل «${filename}» دانلود شد 📥`);
+        else toast.error('خطا در ذخیره فایل روی دستگاه');
       } else if (activeMedia.url) {
-        const a = document.createElement('a');
-        a.href = activeMedia.url;
-        a.download = filename;
-        a.target = '_blank';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-          try { document.body.removeChild(a); } catch (_e) {}
-        }, 1000);
-        toast.success(`فایل «${filename}» دانلود شد 📥`);
+        if (String(activeMedia.url).startsWith('blob:') || String(activeMedia.url).startsWith('data:')) {
+          const ok = await triggerReliableDownload(activeMedia.url, filename);
+          if (ok) toast.success(`فایل «${filename}» دانلود شد 📥`);
+          else toast.error('خطا در ذخیره فایل روی دستگاه');
+        } else {
+          const res = await api.get(activeMedia.url, { responseType: 'blob', timeout: 5 * 60 * 1000 });
+          const mime = res.data?.type || 'application/octet-stream';
+          const ok = await triggerReliableDownload(res.data, filename, mime);
+          if (ok) toast.success(`فایل «${filename}» دانلود شد 📥`);
+          else toast.error('خطا در ذخیره فایل روی دستگاه');
+        }
       }
-    } catch (e) {
+    } catch (_e) {
       toast.error('خطا در دانلود فایل بازشده');
     }
   };

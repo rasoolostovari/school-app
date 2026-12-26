@@ -738,20 +738,23 @@ export default function SettingsPage() {
                   gap: '5px'
                 }}
                 onClick={async () => {
-                  const url = 'http://192.168.1.104/api/v1';
+                  const url =
+                    typeof window !== 'undefined' && !window.location.origin.startsWith('capacitor:')
+                      ? `${window.location.origin}/api/v1`
+                      : DEFAULT_LOCAL_API;
                   setServerUrl(url);
                   setApiBaseUrl(url);
                   const probe = await probeServer(url);
                   if (probe.success) {
-                    toast.success('اتصال به وای‌فای اصلی (104) برقرار شد! ✅');
-                    setServerStatus({ connected: true, message: 'متصل به 192.168.1.104' });
+                    toast.success('اتصال به سرور فعلی برقرار شد! ✅');
+                    setServerStatus({ connected: true, message: `متصل به ${url}` });
                   } else {
-                    toast.error('وای‌فای 104 پاسخ نداد');
+                    toast.error('سرور فعلی پاسخ نداد');
                   }
                 }}
               >
                 <HiOutlineWifi />
-                وای‌فای اصلی (192.168.1.104)
+                سرور فعلی (آدرس مرورگر)
               </button>
 
               <button
@@ -774,15 +777,15 @@ export default function SettingsPage() {
                   setApiBaseUrl(url);
                   const probe = await probeServer(url);
                   if (probe.success) {
-                    toast.success('اتصال به وای‌فای (108) برقرار شد! ✅');
-                    setServerStatus({ connected: true, message: 'متصل به 192.168.1.108' });
+                    toast.success('اتصال به سرور محلی برقرار شد! ✅');
+                    setServerStatus({ connected: true, message: `متصل به ${url}` });
                   } else {
-                    toast.error('وای‌فای 108 پاسخ نداد');
+                    toast.error('سرور محلی پاسخ نداد');
                   }
                 }}
               >
                 <HiOutlineWifi />
-                وای‌فای (192.168.1.108)
+                سرور محلی (localhost)
               </button>
 
               <button

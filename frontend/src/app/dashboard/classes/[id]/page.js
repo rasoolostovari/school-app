@@ -30,6 +30,7 @@ import {
 } from 'react-icons/hi2';
 import { getSocket } from '../../../../lib/socket';
 import { useRealtimeSync } from '../../../../lib/useRealtimeSync';
+import { triggerReliableDownload } from '../../../../utils/mobileDownload';
 import styles from './classDetail.module.css';
 
 export default function ClassDetailPage() {
@@ -39,8 +40,9 @@ export default function ClassDetailPage() {
   const queryClassId =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('classId') : null;
   const classId = queryClassId || params.id;
-  const isAdmin = user?.role === 'admin' || user?.role === 'manager';
-  const isTeacher = user?.role === 'teacher' || isAdmin;
+  const normalizedRole = String(user?.role || '').toLowerCase();
+  const isAdmin = ['admin', 'manager', 'school_admin', 'principal', 'headmaster', 'super_admin', 'superadmin', 'owner'].includes(normalizedRole);
+  const isTeacher = normalizedRole === 'teacher' || isAdmin;
 
   const [classData, setClassData] = useState(null);
   const [members, setMembers] = useState([]);
@@ -665,9 +667,25 @@ export default function ClassDetailPage() {
               </span>
             </div>
 
-            <button className="btn btn-secondary btn-sm" onClick={() => toast.success('گزارش اکسل کارنامه دانلود شد 📊')}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={async () => {
+                const studentRows = members.filter((m) => m.role === 'student');
+                if (studentRows.length === 0) {
+                  toast('دانش‌آموزی برای خروجی در این کلاس ثبت نشده است.');
+                  return;
+                }
+                const header = 'نام و نام خانوادگی,نام کاربری,کد دانش‌آموزی,شماره تماس';
+                const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+                const csv = '\uFEFF' + [header, ...studentRows.map((m) => [esc(m.display_name), esc(m.username), esc(m.student_code), esc(m.phone)].join(','))].join('\n');
+                const ok = await triggerReliableDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `class-${classId}-students.csv`, 'text/csv;charset=utf-8;');
+                if (ok) toast.success('فایل فهرست دانش‌آموزان کلاس دانلود شد 📊');
+                else toast.error('خطا در ذخیره فایل روی دستگاه');
+              }}
+            >
               <HiOutlineFolderArrowDown />
-              <span>خروجی اکسل</span>
+              <span>خروجی CSV فهرست</span>
             </button>
           </div>
 
@@ -745,10 +763,10 @@ export default function ClassDetailPage() {
             </div>
 
             {isTeacher && (
-              <button className="btn btn-primary btn-sm" onClick={() => toast.success('فرم بارگذاری جزوه باز شد')}>
+              <Link href="/dashboard/videos/" className="btn btn-primary btn-sm">
                 <HiOutlinePlus />
-                <span>بارگذاری فایل جدید</span>
-              </button>
+                <span>بارگذاری در بخش ویدیو و جزوه</span>
+              </Link>
             )}
           </div>
 
@@ -783,14 +801,14 @@ export default function ClassDetailPage() {
                   <h3 style={{ fontSize: '1rem', fontWeight: 700, lineHeight: 1.5 }}>{res.title}</h3>
                   <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>تاریخ انتشار: {res.date}</span>
 
-                  <button
+                  <Link
+                    href="/dashboard/videos/"
                     className="btn btn-secondary btn-sm"
                     style={{ marginTop: 'auto' }}
-                    onClick={() => toast.success(`دانلود فایل "${res.title}" آغاز شد 📥`)}
                   >
                     <HiOutlineFolderArrowDown />
-                    <span>دانلود فایل آموزشی</span>
-                  </button>
+                    <span>مشاهده در بخش منابع آموزشی</span>
+                  </Link>
                 </div>
               ))}
             </div>

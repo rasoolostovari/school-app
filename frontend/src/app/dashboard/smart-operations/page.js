@@ -13,6 +13,7 @@ import {
   HiOutlineArrowTopRightOnSquare,
 } from 'react-icons/hi2';
 import api from '../../../lib/api';
+import { triggerReliableDownload } from '../../../utils/mobileDownload';
 
 const SAMPLE_SIDA_CSV = `کد ملی,نام و نام خانوادگی,نام پدر,پایه,کلاس,رشته,تلفن ولی
 ۰۰۲۴۵۶۷۸۹۳,امیرحسین رضایی,محمد,پایه دهم,دهم ریاضی الف,ریاضی فیزیک,۰۹۱۲۳۴۵۶۷۸۹
@@ -155,15 +156,13 @@ export default function SmartOperationsPage() {
     }
   };
 
-  const handleDownloadSidaCsv = () => {
+  const handleDownloadSidaCsv = async () => {
     if (!sidaExportData?.csv_content) return;
     const blob = new Blob([sidaExportData.csv_content], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sida-grades-${sidaExportData.class_info?.name || 'class'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const fileName = `sida-grades-${sidaExportData.class_info?.name || 'class'}.csv`;
+    const ok = await triggerReliableDownload(blob, fileName, 'text/csv;charset=utf-8;');
+    if (ok) toast.success('فایل CSV سیدا دانلود شد 📥');
+    else toast.error('خطا در ذخیره فایل سیدا');
   };
 
   // ── Tab 2 Handlers: Paper-to-Digital AI + Human-in-the-Loop ──

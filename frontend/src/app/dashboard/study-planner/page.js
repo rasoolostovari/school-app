@@ -36,6 +36,7 @@ import {
   HiOutlineTag,
 } from 'react-icons/hi2';
 import styles from './study-planner.module.css';
+import { triggerReliableDownload } from '../../../utils/mobileDownload';
 
 const DAYS = [
   { id: 0, name: 'شنبه' },
@@ -66,7 +67,19 @@ const PRESET_GRADES = [
 
 export default function StudyPlannerPage() {
   const { user } = useAuthStore();
-  const isTeacher = user?.role === 'teacher' || user?.role === 'counselor' || user?.role === 'admin' || user?.role === 'manager';
+  const normalizedRole = String(user?.role || '').toLowerCase();
+  const isTeacher = [
+    'teacher',
+    'counselor',
+    'admin',
+    'manager',
+    'school_admin',
+    'principal',
+    'headmaster',
+    'super_admin',
+    'superadmin',
+    'owner',
+  ].includes(normalizedRole);
 
   // Teacher navigation tabs: 'schedule' (برنامه کلاسی و هفتگی), 'roadmap' (طرح درس و بودجه‌بندی), 'students' (پایش مطالعه بچه‌ها)
   const [activeTab, setActiveTab] = useState('schedule');
@@ -420,6 +433,29 @@ export default function StudyPlannerPage() {
       toast.error('خطا در بارگذاری فایل: ' + (err.response?.data?.message || err.message), { id: toastId });
     } finally {
       setUploadingDoc(false);
+    }
+  };
+
+  const handleDownloadDocument = async (doc) => {
+    const fullUrl = getFullFileUrl(doc?.file_url);
+    if (!fullUrl || fullUrl === '#') {
+      toast.error('آدرس فایل معتبر نیست');
+      return;
+    }
+    const toastId = toast.loading('در حال آماده‌سازی سند برای دانلود...');
+    try {
+      const res = await api.get(fullUrl, { responseType: 'blob', timeout: 5 * 60 * 1000 });
+      const blob = res.data;
+      const mime = blob?.type || 'application/octet-stream';
+      const fileName = doc?.original_name || doc?.file_name || doc?.title || 'document';
+      const ok = await triggerReliableDownload(blob, fileName, mime);
+      if (ok) {
+        toast.success('فایل با موفقیت دانلود شد 📥', { id: toastId });
+      } else {
+        toast.error('خطا در ذخیره فایل روی دستگاه', { id: toastId });
+      }
+    } catch {
+      toast.error('خطا در دانلود فایل سند', { id: toastId });
     }
   };
 
@@ -2521,17 +2557,16 @@ export default function StudyPlannerPage() {
                             </div>
 
                             <div className={styles.docActionButtons}>
-                              <a
-                                href={fullUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadDocument(doc)}
                                 className={styles.docDownloadLink}
-                                download
+                                style={{ border: 'none', cursor: 'pointer' }}
                                 title="دانلود یا مشاهده فایل"
                               >
                                 <HiOutlineArrowDownTray style={{ fontSize: '0.9rem' }} />
                                 <span>دانلود / مشاهده</span>
-                              </a>
+                              </button>
 
                               <button
                                 type="button"

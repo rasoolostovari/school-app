@@ -17,6 +17,7 @@ import {
 } from 'react-icons/hi2';
 import { FaFilePdf } from 'react-icons/fa';
 import api, { getApiBaseUrl } from '@/lib/api';
+import { triggerReliableDownload } from '@/utils/mobileDownload';
 import styles from '@/app/dashboard/videos/videos.module.css';
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -197,20 +198,20 @@ export default function VideoPlayerModal({
   };
 
   const handleDownloadPdf = async (pdf) => {
+    const toastId = toast.loading('در حال آماده‌سازی فایل PDF...');
     try {
       const res = await api.get(`/videos/${video.id}/pdf/${pdf.id}/download`, {
         responseType: 'blob',
       });
-      const blobUrl = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = pdf.file_name || 'attachment.pdf';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(blobUrl);
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const ok = await triggerReliableDownload(blob, pdf.file_name || 'attachment.pdf', 'application/pdf');
+      if (ok) {
+        toast.success('فایل PDF با موفقیت دانلود شد.', { id: toastId });
+      } else {
+        toast.error('خطا در ذخیره فایل PDF روی دستگاه', { id: toastId });
+      }
     } catch {
-      toast.error('خطا در دانلود فایل PDF');
+      toast.error('خطا در دانلود فایل PDF', { id: toastId });
     }
   };
 

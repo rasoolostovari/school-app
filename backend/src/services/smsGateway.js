@@ -16,6 +16,11 @@ class SmsGatewayService {
     this.provider = process.env.SMS_PROVIDER || 'kavenegar_service_line';
     this.apiKey = process.env.SMS_API_KEY || '';
     this.senderLine = process.env.SMS_SENDER_LINE || '3000770099';
+    this.timeoutMs = 3500;
+  }
+
+  isLiveConfigured() {
+    return Boolean(this.apiKey && this.provider !== 'mock');
   }
 
   async sendPatternSms({
@@ -31,6 +36,45 @@ class SmsGatewayService {
     const targetReceptor = normalizedPhone.formatted || String(receptor || '').trim();
     const messageId = `SMS-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+    let status = 'queued_invalid_phone';
+    let mode = 'local_mock';
+    let gatewayError = null;
+
+    if (normalizedPhone.valid) {
+      if (this.isLiveConfigured() && String(this.provider).toLowerCase().includes('kavenegar')) {
+        mode = 'live_kavenegar';
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+          const params = new URLSearchParams({
+            receptor: targetReceptor,
+            template,
+          });
+          if (tokens.token1 != null) params.set('token', String(tokens.token1));
+          if (tokens.token2 != null) params.set('token2', String(tokens.token2));
+          if (tokens.token3 != null) params.set('token3', String(tokens.token3));
+          const res = await fetch(`https://api.kavenegar.com/v1/${this.apiKey}/verify/lookup.json`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: params,
+            signal: controller.signal,
+          });
+          clearTimeout(timeoutId);
+          const data = await res.json().catch(() => ({}));
+          status = data?.return?.status === 200 ? 'delivered_service_line' : 'failed_gateway';
+          if (status !== 'delivered_service_line') {
+            gatewayError = data?.return?.message || `HTTP ${res.status}`;
+          }
+        } catch (err) {
+          status = 'failed_gateway';
+          gatewayError = err.message;
+        }
+      } else {
+        mode = 'local_mock';
+        status = 'simulated_local_log';
+      }
+    }
+
     const entry = {
       id: messageId,
       school_id: schoolId,
@@ -42,7 +86,9 @@ class SmsGatewayService {
       tokens,
       message_preview: messagePreview,
       category,
-      status: normalizedPhone.valid ? 'delivered_service_line' : 'queued_invalid_phone',
+      mode,
+      status,
+      ...(gatewayError ? { error: gatewayError } : {}),
       dispatched_at: new Date().toISOString(),
       metadata,
     };

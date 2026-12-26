@@ -8,6 +8,9 @@ function isSchoolAdmin(user) {
   return Boolean(user && ADMIN_ROLES.includes(String(user.role || '').toLowerCase()));
 }
 
+const MEDIA_QUERY_TOKEN_RE =
+  /^\/(?:uploads\/.+|api\/v1\/videos\/(?:stream\/[^/]+|[^/]+\/(?:stream|download|pdf\/[^/]+\/(?:view|download)))|api\/v1\/school-meetings\/items\/[^/]+\/(?:stream|download))$/;
+
 function extractTokenFromRequest(req) {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -23,6 +26,15 @@ function extractTokenFromRequest(req) {
         const value = decodeURIComponent(match.slice(prefix.length)).trim();
         if (value) return value;
       }
+    }
+  }
+  // Allow ?token= strictly on safe read-only media/stream/download GET/HEAD routes
+  // so <video>, <img>, and PDF <iframe> work on HTTP LAN servers and Capacitor APK.
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    const rawPath = String(req.originalUrl || req.url || '').split('?')[0];
+    if (MEDIA_QUERY_TOKEN_RE.test(rawPath) && req.query && typeof req.query.token === 'string') {
+      const qToken = req.query.token.trim();
+      if (qToken) return qToken;
     }
   }
   return null;

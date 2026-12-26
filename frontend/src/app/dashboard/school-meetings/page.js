@@ -20,6 +20,7 @@ import {
 import useAuthStore from '@/stores/authStore';
 import api, { getApiBaseUrl } from '@/lib/api';
 import LiveWebinarRoom from '@/components/schoolMeetings/LiveWebinarRoom';
+import { triggerReliableDownload } from '@/utils/mobileDownload';
 import styles from './schoolMeetings.module.css';
 
 const PRINCIPAL_ROLES = new Set(['admin', 'manager', 'school_admin', 'principal', 'headmaster', 'super_admin', 'superadmin', 'owner']);
@@ -280,15 +281,15 @@ export default function SchoolMeetingsPage() {
         responseType: 'blob',
         timeout: 10 * 60 * 1000,
       });
-      const blobUrl = window.URL.createObjectURL(new Blob([res.data]));
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = item.file_name || item.title || 'download';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(blobUrl);
-      toast.success('دانلود آغاز شد.', { id: toastId });
+      const mime = item.mimetype || res.data?.type || 'application/octet-stream';
+      const blob = new Blob([res.data], { type: mime });
+      const fileName = item.file_name || item.title || 'download';
+      const ok = await triggerReliableDownload(blob, fileName, mime);
+      if (ok) {
+        toast.success('دانلود آغاز شد.', { id: toastId });
+      } else {
+        toast.error('خطا در ذخیره فایل روی دستگاه', { id: toastId });
+      }
     } catch {
       toast.error('خطا در دانلود فایل', { id: toastId });
     }

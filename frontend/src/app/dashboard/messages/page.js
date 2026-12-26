@@ -32,8 +32,8 @@ import {
   HiOutlineBell,
   HiOutlineBellSlash,
 } from 'react-icons/hi2';
-import CallModal from '../../../components/communication/CallModal';
-import MessageAttachments from '../../../components/communication/MessageAttachments';
+import useCallStore from '../../../stores/callStore';
+import MessageAttachments, { downloadAuthenticatedMedia } from '../../../components/communication/MessageAttachments';
 import MessageComposer from '../../../components/communication/MessageComposer';
 import { getSocket } from '../../../lib/socket';
 import styles from './messages.module.css';
@@ -204,14 +204,6 @@ function MessagesPageContent() {
     groupId: null,
   });
 
-  // Calling Modal state
-  const [callModal, setCallModal] = useState({
-    isOpen: false,
-    callType: 'video',
-    partner: null,
-    isGroup: false,
-  });
-
   const messagesEndRef = useRef(null);
   const activePartnerRef = useRef(null);
   const activeGroupRef = useRef(null);
@@ -363,16 +355,34 @@ function MessagesPageContent() {
       fetchConversations();
     };
 
+    const onGroupEdited = (updated) => {
+      if (!updated || !updated.id) return;
+      if (activeGroupRef.current && String(activeGroupRef.current.id) === String(updated.group_id)) {
+        setGroupMessages((prev) => prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
+      }
+    };
+
+    const onGroupDeleted = ({ id: deletedId, group_id: deletedGroupId } = {}) => {
+      if (!deletedId) return;
+      if (!deletedGroupId || (activeGroupRef.current && String(activeGroupRef.current.id) === String(deletedGroupId))) {
+        setGroupMessages((prev) => prev.filter((m) => m.id !== deletedId));
+      }
+    };
+
     socket.on('message:new', onDirectMessage);
     socket.on('message:edited', onDirectEdited);
     socket.on('message:deleted', onDirectDeleted);
     socket.on('group:message:new', onGroupMessage);
+    socket.on('group:message:edited', onGroupEdited);
+    socket.on('group:message:deleted', onGroupDeleted);
 
     return () => {
       socket.off('message:new', onDirectMessage);
       socket.off('message:edited', onDirectEdited);
       socket.off('message:deleted', onDirectDeleted);
       socket.off('group:message:new', onGroupMessage);
+      socket.off('group:message:edited', onGroupEdited);
+      socket.off('group:message:deleted', onGroupDeleted);
     };
   }, [user?.id]);
 
@@ -1119,12 +1129,18 @@ function MessagesPageContent() {
   };
 
   const handleTriggerCall = (target, type = 'video', isGrp = false) => {
-    setCallModal({
-      isOpen: true,
-      callType: type,
-      partner: target,
-      isGroup: isGrp,
-    });
+    if (isGrp) {
+      toast('تماس گروهی در پیام‌رسان پشتیبانی نمی‌شود؛ لطفاً از کلاس زنده یا وبینار جلسات مدرسه استفاده کنید.', {
+        icon: '🎥',
+        duration: 4500,
+      });
+      return;
+    }
+    if (!target?.id) {
+      toast.error('مخاطب تماس نامعتبر است.');
+      return;
+    }
+    useCallStore.getState().requestStartCall(target, type === 'audio' ? 'audio' : 'video');
   };
 
   const handleCreateGroup = async (e) => {
@@ -2487,15 +2503,6 @@ function MessagesPageContent() {
         </div>
       </div>
 
-      {/* Call Modal */}
-      <CallModal
-        isOpen={callModal.isOpen}
-        onClose={() => setCallModal((prev) => ({ ...prev, isOpen: false }))}
-        callType={callModal.callType}
-        partner={callModal.partner}
-        isGroup={callModal.isGroup}
-      />
-
       {/* Create Group Modal */}
       {showCreateGroupModal && (
         <div className={styles.modalBackdrop} onClick={() => setShowCreateGroupModal(false)}>
@@ -3257,20 +3264,20 @@ function MessagesPageContent() {
           aria-label="پیش‌نمایش تصویر"
         >
           <img
-            src={lightboxImage.url}
+            src={lightboxImage.previewUrl || lightboxImage.url}
             alt={lightboxImage.title || 'تصویر'}
             className={styles.lightboxImg}
             onClick={(e) => e.stopPropagation()}
           />
           <div className={styles.lightboxBar} onClick={(e) => e.stopPropagation()}>
             <span>{lightboxImage.title || 'تصویر'}</span>
-            <a
-              href={lightboxImage.url}
-              download={lightboxImage.title || 'image'}
+            <button
+              type="button"
+              onClick={() => downloadAuthenticatedMedia(lightboxImage.url, lightboxImage.title || 'image')}
               className="btn btn-primary btn-sm"
             >
               دانلود تصویر
-            </a>
+            </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm"

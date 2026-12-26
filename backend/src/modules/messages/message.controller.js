@@ -164,16 +164,25 @@ class MessageController {
     } catch (err) { next(err); }
   }
 
+  async getIceServers(_req, res, next) {
+    try {
+      const { getIceServers } = require('./call.socket');
+      res.json({ success: true, data: { iceServers: getIceServers() } });
+    } catch (err) { next(err); }
+  }
+
   async initiateCall(req, res, next) {
     try {
-      const call = await messageService.initiateCall(req.user, req.body);
-      res.status(201).json({ success: true, data: { call } });
+      const io = req.app?.get?.('io') || null;
+      const call = await messageService.initiateCall(req.user, req.body, io);
+      res.status(200).json({ success: true, data: { call } });
     } catch (err) { next(err); }
   }
 
   async endCall(req, res, next) {
     try {
-      const call = await messageService.endCall(req.user, req.params.id, req.body);
+      const io = req.app?.get?.('io') || null;
+      const call = await messageService.endCall(req.user, req.params.id, req.body, io);
       res.json({ success: true, data: { call } });
     } catch (err) { next(err); }
   }

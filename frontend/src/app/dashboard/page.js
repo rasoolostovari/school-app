@@ -46,11 +46,12 @@ export default function DashboardPage() {
   const [schoolMemberCounts, setSchoolMemberCounts] = useState({ teachers: 0, students: 0 });
   const [recentAnnouncements, setRecentAnnouncements] = useState([]);
 
-  const isTeacher = user?.role === 'teacher' || user?.role === 'counselor';
-  const isStudent = user?.role === 'student';
-  const isParent = user?.role === 'parent';
-  const isAdmin = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'financial_officer';
-  const isPrincipalUser = ['admin', 'manager', 'school_admin', 'principal', 'headmaster', 'super_admin', 'superadmin', 'owner'].includes(String(user?.role || '').toLowerCase());
+  const normalizedUserRole = String(user?.role || '').toLowerCase();
+  const isPrincipalUser = ['admin', 'manager', 'school_admin', 'principal', 'headmaster', 'super_admin', 'superadmin', 'owner'].includes(normalizedUserRole);
+  const isTeacher = normalizedUserRole === 'teacher' || normalizedUserRole === 'counselor';
+  const isStudent = normalizedUserRole === 'student';
+  const isParent = normalizedUserRole === 'parent';
+  const isAdmin = isPrincipalUser || normalizedUserRole === 'financial_officer' || normalizedUserRole === 'accountant';
 
   // Parse user settings
   const userSettings = (() => {

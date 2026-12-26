@@ -25,6 +25,7 @@ import VideoPlayerModal from '@/components/videos/VideoPlayerModal';
 import FolderModal from '@/components/videos/FolderModal';
 import UploadVideoModal from '@/components/videos/UploadVideoModal';
 import MoveShareModal from '@/components/videos/MoveShareModal';
+import { triggerReliableDownload } from '@/utils/mobileDownload';
 import styles from './videos.module.css';
 
 export default function VideosPage() {
@@ -145,16 +146,15 @@ export default function VideosPage() {
         responseType: 'blob',
         timeout: 10 * 60 * 1000,
       });
-      const blob = new Blob([res.data], { type: video.mimetype || 'video/mp4' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${(video.title || 'video').replace(/[<>:"/\\|?*]+/g, '_')}.mp4`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-      toast.success('دانلود ویدیو آغاز شد.', { id: toastId });
+      const mime = video.mimetype || 'video/mp4';
+      const blob = new Blob([res.data], { type: mime });
+      const fileName = `${(video.title || 'video').replace(/[<>:"/\\|?*]+/g, '_')}.mp4`;
+      const ok = await triggerReliableDownload(blob, fileName, mime);
+      if (ok) {
+        toast.success('دانلود ویدیو آغاز شد.', { id: toastId });
+      } else {
+        toast.error('خطا در ذخیره فایل ویدیو روی دستگاه', { id: toastId });
+      }
     } catch {
       toast.error('خطا در دانلود ویدیو', { id: toastId });
     }

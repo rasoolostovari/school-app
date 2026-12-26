@@ -1135,7 +1135,14 @@ class MessageService {
       edited_at: timestamp,
     });
 
-    return db('message_group_messages').where({ id: messageId }).first();
+    const updated = await db('message_group_messages').where({ id: messageId }).first();
+    const socketIO = getIO();
+    if (socketIO && updated) {
+      try {
+        socketIO.to(`group:${groupId}`).emit('group:message:edited', { ...updated, group_id: groupId });
+      } catch (_e) {}
+    }
+    return updated;
   }
 
   async deleteGroupMessage(userOrId, groupId, messageId) {
@@ -1157,6 +1164,12 @@ class MessageService {
     }
 
     await db('message_group_messages').where({ id: messageId }).del();
+    const socketIO = getIO();
+    if (socketIO) {
+      try {
+        socketIO.to(`group:${groupId}`).emit('group:message:deleted', { id: messageId, group_id: groupId });
+      } catch (_e) {}
+    }
     return { deleted: true, id: messageId };
   }
 
@@ -1283,28 +1296,62 @@ class MessageService {
     return created;
   }
 
-  async initiateCall(user, { receiver_id, call_type = 'audio' }) {
-    if (receiver_id) {
-      const target = await db('users').where({ id: receiver_id }).first();
-      if (!target) throw notFoundError('مخاطب تماس یافت نشد');
-      assertSameSchool(user, target, 'برقراری تماس با کاربران مدرسه دیگر مجاز نیست');
+  async initiateCall(user, { receiver_id, call_type = 'audio' }, io = null) {
+    if (!receiver_id) {
+      const err = new Error('شناسه مخاطب تماس الزامی است');
+      err.statusCode = 400;
+      throw err;
     }
+    const target = await db('users')
+      .where({ id: receiver_id })
+      .select('id', 'display_name', 'username', 'role', 'school_id', 'is_active')
+      .first();
+    if (!target || target.is_active === false || target.is_active === 0) {
+      throw notFoundError('مخاطب تماس یافت نشد یا غیرفعال است');
+    }
+    assertSameSchool(user, target, 'برقراری تماس با کاربران مدرسه دیگر مجاز نیست');
+
+    const { getIceServers, userActiveCall, userHasActiveSocket } = require('./call.socket');
+    const socketIo = io || require('../../utils/realtime').getIO();
+    const receiverOnline = socketIo ? await userHasActiveSocket(socketIo, String(target.id)) : false;
+    const receiverBusy = userActiveCall.has(String(target.id));
+
     return {
-      id: generateId(),
       caller_id: user.id,
-      receiver_id: receiver_id || null,
-      call_type,
-      status: 'ringing',
-      started_at: now(),
+      receiver_id: target.id,
+      call_type: call_type === 'audio' ? 'audio' : 'video',
+      receiver_online: receiverOnline,
+      receiver_busy: receiverBusy,
+      status: receiverBusy ? 'busy' : receiverOnline ? 'ready' : 'unavailable',
+      transport: 'webrtc_socket_io',
+      iceServers: getIceServers(),
+      checked_at: now(),
     };
   }
 
-  async endCall(user, callId, { duration_seconds = 0 } = {}) {
+  async endCall(user, callId, { duration_seconds = 0 } = {}, io = null) {
+    const { activeCalls, finalizeCall } = require('./call.socket');
+    const socketIo = io || require('../../utils/realtime').getIO();
+    const active = activeCalls.get(callId);
+    if (active && socketIo) {
+      if (String(active.callerId) !== String(user.id) && String(active.receiverId) !== String(user.id)) {
+        throw forbiddenError('شما مجاز به پایان دادن این تماس نیستید');
+      }
+      const finalized = await finalizeCall(socketIo, callId, String(user.id), 'ended');
+      return {
+        id: callId,
+        ended_by: user.id,
+        duration_seconds: finalized?.durationSeconds ?? duration_seconds,
+        status: 'ended',
+        ended_at: now(),
+      };
+    }
+
     return {
       id: callId,
       ended_by: user.id,
-      duration_seconds,
-      status: 'ended',
+      duration_seconds: Number(duration_seconds) || 0,
+      status: 'not_found_or_already_ended',
       ended_at: now(),
     };
   }

@@ -1375,10 +1375,21 @@ export default function LiveClassroomPage() {
     // Dedicated permission request notification for teacher (Mic, Camera, Screen, Whiteboard)
     socket.on('student_permission_requested', (data) => {
       if (!isTeacher) return;
-      playRequestChime();
-      const pType = data.permissionType || 'general';
+      const rawType = data.permissionType || 'general';
+      const pType = rawType === 'hand' ? 'general' : rawType;
+      if (rawType !== 'hand') {
+        playRequestChime();
+      }
       const reqId = `${data.userId || data.socketId}_${pType}`;
       setPendingRequests((prev) => {
+        if (pType === 'general') {
+          const hasSpecific = prev.some(
+            (req) =>
+              (req.socketId === data.socketId || (data.userId && req.userId === data.userId)) &&
+              req.permissionType !== 'general'
+          );
+          if (hasSpecific) return prev;
+        }
         const filtered = prev.filter((item) => item.id !== reqId);
         return [
           {
@@ -3622,7 +3633,7 @@ export default function LiveClassroomPage() {
                       <span className={styles.pendingReqType}>{reqLabelMap[req.permissionType] || 'اجازه'}</span>
                     </div>
                     <div className={styles.pendingReqActions}>
-                      {req.permissionType === 'general' ? (
+                      {(req.permissionType === 'general' || req.permissionType === 'hand') ? (
                         <>
                           <button
                             type="button"

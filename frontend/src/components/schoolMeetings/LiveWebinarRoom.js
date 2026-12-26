@@ -20,12 +20,10 @@ import {
 import api, { getApiBaseUrl } from '@/lib/api';
 import styles from '@/app/dashboard/school-meetings/schoolMeetings.module.css';
 
-const ICE_SERVERS = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ],
-};
+const DEFAULT_ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
 
 function formatDuration(seconds) {
   const hrs = Math.floor(seconds / 3600);
@@ -77,6 +75,7 @@ export default function LiveWebinarRoom({
   const screenStreamRef = useRef(null);
   const localVideoRef = useRef(null);
   const peersRef = useRef(new Map()); // socketId -> RTCPeerConnection
+  const iceServersRef = useRef(DEFAULT_ICE_SERVERS);
 
   // Recording refs
   const mediaRecorderRef = useRef(null);
@@ -139,7 +138,7 @@ export default function LiveWebinarRoom({
       if (peersRef.current.has(targetSocketId)) {
         return peersRef.current.get(targetSocketId);
       }
-      const pc = new RTCPeerConnection(ICE_SERVERS);
+      const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
       peersRef.current.set(targetSocketId, pc);
 
       const activeStream = screenStreamRef.current || localStreamRef.current;
@@ -193,6 +192,16 @@ export default function LiveWebinarRoom({
     const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : '';
 
     async function startRoom() {
+      try {
+        const iceRes = await api.get('/messages/calls/ice-servers');
+        const configured = iceRes?.data?.data?.iceServers;
+        if (Array.isArray(configured) && configured.length > 0) {
+          iceServersRef.current = configured;
+        }
+      } catch {
+        // Fallback to public STUN list when offline or unconfigured
+      }
+
       try {
         const media = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         if (!mounted) {

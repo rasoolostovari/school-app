@@ -24,7 +24,8 @@ router.post('/groups/:groupId/messages', messageController.sendGroupMessage);
 router.put('/groups/:groupId/messages/:messageId', messageController.editGroupMessage);
 router.delete('/groups/:groupId/messages/:messageId', messageController.deleteGroupMessage);
 
-// In-app Audio / Video Calling
+// In-app Audio / Video Calling (WebRTC Signaling via Socket.IO + ICE/TURN config)
+router.get('/calls/ice-servers', messageController.getIceServers);
 router.post('/calls/initiate', messageController.initiateCall);
 router.post('/calls/:id/end', messageController.endCall);
 

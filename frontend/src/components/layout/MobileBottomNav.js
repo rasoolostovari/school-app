@@ -18,12 +18,13 @@ import styles from './MobileBottomNav.module.css';
 export default function MobileBottomNav({ onOpenMenu, onCloseMenu }) {
   const pathname = usePathname() || '';
   const { user } = useAuthStore();
+  const rawRole = String(user?.role || '').toLowerCase();
   const role =
-    user?.role === 'manager'
+    ['admin', 'manager', 'principal', 'school_admin', 'headmaster', 'super_admin', 'superadmin', 'owner'].includes(rawRole)
       ? 'admin'
-      : user?.role === 'accountant'
+      : ['accountant', 'financial_officer'].includes(rawRole)
       ? 'financial_officer'
-      : user?.role || 'student';
+      : rawRole || 'student';
 
   const getRoleTabs = () => {
     if (role === 'admin') {
