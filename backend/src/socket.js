@@ -2,6 +2,8 @@ const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const db = require('./config/database');
 const { isSchoolAdmin, assertOwnsClass } = require('./middleware/auth');
+const { getUserFeedClassIds } = require('./utils/parentLinkHelper');
+const { setIO } = require('./utils/realtime');
 const { loadClassroomSnapshot, scheduleSave, clearSession } = require('./services/classroomPersistence');
 const { registerSchoolWebinarSocket } = require('./modules/schoolMeetings/webinar.socket');
 
@@ -140,7 +142,7 @@ function initSocket(server, config) {
 
       const user = await db('users')
         .where({ id: decoded.userId })
-        .select('id', 'email', 'display_name', 'role', 'school_id', 'avatar_url', 'student_code', 'is_active', 'token_version')
+        .select('id', 'email', 'username', 'display_name', 'role', 'school_id', 'avatar_url', 'student_code', 'is_active', 'token_version')
         .first();
 
       if (!user || user.is_active === false || user.is_active === 0) {
@@ -211,12 +213,37 @@ function initSocket(server, config) {
     }
   };
 
+  const syncPassiveRooms = async (targetSocket, userObj) => {
+    if (!targetSocket || !userObj || !userObj.id) return;
+    try {
+      // Clear previous class_feed:* rooms before re-joining the fresh authoritative set
+      for (const roomName of Array.from(targetSocket.rooms || [])) {
+        if (typeof roomName === 'string' && roomName.startsWith('class_feed:')) {
+          targetSocket.leave(roomName);
+        }
+      }
+      targetSocket.join(`user:${userObj.id}`);
+      if (userObj.school_id) {
+        targetSocket.join(`school:${userObj.school_id}`);
+        const normRole = String(userObj.role || 'student').trim().toLowerCase();
+        targetSocket.join(`role:${userObj.school_id}:${normRole}`);
+        const feedClassIds = await getUserFeedClassIds(userObj);
+        for (const cid of feedClassIds) {
+          targetSocket.join(`class_feed:${cid}`);
+        }
+      }
+    } catch (_e) {}
+  };
+
+  setIO(io, syncPassiveRooms);
+
   io.on('connection', (socket) => {
     const authUser = socket.data.user;
     if (!authUser) {
       socket.disconnect(true);
       return;
     }
+    socket.data.authUser = authUser;
 
     // Register school webinar socket signaling and chat
     registerSchoolWebinarSocket(io, socket, authUser);
@@ -236,14 +263,25 @@ function initSocket(server, config) {
 
     const currentUser = {
       id: authUser.id,
-      name: authUser.display_name || 'کاربر',
+      name: authUser.display_name || authUser.username || 'کاربر',
       role: authUser.role || 'student',
       school_id: authUser.school_id,
       avatar: authUser.avatar_url || null,
     };
 
-    // Automatically join personal room for real-time direct messaging notifications
+    // Automatically join personal, school, role, and passive class_feed:* rooms
+    // (strictly separate from live classroom `class:${classId}` so participant counts stay exact)
     socket.join(`user:${authUser.id}`);
+    if (authUser.school_id) {
+      socket.join(`school:${authUser.school_id}`);
+      socket.join(`role:${authUser.school_id}:${String(authUser.role || 'student').trim().toLowerCase()}`);
+    }
+    syncPassiveRooms(socket, authUser);
+
+    socket.on('refresh_subscriptions', async () => {
+      if (!(await isSessionStillValid(socket))) return;
+      await syncPassiveRooms(socket, authUser);
+    });
 
     // Verified subscription to school messaging group rooms
     socket.on('join_message_group', async ({ groupId } = {}) => {

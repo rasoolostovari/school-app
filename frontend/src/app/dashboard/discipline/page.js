@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineShieldCheck,
@@ -16,7 +17,9 @@ import styles from './discipline.module.css';
 
 export default function DisciplinePage() {
   const { user } = useAuthStore();
-  const isTeacher = user?.role === 'teacher';
+  const isTeacher = ['teacher', 'counselor', 'admin', 'manager', 'school_admin', 'principal', 'headmaster'].includes(
+    String(user?.role || '').toLowerCase()
+  );
 
   const [activeTab, setActiveTab] = useState('discipline'); // discipline | counseling
   const [records, setRecords] = useState([]);
@@ -61,7 +64,10 @@ export default function DisciplinePage() {
     try {
       const res = await api.get('/messages/directory');
       if (res.data?.success) {
-        const stds = res.data.data.directory.filter((u) => u.role === 'student');
+        const d = res.data.data || {};
+        const stds = Array.isArray(d.students)
+          ? d.students
+          : (Array.isArray(d.all) ? d.all.filter((u) => u.role === 'student') : []);
         setStudents(stds);
         if (stds.length > 0) setSelectedStudentId(stds[0].id);
       }
@@ -74,6 +80,8 @@ export default function DisciplinePage() {
     fetchData();
     if (isTeacher) fetchStudents();
   }, [isTeacher]);
+
+  useRealtimeSync(['discipline:updated', 'socket:reconnected'], fetchData, 250);
 
   const handleCreateCard = async (e) => {
     e.preventDefault();

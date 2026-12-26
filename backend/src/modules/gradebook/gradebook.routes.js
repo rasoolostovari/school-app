@@ -10,6 +10,13 @@ const {
 } = require('../../middleware/auth');
 const { logAudit } = require('../../utils/auditLogger');
 const { cache } = require('../../utils/cache');
+const { getStudentParentIds } = require('../../utils/parentLinkHelper');
+const {
+  emitToUsers,
+  emitToClassFeed,
+  emitToSchoolAdmins,
+  emitNotifications,
+} = require('../../utils/realtime');
 const {
   REPORT_CARD_STATUS_OPTIONS,
   POSITIVE_REPORT_STATUSES,
@@ -569,8 +576,10 @@ router.put('/report-entries', authorize('teacher', 'admin', 'manager'), async (r
       .join('users', 'users.id', 'class_members.user_id')
       .where({
         'class_members.class_id': class_id,
-        'class_members.role': 'student',
         'users.school_id': req.user.school_id,
+      })
+      .andWhere(function () {
+        this.where('class_members.role', 'student').orWhereNull('class_members.role');
       })
       .select('users.id');
 
@@ -791,6 +800,48 @@ router.put('/report-entries', authorize('teacher', 'admin', 'manager'), async (r
       grade: cls.grade,
       updated_count: savedResults.length,
     });
+
+    try {
+      const stuIds = savedResults.map((r) => r.student_id);
+      const { allParentIds: parentIds, byStudent } = await getStudentParentIds(stuIds, cls.school_id);
+      const notifRows = [];
+      for (const r of savedResults) {
+        notifRows.push({
+          id: uuidv4(),
+          user_id: r.student_id,
+          type: 'academic',
+          title: `به‌روزرسانی کارنامه: ${cls.name}`,
+          body: `نمرات شما در درس/کلاس «${cls.name}» ثبت یا به‌روزرسانی شد`,
+          data: JSON.stringify({ class_id, average_score: r.average_score }),
+          is_read: false,
+          created_at: nowIso,
+        });
+        const pSet = byStudent.get(String(r.student_id));
+        if (pSet) {
+          for (const pid of pSet) {
+            notifRows.push({
+              id: uuidv4(),
+              user_id: pid,
+              type: 'academic',
+              title: `به‌روزرسانی کارنامه فرزند شما: ${cls.name}`,
+              body: `نمرات فرزند شما در کلاس «${cls.name}» ثبت یا به‌روزرسانی شد`,
+              data: JSON.stringify({ class_id, student_id: r.student_id, average_score: r.average_score }),
+              is_read: false,
+              created_at: nowIso,
+            });
+          }
+        }
+      }
+      if (notifRows.length > 0) {
+        await db('notifications').insert(notifRows).catch(() => {});
+        emitNotifications(notifRows);
+      }
+      const evPayload = { class_id, student_ids: stuIds };
+      emitToUsers([...stuIds, ...parentIds], 'report_card:updated', evPayload);
+      emitToUsers([...stuIds, ...parentIds], 'gradebook:updated', evPayload);
+      emitToClassFeed(class_id, 'gradebook:updated', evPayload);
+      if (cls.school_id) emitToSchoolAdmins(cls.school_id, 'gradebook:updated', evPayload);
+    } catch (_e) {}
 
     res.json({
       success: true,
@@ -1033,6 +1084,15 @@ router.post('/scores', authorize('teacher', 'admin', 'manager'), async (req, res
       previous_score: existing ? existing.score : null,
     });
 
+    try {
+      const { allParentIds: parentIds } = await getStudentParentIds([student_id], req.user.school_id);
+      const evPayload = { class_id: category.class_id, category_id, student_id, score: numericScore };
+      emitToUsers([student_id, ...parentIds], 'gradebook:updated', evPayload);
+      emitToUsers([student_id, ...parentIds], 'report_card:updated', evPayload);
+      emitToClassFeed(category.class_id, 'gradebook:updated', evPayload);
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'gradebook:updated', evPayload);
+    } catch (_e) {}
+
     res.json({ success: true, message: 'نمره با موفقیت ذخیره شد', data: { score: numericScore } });
   } catch (err) {
     next(err);
@@ -1096,6 +1156,14 @@ router.post('/scores/batch', authorize('teacher', 'admin', 'manager'), async (re
     });
 
     await logAudit(req, 'BATCH_UPSERT_GRADEBOOK_SCORES', 'gradebook_score', req.user.id, { count: scores.length });
+    try {
+      const affectedStudents = Array.from(new Set(scores.map((s) => s.student_id).filter(Boolean)));
+      const { allParentIds: parentIds } = await getStudentParentIds(affectedStudents, req.user.school_id);
+      const evPayload = { student_ids: affectedStudents };
+      emitToUsers([...affectedStudents, ...parentIds], 'gradebook:updated', evPayload);
+      emitToUsers([...affectedStudents, ...parentIds], 'report_card:updated', evPayload);
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'gradebook:updated', evPayload);
+    } catch (_e) {}
     res.json({ success: true, message: 'تمام نمرات با موفقیت ذخیره شدند ✓' });
   } catch (err) {
     next(err);
@@ -1158,17 +1226,18 @@ router.post('/shared-reports', authorize('teacher', 'admin', 'manager'), async (
     await db('gradebook_shared_reports').insert(reportRow);
 
     // Send notifications only to admins and managers of the same school
-    let adminQuery = db('users').whereIn('role', ['admin', 'manager']);
+    let adminQuery = db('users').whereIn('role', ['admin', 'manager', 'school_admin', 'principal', 'headmaster']);
     if (req.user.school_id) {
       adminQuery = adminQuery.andWhere({ school_id: req.user.school_id });
     } else {
       adminQuery = adminQuery.whereRaw('1 = 0');
     }
     const adminUsers = await adminQuery.select('id');
+    const sharedNotifs = [];
 
     for (const adm of adminUsers) {
       try {
-        await db('notifications').insert({
+        const nRow = {
           id: uuidv4(),
           user_id: adm.id,
           type: 'academic',
@@ -1184,8 +1253,14 @@ router.post('/shared-reports', authorize('teacher', 'admin', 'manager'), async (
           }),
           is_read: false,
           created_at: now.toISOString(),
-        });
+        };
+        await db('notifications').insert(nRow);
+        sharedNotifs.push(nRow);
       } catch (e) {}
+    }
+    emitNotifications(sharedNotifs);
+    if (req.user.school_id) {
+      emitToSchoolAdmins(req.user.school_id, 'gradebook:updated', { report_id: reportId, class_id: reportRow.class_id });
     }
 
     const parsedReport = {
@@ -1271,7 +1346,7 @@ router.put('/shared-reports/:id/acknowledge', authorize('admin', 'manager'), asy
 
     if (report.teacher_id) {
       try {
-        await db('notifications').insert({
+        const nRow = {
           id: uuidv4(),
           user_id: report.teacher_id,
           type: 'academic',
@@ -1280,7 +1355,10 @@ router.put('/shared-reports/:id/acknowledge', authorize('admin', 'manager'), asy
           data: JSON.stringify({ report_id: id }),
           is_read: false,
           created_at: now,
-        });
+        };
+        await db('notifications').insert(nRow);
+        emitNotifications(nRow);
+        emitToUsers([report.teacher_id], 'gradebook:updated', { report_id: id, status: 'acknowledged' });
       } catch (e) {}
     }
 
@@ -1922,7 +2000,15 @@ router.post('/exams-with-scores', authorize('teacher', 'admin', 'manager'), asyn
 
           if (notificationRows.length > 0) {
             await db('notifications').insert(notificationRows);
+            emitNotifications(notificationRows);
           }
+          const parentIdsFlat = [];
+          parentsByStudent.forEach((s) => s.forEach((pid) => parentIdsFlat.push(pid)));
+          const evPayload = { class_id, category_id: categoryId, student_ids: gradedStudentIds };
+          emitToUsers([...gradedStudentIds, ...parentIdsFlat], 'gradebook:updated', evPayload);
+          emitToUsers([...gradedStudentIds, ...parentIdsFlat], 'report_card:updated', evPayload);
+          emitToClassFeed(class_id, 'gradebook:updated', evPayload);
+          if (cls.school_id) emitToSchoolAdmins(cls.school_id, 'gradebook:updated', evPayload);
         }
       } catch (_notifErr) {
         // Non-blocking: exam scores are already atomically persisted

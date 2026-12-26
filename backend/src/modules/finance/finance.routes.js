@@ -8,6 +8,8 @@ const {
   assertTeacherOfStudent,
   forbiddenError,
 } = require('../../middleware/auth');
+const { getParentChildIds, getStudentParentIds, isParentOfStudent } = require('../../utils/parentLinkHelper');
+const { emitToUsers, emitToSchoolRole, emitToSchoolAdmins, emitNotifications } = require('../../utils/realtime');
 const { logAudit } = require('../../utils/auditLogger');
 
 // In-memory registry of server-issued Shaparak payment authorities per installment (SEC-FIN-001)
@@ -37,19 +39,9 @@ router.get('/ledger', async (req, res, next) => {
       }
       studentId = req.user.id;
     } else if (callerRole === 'parent') {
-      const childIds = await db('parent_student_links')
-        .where('parent_id', req.user.id)
-        .pluck('student_id');
-      if (req.user.student_code) {
-        const byCode = await db('users')
-          .where({ student_code: req.user.student_code, role: 'student', school_id: req.user.school_id })
-          .first();
-        if (byCode && !childIds.includes(byCode.id)) {
-          childIds.push(byCode.id);
-        }
-      }
+      const childIds = await getParentChildIds(req.user, req.user.school_id);
       const requestedId = req.query.student_id || childIds[0];
-      if (!requestedId || !childIds.includes(requestedId)) {
+      if (!requestedId || !childIds.includes(String(requestedId))) {
         throw forbiddenError('شما فقط مجاز به مشاهده وضعیت مالی فرزند خود هستید');
       }
       studentId = requestedId;
@@ -137,11 +129,8 @@ router.post('/pay-installment/:id', async (req, res, next) => {
         throw forbiddenError('شما فقط مجاز به ثبت فیش برای اقساط خودتان هستید');
       }
     } else if (callerRole === 'parent') {
-      const link = await db('parent_student_links')
-        .where({ parent_id: req.user.id, student_id: ledger.student_id })
-        .first();
-      const matchedCode = req.user.student_code && student && req.user.student_code === student.student_code;
-      if (!link && !matchedCode) {
+      const isLinked = await isParentOfStudent(req.user, ledger.student_id, req.user.school_id);
+      if (!isLinked) {
         throw forbiddenError('شما فقط مجاز به ثبت فیش برای فرزند خود هستید');
       }
     } else {
@@ -157,6 +146,34 @@ router.post('/pay-installment/:id', async (req, res, next) => {
         receipt_url: receipt_url || null,
         paid_at: new Date().toLocaleDateString('fa-IR'),
       });
+
+    try {
+      const finStaff = await db('users')
+        .where({ school_id: req.user.school_id })
+        .whereIn('role', ['financial_officer', 'accountant', 'admin', 'manager', 'school_admin', 'principal'])
+        .pluck('id');
+      const { allParentIds: parentIds } = await getStudentParentIds([ledger.student_id], req.user.school_id);
+      const notifyIds = Array.from(new Set(finStaff)).filter((uid) => uid !== req.user.id);
+      if (notifyIds.length > 0) {
+        const nowIso = new Date().toISOString();
+        const notifRows = notifyIds.map((uid) => ({
+          id: generateId(),
+          user_id: uid,
+          type: 'finance',
+          title: 'ثبت فیش واریزی شهریه جدید',
+          body: `فیش پرداختی قسط ${installment.installment_number} برای ${student.display_name || 'دانش‌آموز'} در صف تایید است`,
+          data: JSON.stringify({ installment_id: id, ledger_id: ledger.id, student_id: ledger.student_id }),
+          is_read: false,
+          created_at: nowIso,
+        }));
+        await db('notifications').insert(notifRows).catch(() => {});
+        emitNotifications(notifRows);
+      }
+      const payload = { installment_id: id, ledger_id: ledger.id, student_id: ledger.student_id, status: 'submitted' };
+      emitToUsers([ledger.student_id, ...parentIds, ...finStaff], 'finance:updated', payload);
+      emitToSchoolRole(req.user.school_id, ['financial_officer', 'accountant'], 'finance:updated', payload);
+      emitToSchoolAdmins(req.user.school_id, 'finance:updated', payload);
+    } catch (_e) {}
 
     res.json({
       success: true,
@@ -229,6 +246,28 @@ router.post('/verify-installment/:id', authorize('admin', 'manager', 'financial_
       details: { ledger_id: ledger.id, student_id: ledger.student_id, amount: installment.amount },
       ip: req.ip,
     });
+
+    try {
+      const { allParentIds: parentIds } = await getStudentParentIds([ledger.student_id], req.user.school_id);
+      const notifyIds = Array.from(new Set([ledger.student_id, ...parentIds]));
+      const nowIso = new Date().toISOString();
+      const notifRows = notifyIds.map((uid) => ({
+        id: generateId(),
+        user_id: uid,
+        type: 'finance',
+        title: 'تایید پرداخت شهریه',
+        body: `پرداخت قسط ${installment.installment_number} برای ${student.display_name || 'دانش‌آموز'} تایید و تسویه شد`,
+        data: JSON.stringify({ installment_id: id, ledger_id: ledger.id, student_id: ledger.student_id }),
+        is_read: false,
+        created_at: nowIso,
+      }));
+      await db('notifications').insert(notifRows).catch(() => {});
+      emitNotifications(notifRows);
+      const payload = { installment_id: id, ledger_id: ledger.id, student_id: ledger.student_id, status: 'verified' };
+      emitToUsers(notifyIds, 'finance:updated', payload);
+      emitToSchoolRole(req.user.school_id, ['financial_officer', 'accountant'], 'finance:updated', payload);
+      emitToSchoolAdmins(req.user.school_id, 'finance:updated', payload);
+    } catch (_e) {}
 
     res.json({ success: true, message: 'فیش واریزی تایید شد و مانده حساب به‌روزرسانی گردید.' });
   } catch (err) {
@@ -336,6 +375,25 @@ router.post('/create-ledger', authorize('admin', 'manager', 'financial_officer',
       .where({ ledger_id: ledger.id })
       .orderBy('installment_number', 'asc');
 
+    try {
+      const { allParentIds: parentIds } = await getStudentParentIds([student.id], req.user.school_id);
+      const notifyIds = Array.from(new Set([student.id, ...parentIds]));
+      const nowIso = new Date().toISOString();
+      const notifRows = notifyIds.map((uid) => ({
+        id: generateId(),
+        user_id: uid,
+        type: 'finance',
+        title: 'صدور دفترچه اقساط شهریه',
+        body: `دفترچه شهریه سال تحصیلی ${academic_year} برای ${student.display_name || 'دانش‌آموز'} صادر شد`,
+        data: JSON.stringify({ ledger_id: ledger.id, student_id: student.id }),
+        is_read: false,
+        created_at: nowIso,
+      }));
+      await db('notifications').insert(notifRows).catch(() => {});
+      emitNotifications(notifRows);
+      emitToUsers(notifyIds, 'finance:updated', { ledger_id: ledger.id, student_id: student.id });
+    } catch (_e) {}
+
     res.status(201).json({
       success: true,
       message: 'دفتر کل شهریه و تقسیط سه‌مرحله‌ای با موفقیت صادر شد',
@@ -382,11 +440,8 @@ router.post('/initiate-payment/:id', async (req, res, next) => {
       throw forbiddenError('شما فقط مجاز به پرداخت اقساط خودتان هستید');
     }
     if (callerRole === 'parent') {
-      const link = await db('parent_student_links')
-        .where({ parent_id: req.user.id, student_id: ledger.student_id })
-        .first();
-      const matchedCode = req.user.student_code && req.user.student_code === student.student_code;
-      if (!link && !matchedCode) {
+      const isLinked = await isParentOfStudent(req.user, ledger.student_id, req.user.school_id);
+      if (!isLinked) {
         throw forbiddenError('شما فقط مجاز به پرداخت اقساط فرزند خود هستید');
       }
     }
@@ -484,11 +539,8 @@ router.post('/callback-verify/:id', async (req, res, next) => {
         throw forbiddenError('شما فقط مجاز به تایید پرداخت اقساط خودتان هستید');
       }
     } else if (callerRole === 'parent') {
-      const link = await db('parent_student_links')
-        .where({ parent_id: req.user.id, student_id: ledger.student_id })
-        .first();
-      const matchedCode = req.user.student_code && req.user.student_code === student.student_code;
-      if (!link && !matchedCode) {
+      const isLinked = await isParentOfStudent(req.user, ledger.student_id, req.user.school_id);
+      if (!isLinked) {
         throw forbiddenError('شما فقط مجاز به تایید پرداخت اقساط فرزند خود هستید');
       }
     } else if (!['admin', 'manager', 'financial_officer', 'accountant'].includes(callerRole)) {
@@ -583,6 +635,14 @@ router.post('/callback-verify/:id', async (req, res, next) => {
       },
       ip: req.ip,
     });
+
+    try {
+      const { allParentIds: parentIds } = await getStudentParentIds([ledger.student_id], req.user.school_id);
+      const payload = { installment_id: id, ledger_id: ledger.id, student_id: ledger.student_id, status: 'verified' };
+      emitToUsers([ledger.student_id, ...parentIds], 'finance:updated', payload);
+      emitToSchoolRole(req.user.school_id, ['financial_officer', 'accountant'], 'finance:updated', payload);
+      emitToSchoolAdmins(req.user.school_id, 'finance:updated', payload);
+    } catch (_e) {}
 
     res.json({
       success: true,

@@ -6,11 +6,13 @@ const bcrypt = require('bcryptjs');
 const {
   authenticate,
   authorize,
+  isSchoolAdmin,
   assertSameSchool,
   assertOwnsResource,
   assertTeacherOfStudent,
 } = require('../../middleware/auth');
 const { generateId, insertAndReturn } = require('../../utils/dbHelpers');
+const { emitToSchool, emitToSchoolAdmins, emitToUsers, emitNotifications } = require('../../utils/realtime');
 
 /**
  * Normalize website URL so it always has http:// or https:// protocol
@@ -140,7 +142,7 @@ router.get('/members', async (req, res, next) => {
       db('users').where({ role: 'student', school_id: schoolId }).orderBy('created_at', 'desc'),
     ]);
 
-    const isStaffViewer = ['admin', 'manager', 'teacher', 'counselor', 'financial_officer', 'accountant'].includes(req.user.role);
+    const isStaffViewer = isSchoolAdmin(req.user) || ['teacher', 'counselor', 'financial_officer', 'accountant'].includes(req.user.role);
 
     const teachers = rawTeachers.map((t) => {
       let settings = {};
@@ -261,6 +263,7 @@ router.post('/teachers', authorize('admin', 'manager'), async (req, res, next) =
         },
       },
     });
+    if (schoolId) emitToSchoolAdmins(schoolId, 'school:member_updated', { user_id: newTeacher.id, action: 'teacher_added' });
   } catch (err) {
     next(err);
   }
@@ -286,12 +289,16 @@ router.delete('/teachers/:id', authorize('admin', 'manager'), async (req, res, n
 
     await db.transaction(async (trx) => {
       await trx('class_members').where({ user_id: teacherId }).del().catch(() => {});
+      try { await trx('student_teacher_links').where({ teacher_user_id: teacherId }).del(); } catch (_e) {}
+      try { await trx('teachers').where({ user_id: teacherId }).del(); } catch (_e) {}
       await trx('classes')
         .where({ teacher_id: teacherId, school_id: req.user.school_id })
         .update({ teacher_id: req.user.id })
         .catch(() => {});
       await trx('users').where({ id: teacherId, school_id: req.user.school_id }).whereIn('role', STAFF_ROLES).del();
     });
+
+    emitToSchoolAdmins(req.user.school_id, 'school:member_updated', { user_id: teacherId, action: 'teacher_deleted' });
 
     res.json({
       success: true,
@@ -359,15 +366,15 @@ router.post('/students', authorize('admin', 'manager', 'teacher'), async (req, r
     }
 
     if (targetClassId) {
-      try {
-        await db('class_members').insert({
-          id: generateId(),
-          class_id: targetClassId,
-          user_id: newStudent.id,
-          role: 'student',
-          joined_at: db.fn.now(),
-        });
-      } catch (e) {}
+    await db.transaction(async (trx) => {
+      await trx('class_members').insert({
+        id: generateId(),
+        class_id: targetClassId,
+        user_id: newStudent.id,
+        role: 'student',
+        joined_at: db.fn.now(),
+      });
+    }).catch(() => {});
     }
 
     res.status(201).json({
@@ -413,8 +420,14 @@ router.delete('/students/:id', authorize('admin', 'manager', 'teacher'), async (
 
     await db.transaction(async (trx) => {
       await trx('class_members').where({ user_id: studentId }).del().catch(() => {});
+      try { await trx('parent_student_links').where({ student_id: studentId }).del(); } catch (_e) {}
+      try { await trx('parents').where({ student_user_id: studentId }).del(); } catch (_e) {}
+      try { await trx('student_teacher_links').where({ student_user_id: studentId }).del(); } catch (_e) {}
+      try { await trx('students').where({ user_id: studentId }).del(); } catch (_e) {}
       await trx('users').where({ id: studentId, role: 'student', school_id: req.user.school_id }).del();
     });
+
+    emitToSchoolAdmins(req.user.school_id, 'school:member_updated', { user_id: studentId, action: 'student_deleted' });
 
     res.json({
       success: true,
@@ -504,6 +517,44 @@ router.post('/directives', authorize('admin', 'manager', 'teacher'), async (req,
       created_at: db.fn.now(),
     });
 
+    try {
+      const roles = target_audience === 'teachers'
+        ? ['teacher']
+        : target_audience === 'parents'
+          ? ['parent']
+          : target_audience === 'students'
+            ? ['student']
+            : ['student', 'teacher', 'parent'];
+      const targetUsers = req.user.school_id
+        ? await db('users').where({ school_id: req.user.school_id }).whereIn('role', roles).whereNot('id', req.user.id).pluck('id')
+        : [];
+      if (targetUsers.length > 0) {
+        const nowIso = new Date().toISOString();
+        const notifRows = targetUsers.map((uid) => ({
+          id: generateId(),
+          user_id: uid,
+          type: 'announcement',
+          title: `بخشنامه جدید: ${directive.title}`,
+          body: String(directive.content || '').slice(0, 140),
+          data: JSON.stringify({ reference_id: directive.id, reference_type: 'announcement' }),
+          is_read: false,
+          created_at: nowIso,
+        }));
+        for (let i = 0; i < notifRows.length; i += 100) {
+          await db('notifications').insert(notifRows.slice(i, i + 100)).catch(() => {});
+        }
+        emitNotifications(notifRows);
+        emitToUsers(targetUsers, 'announcement:new', {
+          announcement_id: directive.id,
+          is_mandatory: !!directive.is_mandatory,
+          title: directive.title,
+        });
+      }
+      if (req.user.school_id) {
+        emitToSchoolAdmins(req.user.school_id, 'school:directive_updated', { directive_id: directive.id });
+      }
+    } catch (_e) {}
+
     res.status(201).json({
       success: true,
       message: 'بخشنامه با موفقیت در دیتابیس ثبت و ابلاغ شد 🚀',
@@ -546,6 +597,10 @@ router.delete('/directives/:id', authorize('admin', 'manager', 'teacher'), async
     assertOwnsResource(req.user, directive, 'teacher_id');
 
     await db('announcements').where({ id: req.params.id }).del();
+    if (req.user.school_id) {
+      emitToSchool(req.user.school_id, 'announcement:deleted', { announcement_id: req.params.id });
+      emitToSchoolAdmins(req.user.school_id, 'school:directive_updated', { directive_id: req.params.id });
+    }
     res.json({
       success: true,
       message: 'بخشنامه از دیتابیس حذف شد',

@@ -7,6 +7,8 @@ const {
   assertSameSchool,
   assertTeacherOfStudent,
 } = require('../../middleware/auth');
+const { getParentChildIds, getStudentParentIds } = require('../../utils/parentLinkHelper');
+const { emitToUsers, emitToSchoolAdmins, emitNotifications } = require('../../utils/realtime');
 const { v4: uuidv4 } = require('uuid');
 
 router.use(authenticate);
@@ -42,23 +44,35 @@ router.get('/', async (req, res, next) => {
       targetStudentId = req.user.id;
       query = query.where('discipline_records.student_id', targetStudentId);
     } else if (req.user.role === 'parent') {
-      const childIds = await db('parent_student_links')
-        .where('parent_id', req.user.id)
-        .pluck('student_id');
-      query = query.whereIn('discipline_records.student_id', childIds).where('discipline_records.is_parent_viewable', true);
+      const childIds = await getParentChildIds(req.user, req.user.school_id);
+      if (childIds.length === 0) {
+        query = query.whereRaw('1 = 0');
+      } else {
+        query = query.whereIn('discipline_records.student_id', childIds).where('discipline_records.is_parent_viewable', true);
+      }
     } else if (targetStudentId) {
       await assertTeacherOfStudent(req.user, targetStudentId);
       query = query.where('discipline_records.student_id', targetStudentId);
     } else if (req.user.role === 'teacher') {
-      const taughtStudentIds = await db('class_members')
-        .join('classes', 'classes.id', 'class_members.class_id')
-        .where({
-          'classes.teacher_id': req.user.id,
-          'classes.school_id': req.user.school_id,
-          'class_members.role': 'student',
+      const taughtStudentIds = await db('class_members as cm')
+        .join('classes', 'classes.id', 'cm.class_id')
+        .where({ 'classes.school_id': req.user.school_id })
+        .andWhere(function () {
+          this.where('classes.teacher_id', req.user.id)
+            .orWhereIn(
+              'classes.id',
+              db('class_members')
+                .where({ user_id: req.user.id, role: 'teacher' })
+                .select('class_id')
+            );
         })
-        .pluck('class_members.user_id');
-      query = query.whereIn('discipline_records.student_id', taughtStudentIds);
+        .andWhere(function () {
+          this.where('cm.role', 'student').orWhereNull('cm.role');
+        })
+        .pluck('cm.user_id');
+      query = taughtStudentIds.length > 0
+        ? query.whereIn('discipline_records.student_id', taughtStudentIds)
+        : query.whereRaw('1 = 0');
     }
 
     const records = await query.orderBy('discipline_records.created_at', 'desc');
@@ -114,6 +128,31 @@ router.post('/', authorize('teacher', 'counselor', 'admin', 'manager'), async (r
 
     await db('discipline_records').insert(newRecord);
 
+    try {
+      const { allParentIds: parentIds } = await getStudentParentIds([student_id], req.user.school_id);
+      const notifyTargets = [student_id, ...(newRecord.is_parent_viewable ? parentIds : [])];
+      const nowIso = new Date().toISOString();
+      const labelFa = newRecord.type === 'reward' ? 'کارت تشویق' : 'کارت تذکر';
+      const notifRows = notifyTargets.map((uid) => ({
+        id: uuidv4(),
+        user_id: uid,
+        type: 'discipline',
+        title: `ثبت ${labelFa}: ${title}`,
+        body: uid === student_id
+          ? `${labelFa} جدید (${title}) در پرونده انضباطی شما ثبت شد`
+          : `${labelFa} جدید (${title}) برای ${student.display_name || 'فرزند شما'} ثبت شد`,
+        data: JSON.stringify({ record_id: newRecord.id, student_id, type: newRecord.type }),
+        is_read: false,
+        created_at: nowIso,
+      }));
+      if (notifRows.length > 0) {
+        await db('notifications').insert(notifRows).catch(() => {});
+        emitNotifications(notifRows);
+      }
+      emitToUsers(notifyTargets, 'discipline:updated', { record_id: newRecord.id, student_id });
+      emitToSchoolAdmins(req.user.school_id, 'discipline:updated', { record_id: newRecord.id, student_id });
+    } catch (_e) {}
+
     res.status(201).json({
       success: true,
       message: `${type === 'reward' ? 'کارت تشویق' : 'کارت تذکر'} با موفقیت ثبت شد`,
@@ -151,21 +190,35 @@ router.get('/counseling', async (req, res, next) => {
     if (req.user.role === 'student') {
       query = query.where('counseling_cases.student_id', req.user.id);
     } else if (req.user.role === 'parent') {
-      const childIds = await db('parent_student_links').where('parent_id', req.user.id).pluck('student_id');
-      query = query.whereIn('counseling_cases.student_id', childIds).where('counseling_cases.shared_with_parent', true);
+      const childIds = await getParentChildIds(req.user, req.user.school_id);
+      if (childIds.length === 0) {
+        query = query.whereRaw('1 = 0');
+      } else {
+        query = query.whereIn('counseling_cases.student_id', childIds).where('counseling_cases.shared_with_parent', true);
+      }
     } else if (student_id) {
       await assertTeacherOfStudent(req.user, student_id);
       query = query.where('counseling_cases.student_id', student_id);
     } else if (req.user.role === 'teacher') {
-      const taughtStudentIds = await db('class_members')
-        .join('classes', 'classes.id', 'class_members.class_id')
-        .where({
-          'classes.teacher_id': req.user.id,
-          'classes.school_id': req.user.school_id,
-          'class_members.role': 'student',
+      const taughtStudentIds = await db('class_members as cm')
+        .join('classes', 'classes.id', 'cm.class_id')
+        .where({ 'classes.school_id': req.user.school_id })
+        .andWhere(function () {
+          this.where('classes.teacher_id', req.user.id)
+            .orWhereIn(
+              'classes.id',
+              db('class_members')
+                .where({ user_id: req.user.id, role: 'teacher' })
+                .select('class_id')
+            );
         })
-        .pluck('class_members.user_id');
-      query = query.whereIn('counseling_cases.student_id', taughtStudentIds);
+        .andWhere(function () {
+          this.where('cm.role', 'student').orWhereNull('cm.role');
+        })
+        .pluck('cm.user_id');
+      query = taughtStudentIds.length > 0
+        ? query.whereIn('counseling_cases.student_id', taughtStudentIds)
+        : query.whereRaw('1 = 0');
     }
 
     const sessions = await query.orderBy('counseling_cases.created_at', 'desc');
@@ -204,6 +257,29 @@ router.post('/counseling', authorize('teacher', 'counselor', 'admin', 'manager')
     };
 
     await db('counseling_cases').insert(newCase);
+    try {
+      const { allParentIds: parentIds } = await getStudentParentIds([student_id], req.user.school_id);
+      const notifyTargets = [student_id, ...(newCase.shared_with_parent ? parentIds : [])];
+      const nowIso = new Date().toISOString();
+      const notifRows = notifyTargets.map((uid) => ({
+        id: uuidv4(),
+        user_id: uid,
+        type: 'counseling',
+        title: `ثبت جلسه مشاوره: ${session_title}`,
+        body: uid === student_id
+          ? `گزارش جلسه مشاوره «${session_title}» در پرونده شما ثبت شد`
+          : `گزارش جلسه مشاوره «${session_title}» برای ${student.display_name || 'فرزند شما'} ثبت شد`,
+        data: JSON.stringify({ session_id: newCase.id, student_id }),
+        is_read: false,
+        created_at: nowIso,
+      }));
+      if (notifRows.length > 0) {
+        await db('notifications').insert(notifRows).catch(() => {});
+        emitNotifications(notifRows);
+      }
+      emitToUsers(notifyTargets, 'discipline:updated', { session_id: newCase.id, student_id });
+      emitToSchoolAdmins(req.user.school_id, 'discipline:updated', { session_id: newCase.id, student_id });
+    } catch (_e) {}
     res.status(201).json({ success: true, message: 'جلسه مشاوره با موفقیت در پرونده ثبت شد', data: { session: newCase } });
   } catch (err) {
     next(err);

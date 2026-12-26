@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineUserGroup,
@@ -261,6 +262,15 @@ export default function AttendancePage() {
       setLoading(false);
     }
   };
+
+  useRealtimeSync(
+    ['attendance:session_started', 'attendance:updated', 'attendance:session_closed', 'socket:reconnected'],
+    () => {
+      if (selectedClassId) loadSessionData();
+      else fetchClasses();
+    },
+    250
+  );
 
   /**
    * Teacher creates on-demand attendance box (default 15 minutes)

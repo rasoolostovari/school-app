@@ -6,11 +6,23 @@ const {
   assertSameSchool,
   forbiddenError,
 } = require('../../middleware/auth');
+const { getSchoolAdminIds } = require('../../utils/parentLinkHelper');
+const { emitToUsers, emitToSchoolRole, emitToSchoolAdmins, emitNotifications } = require('../../utils/realtime');
 const { v4: uuidv4 } = require('uuid');
 
 router.use(authenticate);
 
-const TICKET_STAFF_ROLES = ['teacher', 'counselor', 'financial_officer', 'accountant', 'admin', 'manager'];
+const TICKET_STAFF_ROLES = [
+  'teacher',
+  'counselor',
+  'financial_officer',
+  'accountant',
+  'admin',
+  'manager',
+  'school_admin',
+  'principal',
+  'headmaster',
+];
 
 /**
  * GET /api/v1/tickets
@@ -72,6 +84,38 @@ router.post('/', async (req, res, next) => {
         message,
       });
     });
+
+    try {
+      const adminIds = await getSchoolAdminIds(req.user.school_id);
+      const deptRoles = department === 'financial'
+        ? ['financial_officer', 'accountant']
+        : department === 'counseling'
+          ? ['counselor']
+          : [];
+      const deptUsers = deptRoles.length > 0
+        ? await db('users').where({ school_id: req.user.school_id }).whereIn('role', deptRoles).pluck('id')
+        : [];
+      const staffTargets = Array.from(new Set([...adminIds, ...deptUsers])).filter((uid) => uid && uid !== req.user.id);
+      if (staffTargets.length > 0) {
+        const nowIso = new Date().toISOString();
+        const notifRows = staffTargets.map((uid) => ({
+          id: uuidv4(),
+          user_id: uid,
+          type: 'ticket',
+          title: `تیکت جدید (${ticketNumber}): ${subject}`,
+          body: `${req.user.display_name || 'کاربر'} تیکت جدید ثبت کرد`,
+          data: JSON.stringify({ ticket_id: ticketId, department }),
+          is_read: false,
+          created_at: nowIso,
+        }));
+        await db('notifications').insert(notifRows).catch(() => {});
+        emitNotifications(notifRows);
+      }
+      const payload = { ticket_id: ticketId, department, status: 'open' };
+      emitToUsers([req.user.id, ...staffTargets], 'ticket:updated', payload);
+      emitToSchoolAdmins(req.user.school_id, 'ticket:updated', payload);
+      if (deptRoles.length > 0) emitToSchoolRole(req.user.school_id, deptRoles, 'ticket:updated', payload);
+    } catch (_e) {}
 
     res.status(201).json({
       success: true,
@@ -166,6 +210,35 @@ router.post('/:id/reply', async (req, res, next) => {
           updated_at: new Date().toISOString(),
         });
     });
+
+    try {
+      const adminIds = await getSchoolAdminIds(req.user.school_id);
+      const notifyTargets = new Set();
+      if (TICKET_STAFF_ROLES.includes(req.user.role)) {
+        if (ticket.user_id !== req.user.id) notifyTargets.add(ticket.user_id);
+      } else {
+        adminIds.forEach((uid) => { if (uid !== req.user.id) notifyTargets.add(uid); });
+      }
+      const targetsArr = Array.from(notifyTargets);
+      if (targetsArr.length > 0) {
+        const nowIso = new Date().toISOString();
+        const notifRows = targetsArr.map((uid) => ({
+          id: uuidv4(),
+          user_id: uid,
+          type: 'ticket',
+          title: `پاسخ جدید در تیکت ${ticket.ticket_number || ''}`,
+          body: `${req.user.display_name || 'کاربر'}: ${String(message).slice(0, 100)}`,
+          data: JSON.stringify({ ticket_id: id }),
+          is_read: false,
+          created_at: nowIso,
+        }));
+        await db('notifications').insert(notifRows).catch(() => {});
+        emitNotifications(notifRows);
+      }
+      const payload = { ticket_id: id, status: newStatus };
+      emitToUsers([ticket.user_id, req.user.id, ...adminIds], 'ticket:updated', payload);
+      emitToSchoolAdmins(req.user.school_id, 'ticket:updated', payload);
+    } catch (_e) {}
 
     res.status(201).json({ success: true, message: 'پاسخ با موفقیت ارسال شد', data: { reply } });
   } catch (err) {

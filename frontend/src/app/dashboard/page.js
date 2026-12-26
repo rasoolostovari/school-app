@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import useAuthStore from '../../stores/authStore';
 import useClassStore from '../../stores/classStore';
 import api from '../../lib/api';
+import { useRealtimeSync } from '../../lib/useRealtimeSync';
 import Link from 'next/link';
 import {
   HiOutlineAcademicCap,
@@ -42,7 +43,7 @@ export default function DashboardPage() {
   const [showTeacherSetup, setShowTeacherSetup] = useState(false);
   const [schoolWebsiteUrl, setSchoolWebsiteUrl] = useState('');
   const [showWebsiteModal, setShowWebsiteModal] = useState(false);
-  const [schoolMemberCounts, setSchoolMemberCounts] = useState({ teachers: 6, students: 4 });
+  const [schoolMemberCounts, setSchoolMemberCounts] = useState({ teachers: 0, students: 0 });
   const [recentAnnouncements, setRecentAnnouncements] = useState([]);
 
   const isTeacher = user?.role === 'teacher' || user?.role === 'counselor';
@@ -142,8 +143,8 @@ export default function DashboardPage() {
           const sCount = res.data?.data?.students?.length;
           if (typeof tCount === 'number' || typeof sCount === 'number') {
             setSchoolMemberCounts({
-              teachers: tCount || 6,
-              students: sCount || 4,
+              teachers: tCount ?? 0,
+              students: sCount ?? 0,
             });
           }
         })
@@ -200,91 +201,9 @@ export default function DashboardPage() {
       const fetchedAssignments = assignRes.status === 'fulfilled' ? (assignRes.value.data?.data?.assignments || []) : [];
       const fetchedQuizzes = quizRes.status === 'fulfilled' ? (quizRes.value.data?.data?.quizzes || []) : [];
 
-      if (fetchedChildren.length > 0) {
-        setChildren(fetchedChildren);
-      } else {
-        setChildren([
-          {
-            id: 'child-default',
-            display_name: user?.student_name || 'امیرحسین حسینی',
-            department: user?.student_department || 'پایه دهم ریاضی - کلاس ۱۰۱',
-            student_code: user?.student_code || 'STD-40301',
-            school: user?.school_name || 'دبیرستان هوشمند علامه حلی',
-          }
-        ]);
-      }
-
-      if (fetchedAssignments.length > 0) {
-        setParentAssignments(fetchedAssignments);
-      } else {
-        setParentAssignments([
-          {
-            id: 'asg-1',
-            title: 'تمرین‌های فصل ۳ - تابع و معادلات درجه ۲',
-            class_name: 'کلاس ۱۰۱ ریاضی',
-            class_subject: 'حسابان و هندسه',
-            due_date: new Date(Date.now() + 86400000 * 3).toISOString(),
-            submission: {
-              status: 'graded',
-              grade: '۱۹.۵',
-              submitted_at: new Date(Date.now() - 86400000).toISOString(),
-              feedback_text: 'حل تمیز و کامل با روش بهینه. احسنت!',
-            },
-          },
-          {
-            id: 'asg-2',
-            title: 'گزارش کار آزمایشگاه اندازه‌گیری و چگالی',
-            class_name: 'کلاس ۱۰۱ تجربی/ریاضی',
-            class_subject: 'فیزیک پایه',
-            due_date: new Date(Date.now() + 86400000 * 5).toISOString(),
-            submission: {
-              status: 'submitted',
-              submitted_at: new Date().toISOString(),
-            },
-          },
-          {
-            id: 'asg-3',
-            title: 'ترجمه و درک مطلب درس دوم زبان انگلیسی',
-            class_name: 'کلاس ۱۰۱ عمومی',
-            class_subject: 'زبان انگلیسی',
-            due_date: new Date(Date.now() + 86400000 * 7).toISOString(),
-            submission: null,
-          },
-        ]);
-      }
-
-      if (fetchedQuizzes.length > 0) {
-        setParentQuizzes(fetchedQuizzes);
-      } else {
-        setParentQuizzes([
-          {
-            id: 'qz-1',
-            title: 'آزمون میان‌ترم اول - حسابان و هندسه تحلیلی',
-            class_name: 'کلاس ۱۰۱ ریاضی',
-            attempt: {
-              score: 20,
-              total_questions: 15,
-              completed_at: new Date(Date.now() - 86400000 * 4).toISOString(),
-            },
-          },
-          {
-            id: 'qz-2',
-            title: 'کوییز کلاسی فصل دینامیک و قوانین نیوتون',
-            class_name: 'کلاس ۱۰۱ ریاضی',
-            attempt: {
-              score: 18.5,
-              total_questions: 10,
-              completed_at: new Date(Date.now() - 86400000 * 2).toISOString(),
-            },
-          },
-          {
-            id: 'qz-3',
-            title: 'آزمون جامع دوره‌ای - شیمی پایه و ترمودینامیک',
-            class_name: 'کلاس ۱۰۱ ریاضی',
-            attempt: null,
-          },
-        ]);
-      }
+      setChildren(fetchedChildren);
+      setParentAssignments(fetchedAssignments);
+      setParentQuizzes(fetchedQuizzes);
     } catch (e) {
       console.error(e);
     } finally {
@@ -307,6 +226,59 @@ export default function DashboardPage() {
       setAssignmentStats({ total: list.length, pending });
     } catch {}
   };
+
+  useRealtimeSync(
+    [
+      'announcement:new',
+      'announcement:deleted',
+      'assignment:created',
+      'assignment:submitted',
+      'assignment:graded',
+      'quiz:created',
+      'quiz:published',
+      'quiz:shared',
+      'quiz:submitted',
+      'notification:new',
+      'school:member_updated',
+      'class:updated',
+      'class:deleted',
+      'class:member_added',
+      'class:member_removed',
+      'socket:reconnected',
+    ],
+    () => {
+      if (!user) return;
+      api
+        .get('/announcements')
+        .then((res) => {
+          if (res.data?.success && Array.isArray(res.data.data?.announcements)) {
+            setRecentAnnouncements(res.data.data.announcements);
+          }
+        })
+        .catch(() => {});
+      if (isParent) {
+        fetchParentData();
+      } else {
+        fetchClasses();
+        fetchNotifications();
+        fetchAssignmentCount();
+        api
+          .get('/school/members')
+          .then((res) => {
+            const tCount = res.data?.data?.teachers?.length;
+            const sCount = res.data?.data?.students?.length;
+            if (typeof tCount === 'number' || typeof sCount === 'number') {
+              setSchoolMemberCounts({
+                teachers: tCount ?? 0,
+                students: sCount ?? 0,
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    },
+    350
+  );
 
   const getGreeting = () => {
     const hour = new Date().getHours();

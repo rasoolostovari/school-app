@@ -63,7 +63,7 @@ class AttendanceController {
 
   async getHistory(req, res, next) {
     try {
-      const studentId = req.user.role === 'student' ? req.user.id : req.query.student_id;
+      const studentId = req.user.role === 'student' ? req.user.id : (req.query.student_id || null);
       const history = await attendanceService.getHistory(req.params.classId, studentId, req.user);
       res.json({ success: true, data: { sessions: history } });
     } catch (err) { next(err); }

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineUserGroup,
@@ -28,7 +29,9 @@ import styles from './rosters.module.css';
 export default function ClassRostersPage() {
   const router = useRouter();
   const { user } = useAuthStore();
-  const isTeacher = user?.role === 'teacher' || user?.role === 'admin';
+  const isTeacher = ['teacher', 'admin', 'manager', 'school_admin', 'principal', 'headmaster'].includes(
+    String(user?.role || '').toLowerCase()
+  );
 
   const [classes, setClasses] = useState([]);
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -75,6 +78,15 @@ export default function ClassRostersPage() {
       fetchClassRoster(selectedClassId);
     }
   }, [selectedClassId]);
+
+  useRealtimeSync(
+    ['class:updated', 'class:deleted', 'class:member_added', 'class:member_removed', 'class:roster_updated', 'socket:reconnected'],
+    () => {
+      fetchClasses();
+      if (selectedClassId) fetchClassRoster(selectedClassId);
+    },
+    300
+  );
 
   const fetchClasses = async () => {
     try {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { io } from 'socket.io-client';
+import { getSocket } from '@/lib/socket';
 import toast from 'react-hot-toast';
 import {
   HiOutlineMicrophone,
@@ -220,49 +220,45 @@ export default function LiveWebinarRoom({
         }
       }
 
-      const socket = io(socketBaseUrl, {
-        auth: { token },
-        transports: ['websocket', 'polling'],
-      });
+      const socket = getSocket();
       socketRef.current = socket;
 
-      socket.on('connect', () => {
+      const onConnect = () => {
         socket.emit('school_webinar_join', { sessionId: session?.id });
-      });
+      };
+      if (socket.connected) {
+        onConnect();
+      }
+      socket.on('connect', onConnect);
 
-      socket.on('school_webinar_init', ({ participants: list = [], chat = [] }) => {
+      const onInit = ({ participants: list = [], chat = [] }) => {
         setParticipants(list);
         setChatMessages(chat);
-        // Initiate WebRTC offers to all already-present peers
         list.forEach((p) => {
           if (p.socketId !== socket.id) {
             createPeerConnection(p.socketId, true);
           }
         });
-      });
-
-      socket.on('school_webinar_participant_joined', ({ participant }) => {
+      };
+      const onJoined = ({ participant }) => {
         if (!participant) return;
         setParticipants((prev) => [
           ...prev.filter((p) => p.socketId !== participant.socketId),
           participant,
         ]);
         toast(`${participant.fullName} وارد وبینار شد.`);
-      });
-
-      socket.on('school_webinar_participant_updated', ({ participant }) => {
+      };
+      const onUpdated = ({ participant }) => {
         if (!participant) return;
         setParticipants((prev) =>
           prev.map((p) => (p.socketId === participant.socketId ? participant : p))
         );
-      });
-
-      socket.on('school_webinar_participant_left', ({ socketId }) => {
+      };
+      const onLeft = ({ socketId }) => {
         setParticipants((prev) => prev.filter((p) => p.socketId !== socketId));
         cleanupPeer(socketId);
-      });
-
-      socket.on('school_webinar_signal', async ({ fromSocketId, signal }) => {
+      };
+      const onSignal = async ({ fromSocketId, signal }) => {
         if (!fromSocketId || !signal) return;
         const pc = createPeerConnection(fromSocketId, false);
         try {
@@ -282,18 +278,36 @@ export default function LiveWebinarRoom({
         } catch {
           // ignore transient WebRTC race
         }
-      });
-
-      socket.on('school_webinar_chat_message', ({ message }) => {
+      };
+      const onChat = ({ message }) => {
         if (message) setChatMessages((prev) => [...prev, message]);
-      });
-
-      socket.on('school_webinar_ended', () => {
+      };
+      const onEnded = () => {
         toast('جلسه وبینار توسط مدیر مدرسه پایان یافت.');
         if (!isPrincipal) {
           onLeave();
         }
-      });
+      };
+
+      socket.on('school_webinar_init', onInit);
+      socket.on('school_webinar_participant_joined', onJoined);
+      socket.on('school_webinar_participant_updated', onUpdated);
+      socket.on('school_webinar_participant_left', onLeft);
+      socket.on('school_webinar_signal', onSignal);
+      socket.on('school_webinar_chat_message', onChat);
+      socket.on('school_webinar_ended', onEnded);
+
+      // Store cleanup callback on ref so singleton socket stays alive for global sync
+      socket._webinarCleanup = () => {
+        socket.off('connect', onConnect);
+        socket.off('school_webinar_init', onInit);
+        socket.off('school_webinar_participant_joined', onJoined);
+        socket.off('school_webinar_participant_updated', onUpdated);
+        socket.off('school_webinar_participant_left', onLeft);
+        socket.off('school_webinar_signal', onSignal);
+        socket.off('school_webinar_chat_message', onChat);
+        socket.off('school_webinar_ended', onEnded);
+      };
     }
 
     startRoom();
@@ -301,8 +315,13 @@ export default function LiveWebinarRoom({
     return () => {
       mounted = false;
       if (socketRef.current) {
-        socketRef.current.emit('school_webinar_leave');
-        socketRef.current.disconnect();
+        try {
+          socketRef.current.emit('school_webinar_leave');
+          if (typeof socketRef.current._webinarCleanup === 'function') {
+            socketRef.current._webinarCleanup();
+            socketRef.current._webinarCleanup = null;
+          }
+        } catch {}
       }
       peersRef.current.forEach((pc) => pc.close());
       peersRef.current.clear();

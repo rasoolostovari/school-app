@@ -1,7 +1,8 @@
 'use client';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useAuthStore } from '../../stores/authStore';
 import api from '@/lib/api';
+import { useRealtimeSync } from '@/lib/useRealtimeSync';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import {
@@ -114,6 +115,25 @@ export default function Header({ onToggleMobileMenu }) {
   const [currentTime, setCurrentTime] = useState('');
   const [currentDate, setCurrentDate] = useState('');
   const [showAiModal, setShowAiModal] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const fetchUnreadNotifications = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      const { data } = await api.get('/notifications?limit=1');
+      setUnreadNotifications(Number(data?.data?.unread_count || 0));
+    } catch {}
+  }, [user?.id]);
+
+  useEffect(() => {
+    fetchUnreadNotifications();
+  }, [fetchUnreadNotifications, pathname]);
+
+  useRealtimeSync(
+    ['notification:new', 'notification:read', 'notification:read_all', 'socket:reconnected'],
+    fetchUnreadNotifications,
+    200
+  );
 
   // Command Search State
   const [searchQuery, setSearchQuery] = useState('');
@@ -454,9 +474,9 @@ export default function Header({ onToggleMobileMenu }) {
           </button>
 
           {/* Notifications */}
-          <Link href="/dashboard/notifications/" className={styles.iconBtn} title="اعلان‌ها" aria-label="اعلان‌ها">
+          <Link href="/dashboard/notifications/" className={styles.iconBtn} title={unreadNotifications > 0 ? `${unreadNotifications} اعلان خوانده‌نشده` : 'اعلان‌ها'} aria-label="اعلان‌ها">
             <HiOutlineBell />
-            <span className={styles.badgeDot}></span>
+            {unreadNotifications > 0 && <span className={styles.badgeDot}></span>}
           </Link>
 
           {/* Profile Pill */}

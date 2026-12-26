@@ -7,6 +7,7 @@ const {
   assertTeacherOfStudent,
   forbiddenError,
 } = require('../../middleware/auth');
+const { getParentChildIds } = require('../../utils/parentLinkHelper');
 const { v4: uuidv4 } = require('uuid');
 
 router.use(authenticate);
@@ -158,17 +159,9 @@ router.get('/transcript', async (req, res, next) => {
       }
       studentId = req.user.id;
     } else if (req.user.role === 'parent') {
-      const childIds = await db('parent_student_links').where({ parent_id: req.user.id }).pluck('student_id');
-      if (req.user.student_code) {
-        const byCode = await db('users')
-          .where({ student_code: req.user.student_code, role: 'student', school_id: req.user.school_id })
-          .first();
-        if (byCode && !childIds.includes(byCode.id)) {
-          childIds.push(byCode.id);
-        }
-      }
+      const childIds = await getParentChildIds(req.user, req.user.school_id);
       const requestedId = req.query.student_id || childIds[0];
-      if (!requestedId || !childIds.includes(requestedId)) {
+      if (!requestedId || !childIds.includes(String(requestedId))) {
         throw forbiddenError('شما فقط مجاز به مشاهده کارنامه فرزند خود هستید');
       }
       const childUser = await db('users').where({ id: requestedId }).first();

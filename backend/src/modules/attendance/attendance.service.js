@@ -6,6 +6,18 @@ const {
   forbiddenError,
   notFoundError,
 } = require('../../middleware/auth');
+const {
+  getParentChildIds,
+  getStudentParentIds,
+  getClassStudentIds,
+  getClassTeacherIds,
+} = require('../../utils/parentLinkHelper');
+const {
+  emitToUsers,
+  emitToClassFeed,
+  emitToSchoolAdmins,
+  emitNotifications,
+} = require('../../utils/realtime');
 
 class AttendanceService {
   async assertSessionBelongsToClass(sessionId, classId, currentUser = null, { allowEnrolled = false } = {}) {
@@ -47,6 +59,29 @@ class AttendanceService {
       closes_at: closesAt,
       status: 'active',
     });
+
+    try {
+      const cls = await db('classes').where({ id: classId }).first('school_id', 'name');
+      const schoolId = cls?.school_id || currentUser?.school_id || null;
+      const studentIds = await getClassStudentIds(classId, schoolId);
+      const { allParentIds: parentIds } = await getStudentParentIds(studentIds, schoolId);
+      const notifs = [];
+      for (const uid of studentIds) {
+        const n = await insertAndReturn(db, 'notifications', {
+          user_id: uid,
+          type: 'attendance',
+          title: 'شروع حضور و غیاب کلاسی',
+          body: `جلسه حضور و غیاب کلاس ${cls?.name || ''} آغاز شد. لطفاً در مهلت ${durationMinutes} دقیقه حضور خود را ثبت کنید.`,
+          data: JSON.stringify({ session_id: session.id, class_id: classId }),
+        }).catch(() => null);
+        if (n) notifs.push(n);
+      }
+      emitNotifications(notifs);
+      const payload = { session_id: session.id, class_id: classId, status: 'active' };
+      emitToClassFeed(classId, 'attendance:session_started', payload);
+      emitToUsers([...studentIds, ...parentIds], 'attendance:session_started', payload);
+      if (schoolId) emitToSchoolAdmins(schoolId, 'attendance:session_started', payload);
+    } catch (_e) {}
 
     return session;
   }
@@ -109,12 +144,25 @@ class AttendanceService {
     const elapsedMinutes = (now - opensAt) / (60 * 1000);
     const isLate = elapsedMinutes > 10;
 
-    return insertAndReturn(db, 'attendance_records', {
+    const saved = await insertAndReturn(db, 'attendance_records', {
       session_id: sessionId,
       student_id: studentId,
       status: isLate ? 'late' : 'present',
       recorded_at: recordedAt,
     });
+
+    try {
+      const cls = await db('classes').where({ id: session.class_id }).first('school_id');
+      const schoolId = cls?.school_id || currentUser?.school_id || null;
+      const teacherIds = await getClassTeacherIds(session.class_id, schoolId);
+      const { allParentIds: parentIds } = await getStudentParentIds([studentId], schoolId);
+      const payload = { session_id: sessionId, class_id: session.class_id, student_id: studentId, status: saved.status };
+      emitToClassFeed(session.class_id, 'attendance:updated', payload);
+      emitToUsers([...teacherIds, ...parentIds, studentId], 'attendance:updated', payload);
+      if (schoolId) emitToSchoolAdmins(schoolId, 'attendance:updated', payload);
+    } catch (_e) {}
+
+    return saved;
   }
 
   async recordStudentAttendance(sessionId, studentId, status, classId = null, currentUser = null) {
@@ -141,19 +189,52 @@ class AttendanceService {
 
     const recordedAt = status === 'absent' ? null : new Date().toISOString();
 
-    if (existing) {
-      return updateAndReturn(db, 'attendance_records', { id: existing.id }, {
-        status,
-        recorded_at: recordedAt,
-      });
-    }
+    const saved = existing
+      ? await updateAndReturn(db, 'attendance_records', { id: existing.id }, {
+          status,
+          recorded_at: recordedAt,
+        })
+      : await insertAndReturn(db, 'attendance_records', {
+          session_id: sessionId,
+          student_id: studentId,
+          status,
+          recorded_at: recordedAt,
+        });
 
-    return insertAndReturn(db, 'attendance_records', {
-      session_id: sessionId,
-      student_id: studentId,
-      status,
-      recorded_at: recordedAt,
-    });
+    try {
+      const cls = await db('classes').where({ id: session.class_id }).first('school_id', 'name');
+      const schoolId = cls?.school_id || currentUser?.school_id || student.school_id || null;
+      const { allParentIds: parentIds } = await getStudentParentIds([studentId], schoolId);
+      const statusFa = { present: 'حاضر', late: 'با تاخیر', excused: 'موجه', absent: 'غایب' }[status] || status;
+      const notifs = [];
+      const sn = await insertAndReturn(db, 'notifications', {
+        user_id: studentId,
+        type: 'attendance',
+        title: `ثبت وضعیت حضور و غیاب: ${statusFa}`,
+        body: `وضعیت شما در کلاس ${cls?.name || ''} به «${statusFa}» ثبت شد`,
+        data: JSON.stringify({ session_id: sessionId, class_id: session.class_id, status }),
+      }).catch(() => null);
+      if (sn) notifs.push(sn);
+      if (status === 'absent' || status === 'late' || status === 'excused') {
+        for (const pid of parentIds) {
+          const pn = await insertAndReturn(db, 'notifications', {
+            user_id: pid,
+            type: 'attendance',
+            title: `وضعیت حضور فرزند شما (${student.display_name}): ${statusFa}`,
+            body: `وضعیت حضور ${student.display_name} در کلاس ${cls?.name || ''} به «${statusFa}» ثبت شد`,
+            data: JSON.stringify({ session_id: sessionId, class_id: session.class_id, student_id: studentId, status }),
+          }).catch(() => null);
+          if (pn) notifs.push(pn);
+        }
+      }
+      emitNotifications(notifs);
+      const payload = { session_id: sessionId, class_id: session.class_id, student_id: studentId, status };
+      emitToClassFeed(session.class_id, 'attendance:updated', payload);
+      emitToUsers([studentId, ...parentIds], 'attendance:updated', payload);
+      if (schoolId) emitToSchoolAdmins(schoolId, 'attendance:updated', payload);
+    } catch (_e) {}
+
+    return saved;
   }
 
   async closeSession(sessionId, classId = null, currentUser = null) {
@@ -169,7 +250,10 @@ class AttendanceService {
       if (!session) return;
 
       const classMembers = await trx('class_members')
-        .where({ class_id: session.class_id, role: 'student' })
+        .where({ class_id: session.class_id })
+        .andWhere(function () {
+          this.where('role', 'student').orWhereNull('role');
+        })
         .select('user_id');
 
       const checkedIn = await trx('attendance_records')
@@ -199,40 +283,59 @@ class AttendanceService {
 
     if (!session) return null;
 
+    const clsInfo = await db('classes').where({ id: session.class_id }).select('id', 'name', 'school_id').first();
+    const schoolId = clsInfo?.school_id || currentUser?.school_id || null;
+
     if (absentStudentIds.length > 0) {
+      const { allParentIds: parentIds, byStudent: parentsByStudent } = await getStudentParentIds(absentStudentIds, schoolId);
+      const nowIso = new Date().toISOString();
+      const notificationRows = [];
 
-      const parentLinks = await db('parent_student_links')
-        .whereIn('student_id', absentStudentIds)
-        .select('parent_id', 'student_id');
-
-      if (parentLinks.length > 0) {
-        const nowIso = new Date().toISOString();
-        const notificationRows = parentLinks.map((link) => ({
+      for (const sid of absentStudentIds) {
+        notificationRows.push({
           id: generateId(),
-          user_id: link.parent_id,
+          user_id: sid,
           type: 'attendance',
-          title: 'غیبت در حضور و غیاب کلاسی',
-          body: 'فرزند شما در مهلت ربع ساعت حضور و غیاب حاضر نشد و غایب ثبت گردید',
-          data: JSON.stringify({ session_id: sessionId, class_id: session.class_id }),
+          title: 'ثبت غیبت در کلاس',
+          body: `حضور شما در جلسه کلاس ${clsInfo?.name || ''} ثبت نشد و غایب منظور گردید`,
+          data: JSON.stringify({ session_id: sessionId, class_id: session.class_id, status: 'absent' }),
           is_read: false,
           created_at: nowIso,
-        }));
+        });
+        const linkedParents = parentsByStudent.get(String(sid));
+        if (linkedParents) {
+          for (const pid of linkedParents) {
+            notificationRows.push({
+              id: generateId(),
+              user_id: pid,
+              type: 'attendance',
+              title: 'غیبت در حضور و غیاب کلاسی',
+              body: `فرزند شما در مهلت حضور و غیاب کلاس ${clsInfo?.name || ''} حاضر نشد و غایب ثبت گردید`,
+              data: JSON.stringify({ session_id: sessionId, class_id: session.class_id, student_id: sid, status: 'absent' }),
+              is_read: false,
+              created_at: nowIso,
+            });
+          }
+        }
+      }
+
+      if (notificationRows.length > 0) {
         await db('notifications').insert(notificationRows).catch(() => {});
+        emitNotifications(notificationRows);
       }
 
       try {
         const smsGateway = require('../../services/smsGateway');
-        const [clsInfo, absentStudents] = await Promise.all([
-          db('classes').where({ id: session.class_id }).select('id', 'name', 'school_id').first(),
-          db('users').whereIn('id', absentStudentIds).select('id', 'display_name', 'phone', 'settings', 'school_id'),
-        ]);
+        const absentStudents = await db('users')
+          .whereIn('id', absentStudentIds)
+          .select('id', 'display_name', 'phone', 'settings', 'school_id');
         for (const st of absentStudents) {
           let stSettings = {};
           try { stSettings = typeof st.settings === 'string' ? JSON.parse(st.settings) : (st.settings || {}); } catch (_e) {}
           const parentPhone = stSettings.parent_phone || st.phone;
           if (parentPhone) {
             await smsGateway.sendAbsenceAlert({
-              schoolId: clsInfo?.school_id || st.school_id,
+              schoolId: schoolId || st.school_id,
               parentPhone,
               studentName: st.display_name,
               className: clsInfo?.name || 'کلاس درسی',
@@ -240,7 +343,15 @@ class AttendanceService {
           }
         }
       } catch (_smsErr) {}
+
+      emitToUsers(parentIds, 'attendance:session_closed', { session_id: sessionId, class_id: session.class_id });
     }
+
+    try {
+      const payload = { session_id: sessionId, class_id: session.class_id, status: 'closed' };
+      emitToClassFeed(session.class_id, 'attendance:session_closed', payload);
+      if (schoolId) emitToSchoolAdmins(schoolId, 'attendance:session_closed', payload);
+    } catch (_e) {}
 
     return session;
   }
@@ -262,25 +373,24 @@ class AttendanceService {
       session = await db('attendance_sessions').where({ id: sessionId }).first();
     }
 
-    const isParent = currentUser && currentUser.role === 'parent';
+    const isParent = currentUser && String(currentUser.role || '').toLowerCase() === 'parent';
     let allowedParentChildIds = null;
     if (isParent) {
-      const links = await db('parent_student_links').where({ parent_id: currentUser.id }).pluck('student_id');
-      allowedParentChildIds = new Set(links);
-      if (currentUser.student_code) {
-        const byCode = await db('users')
-          .where({ student_code: currentUser.student_code, role: 'student', school_id: currentUser.school_id })
-          .first();
-        if (byCode) allowedParentChildIds.add(byCode.id);
-      }
+      const childIds = await getParentChildIds(currentUser, currentUser.school_id);
+      allowedParentChildIds = new Set(childIds);
     }
 
     let studentsQuery = db('class_members')
       .join('users', 'users.id', 'class_members.user_id')
-      .where({ 'class_members.class_id': classId || session.class_id, 'class_members.role': 'student' });
+      .where({ 'class_members.class_id': classId || session.class_id })
+      .andWhere(function () {
+        this.where('class_members.role', 'student').orWhereNull('class_members.role');
+      });
 
     if (isParent && allowedParentChildIds) {
-      studentsQuery = studentsQuery.whereIn('users.id', Array.from(allowedParentChildIds));
+      studentsQuery = allowedParentChildIds.size > 0
+        ? studentsQuery.whereIn('users.id', Array.from(allowedParentChildIds))
+        : studentsQuery.whereRaw('1 = 0');
     }
 
     const students = await studentsQuery
@@ -366,8 +476,27 @@ class AttendanceService {
   }
 
   async getHistory(classId, studentId, currentUser = null) {
+    let cls = null;
     if (currentUser) {
-      await assertOwnsClass(currentUser, classId, { allowEnrolled: true });
+      cls = await assertOwnsClass(currentUser, classId, { allowEnrolled: true });
+    }
+
+    let effectiveStudentId = studentId || null;
+    const callerRole = String(currentUser?.role || '').toLowerCase();
+    if (callerRole === 'parent') {
+      const childIds = await getParentChildIds(currentUser, cls?.school_id || currentUser.school_id);
+      if (childIds.length === 0) {
+        return [];
+      }
+      if (effectiveStudentId) {
+        if (!childIds.includes(String(effectiveStudentId))) {
+          throw forbiddenError('شما فقط مجاز به مشاهده سابقه حضور و غیاب فرزند خود هستید');
+        }
+      } else {
+        effectiveStudentId = childIds[0];
+      }
+    } else if (callerRole === 'student') {
+      effectiveStudentId = currentUser.id;
     }
 
     const sessions = await db('attendance_sessions')
@@ -381,10 +510,10 @@ class AttendanceService {
 
     const sessionIds = sessions.map((s) => s.id);
 
-    if (studentId) {
+    if (effectiveStudentId) {
       const records = await db('attendance_records')
         .whereIn('session_id', sessionIds)
-        .andWhere({ student_id: studentId });
+        .andWhere({ student_id: effectiveStudentId });
 
       const recBySession = new Map();
       for (const rec of records) {

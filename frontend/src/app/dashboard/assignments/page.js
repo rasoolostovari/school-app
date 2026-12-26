@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api, { getApiBaseUrl } from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import {
@@ -502,7 +503,6 @@ export default function AssignmentsPage() {
     try {
       const res = await api.get('/assignments');
       const data = res.data?.data?.assignments || [];
-      // parse attachments
       data.forEach((a) => {
         if (typeof a.attachments === 'string') {
           try {
@@ -532,6 +532,14 @@ export default function AssignmentsPage() {
       setLoading(false);
     }
   };
+
+  useRealtimeSync(
+    ['assignment:created', 'assignment:submitted', 'assignment:graded', 'class:roster_updated', 'socket:reconnected'],
+    () => {
+      fetchAssignments();
+    },
+    300
+  );
 
   const handleTeacherFileUpload = async (e) => {
     const files = e.target.files;

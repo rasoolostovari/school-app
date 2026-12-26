@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineCalendarDays,
@@ -81,6 +82,11 @@ export default function SchedulePage() {
     fetchSchedule();
     fetchClasses();
   }, []);
+
+  useRealtimeSync(['schedule:updated', 'class:updated', 'class:deleted', 'socket:reconnected'], () => {
+    fetchSchedule();
+    fetchClasses();
+  }, 250);
 
   const handleAddPeriod = async (e) => {
     e.preventDefault();

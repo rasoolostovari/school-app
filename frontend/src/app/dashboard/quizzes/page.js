@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api, { getApiBaseUrl } from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
 import {
@@ -511,6 +512,14 @@ export default function QuizzesPage() {
       setLoading(false);
     }
   };
+
+  useRealtimeSync(
+    ['quiz:created', 'quiz:published', 'quiz:shared', 'quiz:submitted', 'class:roster_updated', 'socket:reconnected'],
+    () => {
+      fetchQuizzes();
+    },
+    300
+  );
 
   const uniqueGrades = Array.from(
     new Set(classes.map((c) => c.grade).filter(Boolean))

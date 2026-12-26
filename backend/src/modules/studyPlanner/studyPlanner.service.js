@@ -8,6 +8,8 @@ const {
   forbiddenError,
   notFoundError,
 } = require('../../middleware/auth');
+const { getParentChildIds, getStudentParentIds } = require('../../utils/parentLinkHelper');
+const { emitToUsers, emitNotifications } = require('../../utils/realtime');
 
 const ALLOWED_PLAN_FIELDS = [
   'grade',
@@ -184,7 +186,17 @@ class StudyPlannerService {
     if (!user || !user.school_id) return [];
 
     const isStaff = ['teacher', 'counselor', 'admin', 'manager', 'school_admin', 'principal', 'headmaster'].includes(normalizedRole);
-    const studentId = (isStaff && targetStudentId) ? targetStudentId : userId;
+    let studentId = userId;
+    if (isStaff && targetStudentId) {
+      studentId = targetStudentId;
+    } else if (normalizedRole === 'parent') {
+      const childIds = await getParentChildIds(user, user.school_id);
+      if (childIds.length === 0) return [];
+      if (targetStudentId && !childIds.includes(String(targetStudentId))) {
+        throw forbiddenError('شما فقط مجاز به مشاهده برنامه مطالعاتی فرزند خود هستید');
+      }
+      studentId = targetStudentId || childIds[0];
+    }
 
     const logs = await db('study_logs')
       .join('users as student', 'student.id', 'study_logs.student_id')
@@ -250,13 +262,16 @@ class StudyPlannerService {
     });
 
     if (updated) {
-      await insertAndReturn(db, 'notifications', {
+      const notif = await insertAndReturn(db, 'notifications', {
         user_id: updated.student_id,
         type: 'grade',
         title: 'نظر مشاور تحصیلی ثبت شد 🎯',
         body: `مشاور شما برای مطالعه درس "${updated.subject}" بازخورد تحلیلی ثبت کرد.`,
         data: JSON.stringify({ log_id: logId }),
-      });
+      }).catch(() => null);
+      if (notif) emitNotifications(notif);
+      const { allParentIds } = await getStudentParentIds([updated.student_id], user?.school_id);
+      emitToUsers([updated.student_id, ...allParentIds], 'study_planner:updated', { log_id: logId, student_id: updated.student_id });
     }
 
     return updated;
@@ -273,7 +288,30 @@ class StudyPlannerService {
 
     const user = currentUser || await db('users').where({ id: userId }).first();
     const isStaff = ['teacher', 'counselor', 'admin', 'manager', 'school_admin', 'principal', 'headmaster'].includes(normalizedRole);
-    const studentId = (isStaff && targetStudentId) ? targetStudentId : userId;
+    let studentId = userId;
+    if (isStaff && targetStudentId) {
+      studentId = targetStudentId;
+    } else if (normalizedRole === 'parent') {
+      const childIds = await getParentChildIds(user, user?.school_id);
+      if (childIds.length === 0) {
+        return {
+          totalHours: 0,
+          totalDescriptiveHours: 0,
+          totalTestHours: 0,
+          totalTests: 0,
+          totalCorrect: 0,
+          totalWrong: 0,
+          accuracyPercentage: 0,
+          testRatioPercentage: 50,
+          academicRating: 'نیاز به تمرین و تثبیت',
+          sampadRating: 'نیاز به تمرین و تثبیت',
+        };
+      }
+      if (targetStudentId && !childIds.includes(String(targetStudentId))) {
+        throw forbiddenError('شما فقط مجاز به مشاهده آمار مطالعاتی فرزند خود هستید');
+      }
+      studentId = targetStudentId || childIds[0];
+    }
 
     let logsQuery = db('study_logs')
       .join('users as student', 'student.id', 'study_logs.student_id')

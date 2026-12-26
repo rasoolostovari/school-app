@@ -333,7 +333,7 @@ function MessagesPageContent() {
     };
 
     const onGroupMessage = (payload) => {
-      const incoming = payload?.message;
+      const incoming = payload?.message || payload;
       const grpId = payload?.group_id || incoming?.group_id;
       if (!incoming || !incoming.id) return;
       if (incoming.sender_id !== user.id && soundEnabledRef.current) {
@@ -351,11 +351,27 @@ function MessagesPageContent() {
       fetchGroups();
     };
 
+    const onDirectEdited = (updated) => {
+      if (!updated || !updated.id) return;
+      setMessages((prev) => prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
+      fetchConversations();
+    };
+
+    const onDirectDeleted = ({ id: deletedId } = {}) => {
+      if (!deletedId) return;
+      setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+      fetchConversations();
+    };
+
     socket.on('message:new', onDirectMessage);
+    socket.on('message:edited', onDirectEdited);
+    socket.on('message:deleted', onDirectDeleted);
     socket.on('group:message:new', onGroupMessage);
 
     return () => {
       socket.off('message:new', onDirectMessage);
+      socket.off('message:edited', onDirectEdited);
+      socket.off('message:deleted', onDirectDeleted);
       socket.off('group:message:new', onGroupMessage);
     };
   }, [user?.id]);

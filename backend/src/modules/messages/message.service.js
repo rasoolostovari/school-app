@@ -15,6 +15,8 @@ const {
   sanitizeMessageAttachments,
   getMessagePreviewLabel,
 } = require('../../utils/studentTeacherHelper');
+const { getIO, emitNotifications, emitToUsers, emitToClassFeed, emitToSchoolAdmins } = require('../../utils/realtime');
+const { getClassStudentIds, getStudentParentIds } = require('../../utils/parentLinkHelper');
 
 const ROLE_LABELS_FA = {
   admin: 'مدیر مدرسه',
@@ -405,7 +407,7 @@ class MessageService {
 
     if (finalReceiverId && finalReceiverId !== sender.id) {
       try {
-        await db('notifications').insert({
+        const notifRow = {
           id: generateId(),
           user_id: finalReceiverId,
           title: `💬 پیام جدید از ${sender?.display_name || 'کاربر'}`,
@@ -414,7 +416,9 @@ class MessageService {
           data: JSON.stringify({ sender_id: sender.id, message_id: id }),
           is_read: false,
           created_at: timestamp,
-        });
+        };
+        await db('notifications').insert(notifRow);
+        emitNotifications(notifRow);
       } catch (_e) { /* ignore notification table failures */ }
     }
 
@@ -427,10 +431,11 @@ class MessageService {
       quiet_hours_delayed: qhCheck.delayed_for_quiet_hours || false,
     };
 
-    if (io && finalReceiverId) {
+    const socketIO = io || getIO();
+    if (socketIO && finalReceiverId) {
       try {
-        io.to(`user:${finalReceiverId}`).emit('message:new', enrichedMsg);
-        io.to(`user:${sender.id}`).emit('message:new', enrichedMsg);
+        socketIO.to(`user:${finalReceiverId}`).emit('message:new', enrichedMsg);
+        socketIO.to(`user:${sender.id}`).emit('message:new', enrichedMsg);
       } catch (_e) {}
     }
 
@@ -459,7 +464,15 @@ class MessageService {
       edited_at: timestamp,
     });
 
-    return db('messages').where({ id: messageId }).first();
+    const updated = await db('messages').where({ id: messageId }).first();
+    const socketIO = getIO();
+    if (socketIO && updated) {
+      try {
+        if (updated.receiver_id) socketIO.to(`user:${updated.receiver_id}`).emit('message:edited', updated);
+        socketIO.to(`user:${updated.sender_id}`).emit('message:edited', updated);
+      } catch (_e) {}
+    }
+    return updated;
   }
 
   async deleteMessage(userId, messageId) {
@@ -482,6 +495,13 @@ class MessageService {
     }
 
     await db('messages').where({ id: messageId }).del();
+    const socketIO = getIO();
+    if (socketIO) {
+      try {
+        if (msg.receiver_id) socketIO.to(`user:${msg.receiver_id}`).emit('message:deleted', { id: messageId });
+        socketIO.to(`user:${msg.sender_id}`).emit('message:deleted', { id: messageId });
+      } catch (_e) {}
+    }
     return { deleted: true, id: messageId };
   }
 
@@ -1076,9 +1096,10 @@ class MessageService {
       sender_role: user.role || 'student',
     };
 
-    if (io) {
+    const socketIO = io || getIO();
+    if (socketIO) {
       try {
-        io.to(`group:${groupId}`).emit('group:message:new', enrichedMsg);
+        socketIO.to(`group:${groupId}`).emit('group:message:new', enrichedMsg);
       } catch (_e) {}
     }
 
@@ -1149,20 +1170,12 @@ class MessageService {
 
     await assertOwnsClass(sender, classId);
 
-    const members = await db('class_members')
-      .join('users', 'users.id', 'class_members.user_id')
-      .where({
-        'class_members.class_id': classId,
-        'class_members.role': 'student',
-        'users.school_id': sender.school_id,
-      })
-      .select('class_members.user_id');
-
+    const memberIds = await getClassStudentIds(classId, sender.school_id);
     const timestamp = now();
-    const messageRows = members.map((m) => ({
+    const messageRows = memberIds.map((uid) => ({
       id: generateId(),
       sender_id: sender.id,
-      receiver_id: m.user_id,
+      receiver_id: uid,
       class_id: classId,
       content,
       is_broadcast: true,
@@ -1170,9 +1183,9 @@ class MessageService {
       sent_at: timestamp,
     }));
 
-    const notifRows = members.map((m) => ({
+    const notifRows = memberIds.map((uid) => ({
       id: generateId(),
-      user_id: m.user_id,
+      user_id: uid,
       title: title || 'پیام جدید از معلم',
       body: content.substring(0, 100),
       type: 'broadcast',
@@ -1186,7 +1199,21 @@ class MessageService {
       if (notifRows.length) await trx('notifications').insert(notifRows);
     });
 
-    return { recipients_count: members.length };
+    try {
+      emitNotifications(notifRows);
+      const socketIO = getIO();
+      if (socketIO) {
+        for (const m of messageRows) {
+          socketIO.to(`user:${m.receiver_id}`).emit('message:new', {
+            ...m,
+            sender_name: sender.display_name || 'معلم',
+            sender_role: sender.role,
+          });
+        }
+      }
+    } catch (_e) {}
+
+    return { recipients_count: memberIds.length };
   }
 
   async getAnnouncements(classId, user, page = 1, limit = 50) {
@@ -1211,7 +1238,7 @@ class MessageService {
   }
 
   async createAnnouncement(user, classId, { title, content, attachments, is_pinned }) {
-    await assertOwnsClass(user, classId);
+    const cls = await assertOwnsClass(user, classId);
     const id = generateId();
     const timestamp = now();
 
@@ -1223,10 +1250,37 @@ class MessageService {
       content: content || '',
       attachments: JSON.stringify(attachments || []),
       is_pinned: Boolean(is_pinned),
+      target_class_ids: JSON.stringify([classId]),
       created_at: timestamp,
     });
 
-    return db('announcements').where({ id }).first();
+    const created = await db('announcements').where({ id }).first();
+    try {
+      const schoolId = cls?.school_id || user.school_id || null;
+      const studentIds = await getClassStudentIds(classId, schoolId);
+      const { allParentIds: parentIds } = await getStudentParentIds(studentIds, schoolId);
+      const recipients = Array.from(new Set([...studentIds, ...parentIds])).filter((uid) => uid !== user.id);
+      if (recipients.length > 0) {
+        const notifRows = recipients.map((uid) => ({
+          id: generateId(),
+          user_id: uid,
+          title: `اطلاعیه کلاس ${cls?.name || ''}: ${title}`,
+          body: String(content || '').slice(0, 140),
+          type: 'announcement',
+          data: JSON.stringify({ reference_id: id, reference_type: 'announcement', class_id: classId }),
+          is_read: false,
+          created_at: timestamp,
+        }));
+        await db('notifications').insert(notifRows).catch(() => {});
+        emitNotifications(notifRows);
+      }
+      const evPayload = { announcement_id: id, class_id: classId, title };
+      emitToClassFeed(classId, 'announcement:new', evPayload);
+      emitToUsers(recipients, 'announcement:new', evPayload);
+      if (schoolId) emitToSchoolAdmins(schoolId, 'announcement:new', evPayload);
+    } catch (_e) {}
+
+    return created;
   }
 
   async initiateCall(user, { receiver_id, call_type = 'audio' }) {

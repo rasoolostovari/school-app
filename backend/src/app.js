@@ -456,21 +456,25 @@ globalQuizRouter.get('/', async (req, res, next) => {
       );
 
     let childIds = [];
-    if (req.user.role === 'teacher') {
-      query = query.where({ 'quizzes.teacher_id': req.user.id });
-    } else if (req.user.role === 'admin' || req.user.role === 'manager') {
+    const { isSchoolAdmin } = require('./middleware/auth');
+    const { getParentChildIds } = require('./utils/parentLinkHelper');
+    const callerRole = String(req.user.role || '').toLowerCase();
+
+    if (isSchoolAdmin(req.user)) {
       // School admins see quizzes within their own school
-    } else if (req.user.role === 'parent') {
-      childIds = await db('parent_student_links').where({ parent_id: req.user.id }).pluck('student_id');
-      if (childIds.length === 0) {
-        const parentUser = await db('users').where({ id: req.user.id }).first();
-        if (parentUser?.student_code) {
-          const matchedChild = await db('users')
-            .where({ student_code: parentUser.student_code, role: 'student', school_id: req.user.school_id })
-            .first();
-          if (matchedChild) childIds = [matchedChild.id];
-        }
-      }
+    } else if (callerRole === 'teacher' || callerRole === 'counselor') {
+      query = query.where(function () {
+        this.where({ 'quizzes.teacher_id': req.user.id })
+          .orWhere({ 'classes.teacher_id': req.user.id })
+          .orWhereIn(
+            'quizzes.class_id',
+            db('class_members')
+              .where({ user_id: req.user.id, role: 'teacher' })
+              .select('class_id')
+          );
+      });
+    } else if (callerRole === 'parent') {
+      childIds = await getParentChildIds(req.user, req.user.school_id);
       if (childIds.length === 0) return res.json({ success: true, data: { quizzes: [] } });
       const classIds = await db('class_members').whereIn('user_id', childIds).pluck('class_id');
       if (classIds.length === 0) return res.json({ success: true, data: { quizzes: [] } });
@@ -482,44 +486,53 @@ globalQuizRouter.get('/', async (req, res, next) => {
     }
 
     const quizzes = await query.orderBy('quizzes.created_at', 'desc');
-    for (const q of quizzes) {
-      if (typeof q.attachments === 'string') {
-        try {
-          q.attachments = JSON.parse(q.attachments);
-        } catch (_e) {
-          q.attachments = [];
+    if (quizzes.length > 0) {
+      const quizIds = quizzes.map((q) => q.id);
+      const [qCounts, attemptCounts] = await Promise.all([
+        db('quiz_questions').whereIn('quiz_id', quizIds).select('quiz_id').count('id as count').groupBy('quiz_id'),
+        db('quiz_attempts').whereIn('quiz_id', quizIds).select('quiz_id').count('id as count').groupBy('quiz_id'),
+      ]);
+      const qCountMap = new Map(qCounts.map((r) => [r.quiz_id, parseInt(r.count || 0, 10)]));
+      const attemptCountMap = new Map(attemptCounts.map((r) => [r.quiz_id, parseInt(r.count || 0, 10)]));
+
+      const attemptByQuiz = new Map();
+      let childName = null;
+      if (callerRole === 'student') {
+        const stuAttempts = await db('quiz_attempts')
+          .whereIn('quiz_id', quizIds)
+          .andWhere({ student_id: req.user.id });
+        for (const a of stuAttempts) attemptByQuiz.set(a.quiz_id, a);
+      } else if (callerRole === 'parent' && childIds.length > 0) {
+        const childAttempts = await db('quiz_attempts')
+          .whereIn('quiz_id', quizIds)
+          .whereIn('student_id', childIds);
+        for (const a of childAttempts) {
+          if (!attemptByQuiz.has(a.quiz_id)) attemptByQuiz.set(a.quiz_id, a);
         }
-      } else if (!q.attachments) {
-        q.attachments = [];
+        const childUser = await db('users').whereIn('id', childIds).first('display_name');
+        if (childUser) childName = childUser.display_name;
       }
 
-      const qCount = await db('quiz_questions').where({ quiz_id: q.id }).count('id as count').first();
-      q.questions_count = parseInt(qCount ? (qCount.count || Object.values(qCount)[0]) : 0, 10);
-
-      const attemptsCount = await db('quiz_attempts').where({ quiz_id: q.id }).count('id as count').first();
-      q.attempts_count = parseInt(attemptsCount ? (attemptsCount.count || Object.values(attemptsCount)[0]) : 0, 10);
-
-      if (req.user.role === 'student') {
-        q.attempt = await db('quiz_attempts').where({ quiz_id: q.id, student_id: req.user.id }).first() || null;
-        if (q.attempt && typeof q.attempt.answers === 'string') {
+      for (const q of quizzes) {
+        if (typeof q.attachments === 'string') {
           try {
-            q.attempt.answers_data = JSON.parse(q.attempt.answers);
+            q.attachments = JSON.parse(q.attachments);
           } catch (_e) {
-            q.attempt.answers_data = {};
+            q.attachments = [];
           }
+        } else if (!q.attachments) {
+          q.attachments = [];
         }
-      } else if (req.user.role === 'parent') {
-        q.attempt = await db('quiz_attempts').where({ quiz_id: q.id }).whereIn('student_id', childIds).first() || null;
-        if (q.attempt && typeof q.attempt.answers === 'string') {
-          try {
-            q.attempt.answers_data = JSON.parse(q.attempt.answers);
-          } catch (_e) {
-            q.attempt.answers_data = {};
+        q.questions_count = qCountMap.get(q.id) || 0;
+        q.attempts_count = attemptCountMap.get(q.id) || 0;
+
+        if (callerRole === 'student' || callerRole === 'parent') {
+          const att = attemptByQuiz.get(q.id) || null;
+          if (att && typeof att.answers === 'string') {
+            try { att.answers_data = JSON.parse(att.answers); } catch (_e) { att.answers_data = {}; }
           }
-        }
-        if (childIds.length > 0) {
-          const childUser = await db('users').whereIn('id', childIds).first();
-          if (childUser) q.child_name = childUser.display_name;
+          q.attempt = att;
+          if (callerRole === 'parent' && childName) q.child_name = childName;
         }
       }
     }

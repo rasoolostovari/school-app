@@ -8,6 +8,8 @@ const {
   assertOwnsClass,
   assertOwnsResource,
 } = require('../../middleware/auth');
+const { getParentChildIds, getClassAudienceIds } = require('../../utils/parentLinkHelper');
+const { emitToUsers, emitToClassFeed, emitToSchoolAdmins, emitNotifications } = require('../../utils/realtime');
 const { v4: uuidv4 } = require('uuid');
 
 router.use(authenticate);
@@ -42,20 +44,32 @@ router.get('/', async (req, res, next) => {
       await assertOwnsClass(req.user, class_id, { allowEnrolled: true });
       query = query.where('weekly_schedules.class_id', class_id);
     } else if (req.user.role === 'teacher') {
-      query = query.where('weekly_schedules.teacher_id', req.user.id);
+      query = query.where(function () {
+        this.where('weekly_schedules.teacher_id', req.user.id)
+          .orWhere('classes.teacher_id', req.user.id);
+      });
     } else if (req.user.role === 'student') {
       const studentClassIds = await db('class_members')
-        .where({ user_id: req.user.id, role: 'student' })
+        .where({ user_id: req.user.id })
+        .andWhere(function () {
+          this.where('role', 'student').orWhereNull('role');
+        })
         .pluck('class_id');
-      query = query.whereIn('weekly_schedules.class_id', studentClassIds);
+      query = studentClassIds.length > 0
+        ? query.whereIn('weekly_schedules.class_id', studentClassIds)
+        : query.whereRaw('1 = 0');
     } else if (req.user.role === 'parent') {
-      const childLinks = await db('parent_student_links')
-        .where('parent_id', req.user.id)
-        .pluck('student_id');
-      const childClassIds = await db('class_members')
-        .whereIn('user_id', childLinks)
-        .pluck('class_id');
-      query = query.whereIn('weekly_schedules.class_id', childClassIds);
+      const childIds = await getParentChildIds(req.user, req.user.school_id);
+      if (childIds.length === 0) {
+        query = query.whereRaw('1 = 0');
+      } else {
+        const childClassIds = await db('class_members')
+          .whereIn('user_id', childIds)
+          .pluck('class_id');
+        query = childClassIds.length > 0
+          ? query.whereIn('weekly_schedules.class_id', childClassIds)
+          : query.whereRaw('1 = 0');
+      }
     }
 
     const items = await query.orderBy([
@@ -179,6 +193,29 @@ router.post('/', authorize('admin', 'manager', 'teacher'), async (req, res, next
     };
 
     await db('weekly_schedules').insert(newEntry);
+    try {
+      const { allIds, studentIds, parentIds, schoolId } = await getClassAudienceIds(targetClassId, req.user.school_id);
+      const notifyIds = Array.from(new Set([...studentIds, ...parentIds, targetTeacherId])).filter((uid) => uid && uid !== req.user.id);
+      if (notifyIds.length > 0) {
+        const nowIso = new Date().toISOString();
+        const notifRows = notifyIds.map((uid) => ({
+          id: uuidv4(),
+          user_id: uid,
+          type: 'schedule',
+          title: 'به‌روزرسانی برنامه هفتگی',
+          body: `درس «${subject}» در روز ${DAY_NAMES[dayNum] || dayNum} زنگ ${periodNum} ثبت شد`,
+          data: JSON.stringify({ schedule_id: newEntry.id, class_id: targetClassId }),
+          is_read: false,
+          created_at: nowIso,
+        }));
+        await db('notifications').insert(notifRows).catch(() => {});
+        emitNotifications(notifRows);
+      }
+      const payload = { schedule_id: newEntry.id, class_id: targetClassId };
+      emitToClassFeed(targetClassId, 'schedule:updated', payload);
+      emitToUsers(allIds, 'schedule:updated', payload);
+      if (schoolId) emitToSchoolAdmins(schoolId, 'schedule:updated', payload);
+    } catch (_e) {}
     res.status(201).json({
       success: true,
       message: 'زنگ کلاسی با موفقیت و بدون هیچ‌گونه تداخل ثبت شد! ✅',
@@ -202,6 +239,13 @@ router.delete('/:id', authorize('admin', 'manager', 'teacher'), async (req, res,
     assertOwnsResource(req.user, entry, 'teacher_id');
 
     await db('weekly_schedules').where('id', req.params.id).del();
+    try {
+      const { allIds, schoolId } = await getClassAudienceIds(entry.class_id, req.user.school_id);
+      const payload = { schedule_id: req.params.id, class_id: entry.class_id };
+      emitToClassFeed(entry.class_id, 'schedule:updated', payload);
+      emitToUsers(allIds, 'schedule:updated', payload);
+      if (schoolId) emitToSchoolAdmins(schoolId, 'schedule:updated', payload);
+    } catch (_e) {}
     res.json({ success: true, message: 'زنگ درسی حذف گردید.' });
   } catch (err) {
     next(err);

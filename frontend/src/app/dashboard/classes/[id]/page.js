@@ -29,6 +29,7 @@ import {
   HiOutlineArrowTopRightOnSquare,
 } from 'react-icons/hi2';
 import { getSocket } from '../../../../lib/socket';
+import { useRealtimeSync } from '../../../../lib/useRealtimeSync';
 import styles from './classDetail.module.css';
 
 export default function ClassDetailPage() {
@@ -95,23 +96,46 @@ export default function ClassDetailPage() {
       },
     });
 
-    socket.on('class_live_started', (data) => {
+    const onLiveStarted = (data) => {
       setIsClassLive(true);
       setLiveData(data);
       toast('🔴 کلاس آنلاین هم‌اکنون آغاز شد!', { icon: '📢', duration: 4000 });
-    });
-
-    socket.on('class_live_ended', () => {
+    };
+    const onLiveEnded = () => {
       setIsClassLive(false);
       setLiveData(null);
       toast('کلاس آنلاین به پایان رسید', { icon: '🏁' });
-    });
+    };
+
+    socket.on('class_live_started', onLiveStarted);
+    socket.on('class_live_ended', onLiveEnded);
 
     return () => {
-      socket.off('class_live_started');
-      socket.off('class_live_ended');
+      socket.off('class_live_started', onLiveStarted);
+      socket.off('class_live_ended', onLiveEnded);
     };
   }, [classId, user]);
+
+  useRealtimeSync(
+    [
+      'assignment:created',
+      'assignment:submitted',
+      'assignment:graded',
+      'announcement:new',
+      'announcement:deleted',
+      'class:updated',
+      'class:member_added',
+      'class:member_removed',
+      'class:roster_updated',
+      'socket:reconnected',
+    ],
+    ({ payload }) => {
+      if (!classId) return;
+      if (payload?.class_id && String(payload.class_id) !== String(classId)) return;
+      loadAllClassData();
+    },
+    300
+  );
 
   const loadAllClassData = async () => {
     setLoading(true);

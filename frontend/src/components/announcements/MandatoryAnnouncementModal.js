@@ -1,7 +1,8 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import useAuthStore from '../../stores/authStore';
 import api from '../../lib/api';
+import { useRealtimeSync } from '../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineCheckCircle,
@@ -19,18 +20,14 @@ export default function MandatoryAnnouncementModal() {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const STAFF_SKIP_ROLES = ['teacher', 'admin', 'manager', 'school_admin', 'principal', 'headmaster', 'counselor', 'financial_officer', 'accountant'];
+
+  const checkPendingAnnouncements = useCallback(async () => {
     if (!isAuthenticated || !user) return;
-    // Only students and parents have mandatory modal restrictions
-    if (user.role === 'teacher' || user.role === 'admin' || user.role === 'manager') {
+    if (STAFF_SKIP_ROLES.includes(String(user.role || '').toLowerCase())) {
       setLoading(false);
       return;
     }
-
-    checkPendingAnnouncements();
-  }, [isAuthenticated, user]);
-
-  const checkPendingAnnouncements = async () => {
     try {
       setLoading(true);
       const res = await api.get('/announcements/pending-mandatory');
@@ -43,7 +40,13 @@ export default function MandatoryAnnouncementModal() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [isAuthenticated, user]);
+
+  useEffect(() => {
+    checkPendingAnnouncements();
+  }, [checkPendingAnnouncements]);
+
+  useRealtimeSync(['announcement:new', 'announcement:deleted', 'socket:reconnected'], checkPendingAnnouncements, 300);
 
   const handleAcknowledge = async () => {
     const current = pendingList[currentIndex];

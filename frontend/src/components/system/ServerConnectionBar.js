@@ -12,6 +12,7 @@ import {
   probeServer,
   resetToDefaultWifi,
 } from '@/lib/api';
+import { reconnectSocket } from '@/lib/socket';
 import toast from 'react-hot-toast';
 import styles from './ServerConnectionBar.module.css';
 
@@ -30,10 +31,13 @@ export default function ServerConnectionBar({ onConnected }) {
       setPingMs(Date.now() - t0);
       setStatus('online');
       setCustomUrlInput(res.url);
-      onConnected?.(res.url);
       if (!silent) {
+        try {
+          if (localStorage.getItem('accessToken')) reconnectSocket();
+        } catch {}
         toast.success('اتصال امن به هسته مرکزی ادوکانکت برقرار است');
       }
+      onConnected?.(res.url);
       return true;
     }
 

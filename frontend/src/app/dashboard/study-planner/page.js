@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api, { getApiBaseUrl } from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineCalendarDays,
@@ -797,6 +798,10 @@ export default function StudyPlannerPage() {
       setLoadingLogs(false);
     }
   };
+
+  useRealtimeSync(['study_planner:updated', 'socket:reconnected'], () => {
+    try { fetchStudentData(); } catch {}
+  }, 300);
 
   // Add new period to Teacher Timetable from the compact box or modal
   const handleCreateTeacherPlan = async (e) => {

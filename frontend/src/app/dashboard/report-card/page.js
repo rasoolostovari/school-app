@@ -2,6 +2,7 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 import {
@@ -162,6 +163,19 @@ export default function ReportCardPage() {
       fetchSharedReports();
     }
   }, [mounted, user, isAdmin, isTeacher]);
+
+  useRealtimeSync(['gradebook:updated', 'report_card:updated', 'socket:reconnected'], () => {
+    if (!mounted || !user) return;
+    if (isAdmin || isTeacher) {
+      fetchSharedReports();
+      setClassesByGradeRefreshKey((k) => k + 1);
+      if (selectedClassId) {
+        try { fetchClassGradebook(selectedClassId, classes); } catch {}
+      }
+    } else if (isStudent || isParent) {
+      try { fetchReportCard(selectedChildId || user.id); } catch {}
+    }
+  }, 350);
 
   const handleShareWithManagement = async () => {
     if (!gradebookData || !gradebookData.students?.length) {

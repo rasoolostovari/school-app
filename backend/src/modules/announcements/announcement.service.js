@@ -1,11 +1,20 @@
 const db = require('../../config/database');
 const { generateId, now } = require('../../utils/dbHelpers');
 const {
+  isSchoolAdmin,
   assertSameSchool,
   assertOwnsClass,
   assertOwnsResource,
   notFoundError,
 } = require('../../middleware/auth');
+const { getParentChildIds, getStudentParentIds } = require('../../utils/parentLinkHelper');
+const {
+  emitToUsers,
+  emitToClassFeed,
+  emitToSchool,
+  emitToSchoolAdmins,
+  emitNotifications,
+} = require('../../utils/realtime');
 const { sortClassesByGradeAscending } = require('../../utils/gradebookClassHelper');
 
 const ALLOWED_PRIORITIES = new Set(['normal', 'important', 'urgent']);
@@ -58,40 +67,7 @@ class AnnouncementService {
 
   async getParentLinkedStudentIds(parentUser) {
     if (!parentUser?.school_id) return [];
-    const ids = new Set();
-
-    const hasParentsTable = await db.schema.hasTable('parents');
-    if (hasParentsTable) {
-      const pRows = await db('parents')
-        .where({ user_id: parentUser.id, school_id: parentUser.school_id })
-        .select('student_user_id');
-      pRows.forEach((r) => {
-        if (r.student_user_id) ids.add(r.student_user_id);
-      });
-    }
-
-    const linkRows = await db('parent_student_links')
-      .join('users', 'users.id', 'parent_student_links.student_id')
-      .where({
-        'parent_student_links.parent_id': parentUser.id,
-        'users.school_id': parentUser.school_id,
-      })
-      .select('users.id');
-    linkRows.forEach((r) => ids.add(r.id));
-
-    if (ids.size === 0 && parentUser.student_code) {
-      const child = await db('users')
-        .where({
-          student_code: parentUser.student_code,
-          role: 'student',
-          school_id: parentUser.school_id,
-        })
-        .select('id')
-        .first();
-      if (child) ids.add(child.id);
-    }
-
-    return Array.from(ids);
+    return getParentChildIds(parentUser, parentUser.school_id);
   }
 
   async create(teacherOrId, data) {
@@ -176,9 +152,9 @@ class AnnouncementService {
         const enrolledStudents = await db('class_members')
           .join('users', 'users.id', 'class_members.user_id')
           .whereIn('class_members.class_id', finalClassIds)
-          .andWhere({
-            'class_members.role': 'student',
-            'users.school_id': teacher.school_id,
+          .andWhere({ 'users.school_id': teacher.school_id })
+          .andWhere(function () {
+            this.where('class_members.role', 'student').orWhereNull('class_members.role');
           })
           .select('users.id');
 
@@ -189,30 +165,17 @@ class AnnouncementService {
         }
 
         if ((targetAudience === 'parents' || targetAudience === 'all') && studentIds.length > 0) {
-          const hasParentsTable = await db.schema.hasTable('parents');
-          if (hasParentsTable) {
-            const pRows = await db('parents')
-              .whereIn('student_user_id', studentIds)
-              .andWhere('school_id', teacher.school_id)
-              .select('user_id');
-            pRows.forEach((p) => {
-              if (p.user_id) recipientIds.add(p.user_id);
-            });
-          }
-
-          const linkRows = await db('parent_student_links')
-            .join('users as pu', 'pu.id', 'parent_student_links.parent_id')
-            .whereIn('parent_student_links.student_id', studentIds)
-            .andWhere('pu.school_id', teacher.school_id)
-            .select('pu.id');
-          linkRows.forEach((p) => recipientIds.add(p.id));
+          const { allParentIds } = await getStudentParentIds(studentIds, teacher.school_id);
+          allParentIds.forEach((pid) => recipientIds.add(pid));
         }
       } else if (teacher.school_id) {
         const roles = targetAudience === 'students'
           ? ['student']
           : targetAudience === 'parents'
             ? ['parent']
-            : ['student', 'parent'];
+            : targetAudience === 'teachers'
+              ? ['teacher']
+              : ['student', 'parent', 'teacher'];
 
         const schoolUsers = await db('users')
           .where({ school_id: teacher.school_id })
@@ -244,7 +207,20 @@ class AnnouncementService {
         for (let i = 0; i < notifRows.length; i += 100) {
           await db('notifications').insert(notifRows.slice(i, i + 100));
         }
+        emitNotifications(notifRows);
       }
+
+      const evPayload = {
+        announcement_id: id,
+        class_id: primaryClassId,
+        target_class_ids: finalClassIds,
+        target_audience: targetAudience,
+        is_mandatory: data.is_mandatory !== undefined ? Boolean(data.is_mandatory) : false,
+        title: cleanTitle,
+      };
+      if (matchedIds.length > 0) emitToUsers(matchedIds, 'announcement:new', evPayload);
+      for (const cid of finalClassIds) emitToClassFeed(cid, 'announcement:new', evPayload);
+      if (teacher.school_id) emitToSchoolAdmins(teacher.school_id, 'announcement:new', evPayload);
     } catch (err) {
       console.warn('Warning: could not fan-out announcement notifications:', err.message);
     }
@@ -308,7 +284,7 @@ class AnnouncementService {
   }
 
   matchesUser(announcement, user, userClassIds = new Set()) {
-    if (['admin', 'manager'].includes(user.role)) return true;
+    if (isSchoolAdmin(user)) return true;
     if (announcement.teacher_id === user.id) return true;
 
     const audience = normalizeAudience(announcement.target_audience || 'all');
@@ -466,6 +442,10 @@ class AnnouncementService {
       acknowledged_at: timestamp,
     });
 
+    const evPayload = { announcement_id: announcementId, user_id: user.id };
+    emitToUsers([announcement.teacher_id], 'announcement:acknowledged', evPayload);
+    if (user.school_id) emitToSchoolAdmins(user.school_id, 'announcement:acknowledged', evPayload);
+
     return {
       already_acknowledged: false,
       acknowledged_at: timestamp,
@@ -540,7 +520,9 @@ class AnnouncementService {
     if (classIds.length > 0) {
       const countRows = await db('class_members')
         .whereIn('class_id', classIds)
-        .andWhere({ role: 'student' })
+        .andWhere(function () {
+          this.where('role', 'student').orWhereNull('role');
+        })
         .groupBy('class_id')
         .select('class_id')
         .count('id as cnt');
@@ -577,6 +559,9 @@ class AnnouncementService {
     assertOwnsResource(user, announcement, 'teacher_id', 'شما مجاز به حذف این اطلاعیه نیستید');
 
     await db('announcements').where({ id }).del();
+    if (user?.school_id) {
+      emitToSchool(user.school_id, 'announcement:deleted', { announcement_id: id });
+    }
     return { message: 'اطلاعیه حذف شد' };
   }
 }

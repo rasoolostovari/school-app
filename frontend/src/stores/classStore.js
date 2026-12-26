@@ -39,21 +39,16 @@ const useClassStore = create((set, get) => ({
     set({ isLoading: true });
     try {
       const { data } = await api.get('/classes');
-      const apiClasses = data?.data?.classes || [];
-      const cached = loadSavedClasses();
-      const classMap = new Map();
-      cached.forEach((c) => {
-        if (c?.id) classMap.set(String(c.id), c);
-      });
-      apiClasses.forEach((c) => {
-        if (c?.id) classMap.set(String(c.id), { ...classMap.get(String(c.id)), ...c });
-      });
-      const merged = Array.from(classMap.values());
-      saveClassesToStorage(merged);
-      set({ classes: merged, isLoading: false });
+      const apiClasses = Array.isArray(data?.data?.classes) ? data.data.classes : [];
+      // Backend API is the single source of truth — replace cache completely so
+      // deleted classes and previous-account classes never resurrect as ghosts.
+      saveClassesToStorage(apiClasses);
+      set({ classes: apiClasses, isLoading: false });
+      return apiClasses;
     } catch {
       const cached = loadSavedClasses();
       set({ classes: cached, isLoading: false });
+      return cached;
     }
   },
 
@@ -65,9 +60,13 @@ const useClassStore = create((set, get) => ({
         set({ currentClass: data.data.class });
         return data.data.class;
       }
-    } catch (e) {}
+    } catch (e) {
+      if (e?.response?.status === 404 || e?.response?.status === 403) {
+        set({ currentClass: null });
+        return null;
+      }
+    }
 
-    // Fallback: search in current store classes or localStorage
     const currentList = get().classes.length > 0 ? get().classes : loadSavedClasses();
     const found = currentList.find((c) => String(c.id) === String(id));
     if (found) {
@@ -78,33 +77,12 @@ const useClassStore = create((set, get) => ({
   },
 
   createClass: async (classData) => {
-    let createdClass = null;
-    try {
-      const { data } = await api.post('/classes', classData);
-      if (data?.data?.class) {
-        createdClass = data.data.class;
-      }
-    } catch (err) {
-      console.warn('Backend createClass API failed or offline, creating robust local class session:', err.message);
-    }
-
+    const { data } = await api.post('/classes', classData);
+    const createdClass = data?.data?.class;
     if (!createdClass) {
-      // Local fallback so creating & starting online class NEVER fails
-      const fallbackId = `cls-${Date.now()}`;
-      createdClass = {
-        id: fallbackId,
-        name: classData.name?.trim() || 'کلاس آنلاین تخصصی',
-        subject: classData.subject?.trim() || 'عمومی',
-        grade: classData.grade?.trim() || 'پایه عمومی',
-        join_code: classData.join_code?.trim() || generateJoinCode(),
-        teacher_name: classData.teacher_name?.trim() || 'دبیر محترم',
-        is_active: true,
-        live_provider: 'native',
-        created_at: new Date().toISOString(),
-      };
+      throw new Error(data?.message || 'ایجاد کلاس با خطا مواجه شد');
     }
-
-    const current = get().classes.length > 0 ? get().classes : loadSavedClasses();
+    const current = get().classes;
     const updated = [createdClass, ...current.filter((c) => String(c.id) !== String(createdClass.id))];
     saveClassesToStorage(updated);
     set({ classes: updated, currentClass: createdClass });
@@ -113,28 +91,15 @@ const useClassStore = create((set, get) => ({
 
   joinClass: async (joinCode) => {
     const cleanCode = (joinCode || '').trim().toUpperCase();
-    try {
-      const { data } = await api.post('/classes/join', { join_code: cleanCode });
-      const cls = data.data.class;
-      get().fetchClasses();
-      return cls;
-    } catch (err) {
-      const cached = loadSavedClasses();
-      const matched = cached.find((c) => c.join_code?.toUpperCase() === cleanCode);
-      if (matched) {
-        set((state) => ({ classes: [matched, ...state.classes.filter((c) => String(c.id) !== String(matched.id))] }));
-        return matched;
-      }
-      throw err;
-    }
+    const { data } = await api.post('/classes/join', { join_code: cleanCode });
+    const cls = data?.data?.class;
+    await get().fetchClasses();
+    return cls;
   },
 
   deleteClass: async (classId) => {
-    try {
-      await api.delete(`/classes/${classId}`);
-    } catch (e) {}
-    const current = get().classes.length > 0 ? get().classes : loadSavedClasses();
-    const updated = current.filter((c) => String(c.id) !== String(classId));
+    await api.delete(`/classes/${classId}`);
+    const updated = get().classes.filter((c) => String(c.id) !== String(classId));
     saveClassesToStorage(updated);
     set((state) => ({
       classes: updated,

@@ -6,6 +6,18 @@ const {
   forbiddenError,
   notFoundError,
 } = require('../../middleware/auth');
+const {
+  getParentChildIds,
+  getStudentParentIds,
+  getClassStudentIds,
+  getClassTeacherIds,
+} = require('../../utils/parentLinkHelper');
+const {
+  emitToUsers,
+  emitToClassFeed,
+  emitToSchoolAdmins,
+  emitNotifications,
+} = require('../../utils/realtime');
 
 class QuizService {
   async assertQuizInClass(quizId, classId, currentUser = null, { allowEnrolled = false } = {}) {
@@ -59,18 +71,36 @@ class QuizService {
     }
 
     try {
-      const members = await db('class_members').where({ class_id: classId, role: 'student' }).select('user_id');
-      if (members && members.length > 0) {
-        for (const m of members) {
-          await insertAndReturn(db, 'notifications', {
-            user_id: m.user_id,
-            type: 'quiz',
-            title: 'آزمون آنلاین جدید',
-            body: `آزمون "${title}" برای کلاس شما به اشتراک گذاشته شد`,
-            data: JSON.stringify({ quiz_id: quiz.id, class_id: classId }),
-          }).catch(() => {});
-        }
+      const cls = await db('classes').where({ id: classId }).first('school_id', 'name');
+      const schoolId = cls?.school_id || currentUser?.school_id || null;
+      const studentIds = await getClassStudentIds(classId, schoolId);
+      const { allParentIds: parentIds } = await getStudentParentIds(studentIds, schoolId);
+      const notifs = [];
+      for (const uid of studentIds) {
+        const n = await insertAndReturn(db, 'notifications', {
+          user_id: uid,
+          type: 'quiz',
+          title: 'آزمون آنلاین جدید',
+          body: `آزمون "${title}" برای کلاس ${cls?.name || 'شما'} به اشتراک گذاشته شد`,
+          data: JSON.stringify({ quiz_id: quiz.id, class_id: classId }),
+        }).catch(() => null);
+        if (n) notifs.push(n);
       }
+      for (const pid of parentIds) {
+        const n = await insertAndReturn(db, 'notifications', {
+          user_id: pid,
+          type: 'quiz',
+          title: 'آزمون جدید فرزند شما',
+          body: `آزمون "${title}" در کلاس ${cls?.name || ''} ایجاد شد`,
+          data: JSON.stringify({ quiz_id: quiz.id, class_id: classId }),
+        }).catch(() => null);
+        if (n) notifs.push(n);
+      }
+      emitNotifications(notifs);
+      const payload = { quiz_id: quiz.id, class_id: classId, title };
+      emitToClassFeed(classId, 'quiz:created', payload);
+      emitToUsers([...studentIds, ...parentIds], 'quiz:created', payload);
+      if (schoolId) emitToSchoolAdmins(schoolId, 'quiz:created', payload);
     } catch (notifErr) {
       console.warn('Could not dispatch quiz notifications:', notifErr.message);
     }
@@ -78,8 +108,15 @@ class QuizService {
     return quiz;
   }
 
-  async getByClass(classId) {
-    const quizzes = await db('quizzes').where({ class_id: classId }).orderBy('created_at', 'desc');
+  async getByClass(classId, role = null, userId = null, currentUser = null) {
+    const normRole = String(role || '').toLowerCase();
+    const isLearnerView = normRole === 'student' || normRole === 'parent';
+
+    let query = db('quizzes').where({ class_id: classId });
+    if (isLearnerView) {
+      query = query.andWhere({ is_published: true });
+    }
+    const quizzes = await query.orderBy('created_at', 'desc');
     if (quizzes.length === 0) return quizzes;
 
     const quizIds = quizzes.map((q) => q.id);
@@ -90,6 +127,24 @@ class QuizService {
     const qCountMap = new Map(qCounts.map((r) => [r.quiz_id, parseInt(r.count || 0, 10)]));
     const attemptCountMap = new Map(attemptCounts.map((r) => [r.quiz_id, parseInt(r.count || 0, 10)]));
 
+    const attemptByQuiz = new Map();
+    let childName = null;
+    if (normRole === 'student' && userId) {
+      const stuAttempts = await db('quiz_attempts').whereIn('quiz_id', quizIds).andWhere({ student_id: userId });
+      for (const a of stuAttempts) attemptByQuiz.set(a.quiz_id, a);
+    } else if (normRole === 'parent' && (currentUser || userId)) {
+      const cls = await db('classes').where({ id: classId }).first('school_id');
+      const childIds = await getParentChildIds(currentUser || userId, cls?.school_id || currentUser?.school_id);
+      if (childIds.length > 0) {
+        const childAttempts = await db('quiz_attempts').whereIn('quiz_id', quizIds).whereIn('student_id', childIds);
+        for (const a of childAttempts) {
+          if (!attemptByQuiz.has(a.quiz_id)) attemptByQuiz.set(a.quiz_id, a);
+        }
+        const childUser = await db('users').whereIn('id', childIds).first('display_name');
+        if (childUser) childName = childUser.display_name;
+      }
+    }
+
     for (const q of quizzes) {
       if (typeof q.attachments === 'string') {
         try { q.attachments = JSON.parse(q.attachments); } catch (_e) { q.attachments = []; }
@@ -98,6 +153,14 @@ class QuizService {
       }
       q.questions_count = qCountMap.get(q.id) || 0;
       q.attempts_count = attemptCountMap.get(q.id) || 0;
+      if (isLearnerView) {
+        const att = attemptByQuiz.get(q.id) || null;
+        if (att && typeof att.answers === 'string') {
+          try { att.answers_data = JSON.parse(att.answers); } catch (_e) { att.answers_data = {}; }
+        }
+        q.attempt = att;
+        if (normRole === 'parent' && childName) q.child_name = childName;
+      }
     }
     return quizzes;
   }
@@ -166,18 +229,11 @@ class QuizService {
           quiz.attempt.answers_data = {};
         }
       }
-    } else if (role === 'parent') {
-      let childIds = await db('parent_student_links').where({ parent_id: userId }).pluck('student_id');
-      if (childIds.length === 0) {
-        const parentUser = await db('users').where({ id: userId }).first();
-        if (parentUser?.student_code) {
-          const matchedChild = await db('users')
-            .where({ student_code: parentUser.student_code, role: 'student', school_id: quiz.class_school_id })
-            .first();
-          if (matchedChild) childIds = [matchedChild.id];
-        }
-      }
-      quiz.attempt = await db('quiz_attempts').where({ quiz_id: quizId }).whereIn('student_id', childIds).first() || null;
+    } else if (String(role || '').toLowerCase() === 'parent') {
+      const childIds = await getParentChildIds(user, quiz.class_school_id);
+      quiz.attempt = childIds.length > 0
+        ? (await db('quiz_attempts').where({ quiz_id: quizId }).whereIn('student_id', childIds).first() || null)
+        : null;
       if (quiz.attempt && typeof quiz.attempt.answers === 'string') {
         try {
           quiz.attempt.answers_data = JSON.parse(quiz.attempt.answers);
@@ -186,7 +242,7 @@ class QuizService {
         }
       }
       if (childIds.length > 0) {
-        const childUser = await db('users').whereIn('id', childIds).first();
+        const childUser = await db('users').whereIn('id', childIds).first('display_name');
         if (childUser) quiz.child_name = childUser.display_name;
       }
     }
@@ -238,8 +294,19 @@ class QuizService {
   }
 
   async publish(quizId, classId = null, currentUser = null) {
-    await this.assertQuizInClass(quizId, classId, currentUser);
-    return updateAndReturn(db, 'quizzes', { id: quizId }, { is_published: true });
+    const quiz = await this.assertQuizInClass(quizId, classId, currentUser);
+    const updated = await updateAndReturn(db, 'quizzes', { id: quizId }, { is_published: true });
+    try {
+      const cls = await db('classes').where({ id: quiz.class_id }).first('school_id');
+      const schoolId = cls?.school_id || currentUser?.school_id || null;
+      const studentIds = await getClassStudentIds(quiz.class_id, schoolId);
+      const { allParentIds: parentIds } = await getStudentParentIds(studentIds, schoolId);
+      const payload = { quiz_id: quizId, class_id: quiz.class_id, is_published: true };
+      emitToClassFeed(quiz.class_id, 'quiz:published', payload);
+      emitToUsers([...studentIds, ...parentIds], 'quiz:published', payload);
+      if (schoolId) emitToSchoolAdmins(schoolId, 'quiz:published', payload);
+    } catch (_e) {}
+    return updated;
   }
 
   async shareQuiz(quizId, teacherId, { sendToAnnouncements = true, customMessage = '' } = {}, classId = null, currentUser = null) {
@@ -248,7 +315,7 @@ class QuizService {
     const quiz = await db('quizzes')
       .join('classes', 'classes.id', 'quizzes.class_id')
       .where({ 'quizzes.id': quizId })
-      .select('quizzes.*', 'classes.name as class_name', 'classes.grade as class_grade', 'classes.subject as class_subject')
+      .select('quizzes.*', 'classes.name as class_name', 'classes.grade as class_grade', 'classes.subject as class_subject', 'classes.school_id as class_school_id')
       .first();
 
     if (!quiz) {
@@ -258,20 +325,33 @@ class QuizService {
     await db('quizzes').where({ id: quizId }).update({ is_published: true });
 
     let notifiedCount = 0;
+    const schoolId = quiz.class_school_id || currentUser?.school_id || null;
+    const studentIds = await getClassStudentIds(quiz.class_id, schoolId);
+    const { allParentIds: parentIds } = await getStudentParentIds(studentIds, schoolId);
     try {
-      const members = await db('class_members').where({ class_id: quiz.class_id, role: 'student' }).select('user_id');
-      if (members && members.length > 0) {
-        notifiedCount = members.length;
-        for (const m of members) {
-          await insertAndReturn(db, 'notifications', {
-            user_id: m.user_id,
-            type: 'quiz',
-            title: 'آزمون آنلاین: ' + quiz.title,
-            body: customMessage || `آزمون آنلاین "${quiz.title}" هم‌اکنون فعال و آماده شرکت است (مدت: ${quiz.duration_minutes} دقیقه)`,
-            data: JSON.stringify({ quiz_id: quiz.id, class_id: quiz.class_id }),
-          }).catch(() => {});
-        }
+      const notifs = [];
+      notifiedCount = studentIds.length;
+      for (const uid of studentIds) {
+        const n = await insertAndReturn(db, 'notifications', {
+          user_id: uid,
+          type: 'quiz',
+          title: 'آزمون آنلاین: ' + quiz.title,
+          body: customMessage || `آزمون آنلاین "${quiz.title}" هم‌اکنون فعال و آماده شرکت است (مدت: ${quiz.duration_minutes} دقیقه)`,
+          data: JSON.stringify({ quiz_id: quiz.id, class_id: quiz.class_id }),
+        }).catch(() => null);
+        if (n) notifs.push(n);
       }
+      for (const pid of parentIds) {
+        const n = await insertAndReturn(db, 'notifications', {
+          user_id: pid,
+          type: 'quiz',
+          title: 'برگزاری آزمون فرزند شما: ' + quiz.title,
+          body: customMessage || `آزمون آنلاین "${quiz.title}" در کلاس ${quiz.class_name || ''} فعال شد (مدت: ${quiz.duration_minutes} دقیقه)`,
+          data: JSON.stringify({ quiz_id: quiz.id, class_id: quiz.class_id }),
+        }).catch(() => null);
+        if (n) notifs.push(n);
+      }
+      emitNotifications(notifs);
     } catch (e) {
       console.warn('Error sending quiz notifications:', e.message);
     }
@@ -291,6 +371,15 @@ class QuizService {
         console.warn('Could not create announcement for quiz:', annErr.message);
       }
     }
+
+    const payload = { quiz_id: quizId, class_id: quiz.class_id, title: quiz.title };
+    emitToClassFeed(quiz.class_id, 'quiz:shared', payload);
+    emitToUsers([...studentIds, ...parentIds], 'quiz:shared', payload);
+    if (announcement) {
+      emitToClassFeed(quiz.class_id, 'announcement:new', { announcement_id: announcement.id, class_id: quiz.class_id, title: announcement.title });
+      emitToUsers([...studentIds, ...parentIds], 'announcement:new', { announcement_id: announcement.id, class_id: quiz.class_id, title: announcement.title });
+    }
+    if (schoolId) emitToSchoolAdmins(schoolId, 'quiz:shared', payload);
 
     return {
       quizId,
@@ -429,15 +518,49 @@ class QuizService {
         .where({ quiz_id: quizId, student_id: studentId })
         .first();
 
-      if (currentAttempt) {
-        return updateAndReturn(db, 'quiz_attempts', { id: currentAttempt.id }, payload);
-      }
+      const savedAttempt = currentAttempt
+        ? await updateAndReturn(db, 'quiz_attempts', { id: currentAttempt.id }, payload)
+        : await insertAndReturn(db, 'quiz_attempts', {
+            quiz_id: quizId,
+            student_id: studentId,
+            ...payload,
+          });
 
-      return insertAndReturn(db, 'quiz_attempts', {
-        quiz_id: quizId,
-        student_id: studentId,
-        ...payload,
-      });
+      try {
+        const cls = await db('classes').where({ id: quiz.class_id }).first('school_id', 'name');
+        const schoolId = cls?.school_id || currentUser?.school_id || null;
+        const teacherIds = await getClassTeacherIds(quiz.class_id, schoolId);
+        const { allParentIds: parentIds } = await getStudentParentIds([studentId], schoolId);
+        const studentName = currentUser?.display_name || (await db('users').where({ id: studentId }).first('display_name'))?.display_name || 'دانش‌آموز';
+        const notifs = [];
+        for (const tid of teacherIds) {
+          const n = await insertAndReturn(db, 'notifications', {
+            user_id: tid,
+            type: 'quiz',
+            title: 'ثبت پاسخنامه آزمون',
+            body: `${studentName} در آزمون «${quiz.title}» شرکت کرد (نمره: ${payload.score}/${totalPoints})`,
+            data: JSON.stringify({ quiz_id: quizId, class_id: quiz.class_id, student_id: studentId, score: payload.score }),
+          }).catch(() => null);
+          if (n) notifs.push(n);
+        }
+        for (const pid of parentIds) {
+          const n = await insertAndReturn(db, 'notifications', {
+            user_id: pid,
+            type: 'quiz',
+            title: 'نتیجه آزمون فرزند شما',
+            body: `نمره ${studentName} در آزمون «${quiz.title}»: ${payload.score} از ${totalPoints}`,
+            data: JSON.stringify({ quiz_id: quizId, class_id: quiz.class_id, student_id: studentId, score: payload.score }),
+          }).catch(() => null);
+          if (n) notifs.push(n);
+        }
+        emitNotifications(notifs);
+        const evPayload = { quiz_id: quizId, class_id: quiz.class_id, student_id: studentId, score: payload.score };
+        emitToUsers([...teacherIds, ...parentIds, studentId], 'quiz:submitted', evPayload);
+        emitToClassFeed(quiz.class_id, 'quiz:submitted', evPayload);
+        if (schoolId) emitToSchoolAdmins(schoolId, 'quiz:submitted', evPayload);
+      } catch (_e) {}
+
+      return savedAttempt;
     } else {
       const diagnostic = {
         is_file_exam: true,
@@ -459,15 +582,39 @@ class QuizService {
         .where({ quiz_id: quizId, student_id: studentId })
         .first();
 
-      if (currentAttempt) {
-        return updateAndReturn(db, 'quiz_attempts', { id: currentAttempt.id }, payload);
-      }
+      const savedAttempt = currentAttempt
+        ? await updateAndReturn(db, 'quiz_attempts', { id: currentAttempt.id }, payload)
+        : await insertAndReturn(db, 'quiz_attempts', {
+            quiz_id: quizId,
+            student_id: studentId,
+            ...payload,
+          });
 
-      return insertAndReturn(db, 'quiz_attempts', {
-        quiz_id: quizId,
-        student_id: studentId,
-        ...payload,
-      });
+      try {
+        const cls = await db('classes').where({ id: quiz.class_id }).first('school_id', 'name');
+        const schoolId = cls?.school_id || currentUser?.school_id || null;
+        const teacherIds = await getClassTeacherIds(quiz.class_id, schoolId);
+        const { allParentIds: parentIds } = await getStudentParentIds([studentId], schoolId);
+        const studentName = currentUser?.display_name || (await db('users').where({ id: studentId }).first('display_name'))?.display_name || 'دانش‌آموز';
+        const notifs = [];
+        for (const tid of teacherIds) {
+          const n = await insertAndReturn(db, 'notifications', {
+            user_id: tid,
+            type: 'quiz',
+            title: 'دریافت پاسخنامه تشریحی/فایل آزمون',
+            body: `${studentName} پاسخنامه آزمون «${quiz.title}» را ارسال کرد`,
+            data: JSON.stringify({ quiz_id: quizId, class_id: quiz.class_id, student_id: studentId }),
+          }).catch(() => null);
+          if (n) notifs.push(n);
+        }
+        emitNotifications(notifs);
+        const evPayload = { quiz_id: quizId, class_id: quiz.class_id, student_id: studentId };
+        emitToUsers([...teacherIds, ...parentIds, studentId], 'quiz:submitted', evPayload);
+        emitToClassFeed(quiz.class_id, 'quiz:submitted', evPayload);
+        if (schoolId) emitToSchoolAdmins(schoolId, 'quiz:submitted', evPayload);
+      } catch (_e) {}
+
+      return savedAttempt;
     }
   }
 }

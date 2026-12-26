@@ -15,6 +15,15 @@ const {
   buildRosterGroupSnapshot,
   parseRosterGroupRow,
 } = require('../../utils/classRosterHelper');
+const { getParentChildIds, getStudentParentIds } = require('../../utils/parentLinkHelper');
+const {
+  emitToUsers,
+  emitToClassFeed,
+  emitToSchool,
+  emitToSchoolAdmins,
+  emitNotifications,
+  refreshUserRooms,
+} = require('../../utils/realtime');
 
 function sanitizeClassSecrets(cls) {
   if (!cls) return cls;
@@ -85,6 +94,12 @@ class ClassService {
     }
 
     await this.syncClassRosterGroup(cls.id);
+    try {
+      await refreshUserRooms([validTeacherId, actor.id]);
+      const payload = { class_id: cls.id, name: cls.name, teacher_id: validTeacherId };
+      emitToUsers([validTeacherId, actor.id], 'class:updated', payload);
+      if (effectiveSchoolId) emitToSchoolAdmins(effectiveSchoolId, 'class:updated', payload);
+    } catch (_e) {}
     return sanitizeClassSecrets(cls);
   }
 
@@ -127,6 +142,12 @@ class ClassService {
       .first();
 
     await this.syncClassRosterGroup(classId);
+    try {
+      await refreshUserRooms([cls.teacher_id, validTeacherId]);
+      const payload = { class_id: classId, teacher_id: validTeacherId };
+      emitToClassFeed(classId, 'class:updated', payload);
+      if (cls.school_id) emitToSchoolAdmins(cls.school_id, 'class:updated', payload);
+    } catch (_e) {}
     return sanitizeClassSecrets(updatedCls);
   }
 
@@ -135,7 +156,9 @@ class ClassService {
     const classIds = classesList.map((c) => c.id);
     const counts = await db('class_members')
       .whereIn('class_id', classIds)
-      .andWhere({ role: 'student' })
+      .andWhere(function () {
+        this.where('role', 'student').orWhereNull('role');
+      })
       .groupBy('class_id')
       .select('class_id')
       .count('id as count');
@@ -192,18 +215,27 @@ class ClassService {
     }
 
     if (role === 'parent') {
-      let query = db('parent_student_links')
-        .join('class_members', 'class_members.user_id', 'parent_student_links.student_id')
+      const childIds = await getParentChildIds(user || userId, userSchoolId);
+      if (childIds.length === 0) return [];
+
+      let query = db('class_members')
         .join('classes', 'classes.id', 'class_members.class_id')
-        .join('users', 'users.id', 'parent_student_links.student_id')
-        .where({ 'parent_student_links.parent_id': userId, 'classes.is_active': true });
+        .join('users', 'users.id', 'class_members.user_id')
+        .leftJoin('users as teachers', 'classes.teacher_id', 'teachers.id')
+        .whereIn('class_members.user_id', childIds)
+        .andWhere({ 'classes.is_active': true });
 
       if (userSchoolId) {
         query = query.andWhere('classes.school_id', userSchoolId);
       }
 
       const results = await query
-        .select('classes.*', 'users.display_name as student_name', 'users.id as student_id')
+        .select(
+          'classes.*',
+          'teachers.display_name as teacher_name',
+          'users.display_name as student_name',
+          'users.id as student_id'
+        )
         .orderBy('classes.created_at', 'desc');
       await this.attachStudentCounts(results);
       return results.map(sanitizeClassSecrets);
@@ -227,22 +259,47 @@ class ClassService {
 
   async getParentChildren(parentId) {
     const parentUser = await db('users').where({ id: parentId }).first();
-    let query = db('parent_student_links')
-      .join('users', 'users.id', 'parent_student_links.student_id')
-      .where({ 'parent_student_links.parent_id': parentId });
+    if (!parentUser) return [];
 
-    if (parentUser?.school_id) {
-      query = query.andWhere('users.school_id', parentUser.school_id);
+    const childIds = await getParentChildIds(parentUser, parentUser.school_id);
+    if (childIds.length === 0) return [];
+
+    let childrenQuery = db('users')
+      .whereIn('id', childIds)
+      .select('id', 'display_name', 'student_code', 'department', 'avatar_url', 'school_id');
+    if (parentUser.school_id) {
+      childrenQuery = childrenQuery.andWhere('school_id', parentUser.school_id);
     }
+    const children = await childrenQuery;
 
-    return query.select(
-      'users.id',
-      'users.display_name',
-      'users.student_code',
-      'users.department',
-      'users.avatar_url',
-      'parent_student_links.relation'
-    );
+    const relationMap = new Map();
+    try {
+      const pRows = await db('parents')
+        .where({ user_id: parentId, school_id: parentUser.school_id })
+        .select('student_user_id', 'relation');
+      for (const r of pRows) {
+        if (r.student_user_id && r.relation) relationMap.set(String(r.student_user_id), r.relation);
+      }
+    } catch (_e) {}
+    try {
+      const lRows = await db('parent_student_links')
+        .where({ parent_id: parentId })
+        .select('student_id', 'relation');
+      for (const r of lRows) {
+        if (r.student_id && r.relation && !relationMap.has(String(r.student_id))) {
+          relationMap.set(String(r.student_id), r.relation);
+        }
+      }
+    } catch (_e) {}
+
+    return children.map((c) => ({
+      id: c.id,
+      display_name: c.display_name,
+      student_code: c.student_code,
+      department: c.department,
+      avatar_url: c.avatar_url,
+      relation: relationMap.get(String(c.id)) || 'ولی',
+    }));
   }
 
   async getClassById(classId) {
@@ -294,6 +351,23 @@ class ClassService {
     }
 
     await this.syncClassRosterGroup(cls.id);
+    try {
+      await refreshUserRooms([actor.id]);
+      const { allParentIds: parentIds } = await getStudentParentIds([actor.id], cls.school_id);
+      if (parentIds.length > 0) await refreshUserRooms(parentIds);
+      const teacherNotif = await insertAndReturn(db, 'notifications', {
+        user_id: cls.teacher_id,
+        type: 'class',
+        title: 'عضویت جدید در کلاس',
+        body: `${actor.display_name || 'کاربر جدید'} با کد کلاس به «${cls.name}» پیوست`,
+        data: JSON.stringify({ class_id: cls.id, user_id: actor.id }),
+      }).catch(() => null);
+      if (teacherNotif) emitNotifications(teacherNotif);
+      const payload = { class_id: cls.id, user_id: actor.id };
+      emitToUsers([actor.id, cls.teacher_id, ...parentIds], 'class:member_added', payload);
+      emitToClassFeed(cls.id, 'class:roster_updated', payload);
+      if (cls.school_id) emitToSchoolAdmins(cls.school_id, 'class:roster_updated', payload);
+    } catch (_e) {}
     return sanitizeClassSecrets(cls);
   }
 
@@ -343,8 +417,14 @@ class ClassService {
       await trx('announcements').where({ class_id: classId }).del();
       await trx('invite_links').where({ class_id: classId }).del();
       await trx('messages').where({ class_id: classId }).del();
+      try { await trx('class_roster_groups').where({ class_id: classId }).del(); } catch (_e) {}
       await trx('classes').where({ id: classId }).del();
     });
+    try {
+      const payload = { class_id: classId };
+      emitToClassFeed(classId, 'class:deleted', payload);
+      if (cls.school_id) emitToSchool(cls.school_id, 'class:deleted', payload);
+    } catch (_e) {}
     return sanitizeClassSecrets(cls);
   }
 
@@ -873,6 +953,25 @@ class ClassService {
     }
 
     await this.syncClassRosterGroup(cls.id);
+    try {
+      if (targetStudentId) {
+        await refreshUserRooms([targetStudentId]);
+        const { allParentIds: parentIds } = await getStudentParentIds([targetStudentId], cls.school_id);
+        if (parentIds.length > 0) await refreshUserRooms(parentIds);
+        const sn = await insertAndReturn(db, 'notifications', {
+          user_id: targetStudentId,
+          type: 'class',
+          title: 'ثبت‌نام در کلاس جدید',
+          body: `شما به کلاس «${cls.name}» اضافه شدید`,
+          data: JSON.stringify({ class_id: cls.id }),
+        }).catch(() => null);
+        if (sn) emitNotifications(sn);
+        const payload = { class_id: cls.id, user_id: targetStudentId };
+        emitToUsers([targetStudentId, ...parentIds, cls.teacher_id], 'class:member_added', payload);
+        emitToClassFeed(cls.id, 'class:roster_updated', payload);
+        if (cls.school_id) emitToSchoolAdmins(cls.school_id, 'class:roster_updated', payload);
+      }
+    } catch (_e) {}
 
     const enrolled = await db('users').where({ id: targetStudentId }).first();
     if (enrolled) delete enrolled.password_hash;
@@ -1001,6 +1100,17 @@ class ClassService {
     }
 
     await this.syncClassRosterGroup(classId);
+    try {
+      const addedIds = addedStudents.map((s) => s.id).filter(Boolean);
+      if (addedIds.length > 0) {
+        await refreshUserRooms(addedIds);
+        const { allParentIds: parentIds } = await getStudentParentIds(addedIds, cls.school_id);
+        if (parentIds.length > 0) await refreshUserRooms(parentIds);
+        emitToUsers([...addedIds, ...parentIds, cls.teacher_id], 'class:roster_updated', { class_id: classId });
+      }
+      emitToClassFeed(classId, 'class:roster_updated', { class_id: classId });
+      if (cls.school_id) emitToSchoolAdmins(cls.school_id, 'class:roster_updated', { class_id: classId });
+    } catch (_e) {}
 
     return {
       added_count: addedStudents.length,
@@ -1009,11 +1119,20 @@ class ClassService {
   }
 
   async removeStudentFromClass(classId, studentId, actor) {
-    await assertOwnsClass(actor, classId);
+    const cls = await assertOwnsClass(actor, classId);
     await db('class_members')
       .where({ class_id: classId, user_id: studentId })
       .del();
     await this.syncClassRosterGroup(classId);
+    try {
+      await refreshUserRooms([studentId]);
+      const { allParentIds: parentIds } = await getStudentParentIds([studentId], cls.school_id);
+      if (parentIds.length > 0) await refreshUserRooms(parentIds);
+      const payload = { class_id: classId, user_id: studentId };
+      emitToUsers([studentId, ...parentIds, cls.teacher_id], 'class:member_removed', payload);
+      emitToClassFeed(classId, 'class:roster_updated', payload);
+      if (cls.school_id) emitToSchoolAdmins(cls.school_id, 'class:roster_updated', payload);
+    } catch (_e) {}
     return { success: true, message: 'دانش‌آموز از کلاس حذف شد' };
   }
 

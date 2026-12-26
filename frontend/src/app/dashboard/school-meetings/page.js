@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { io } from 'socket.io-client';
+import { getSocket } from '@/lib/socket';
 import toast from 'react-hot-toast';
 import {
   HiOutlineVideoCamera,
@@ -116,34 +116,34 @@ export default function SchoolMeetingsPage() {
     fetchItems();
   }, [fetchItems]);
 
-  // Real-time Socket listener so teachers see live webinar start/end & notices instantly
+  // Real-time Socket listener reusing shared singleton socket (no duplicate connections)
   useEffect(() => {
-    const socketBaseUrl = getApiBaseUrl().replace(/\/api\/v1\/?$/, '');
     const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : '';
     if (!token) return undefined;
 
-    const socket = io(socketBaseUrl, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-    });
+    const socket = getSocket();
 
-    socket.on('school_webinar_started', ({ session }) => {
+    const onStarted = ({ session }) => {
       if (session) {
         setActiveWebinar(session);
         toast.success(`وبینار زنده «${session.title}» توسط مدیر مدرسه آغاز شد!`);
       }
-    });
-
-    socket.on('school_webinar_ended', () => {
+    };
+    const onEnded = () => {
       setActiveWebinar(null);
-    });
-
-    socket.on('school_notice_updated', () => {
+    };
+    const onNotice = () => {
       fetchNotices();
-    });
+    };
+
+    socket.on('school_webinar_started', onStarted);
+    socket.on('school_webinar_ended', onEnded);
+    socket.on('school_notice_updated', onNotice);
 
     return () => {
-      socket.disconnect();
+      socket.off('school_webinar_started', onStarted);
+      socket.off('school_webinar_ended', onEnded);
+      socket.off('school_notice_updated', onNotice);
     };
   }, [fetchNotices]);
 

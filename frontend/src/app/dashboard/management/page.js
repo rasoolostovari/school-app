@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineBuildingOffice2,
@@ -199,6 +200,30 @@ export default function ManagementDashboardPage() {
       setLoading(false);
     });
   }, [user]);
+
+  useRealtimeSync(
+    ['school:member_updated', 'school:directive_updated', 'class:updated', 'class:deleted', 'class:roster_updated', 'socket:reconnected'],
+    () => {
+      Promise.allSettled([
+        api.get('/school/members'),
+        api.get('/classes'),
+        api.get('/school/directives'),
+      ]).then(([membersRes, classesRes, directivesRes]) => {
+        if (membersRes.status === 'fulfilled' && membersRes.value?.data?.data) {
+          const { teachers: dbTeachers, students: dbStudents } = membersRes.value.data.data;
+          if (Array.isArray(dbTeachers)) setTeachers(dbTeachers);
+          if (Array.isArray(dbStudents)) setStudents(dbStudents);
+        }
+        if (classesRes.status === 'fulfilled' && Array.isArray(classesRes.value?.data?.data?.classes)) {
+          setClassesList(classesRes.value.data.data.classes);
+        }
+        if (directivesRes.status === 'fulfilled' && Array.isArray(directivesRes.value?.data?.data?.directives)) {
+          setSentDirectives(directivesRes.value.data.data.directives);
+        }
+      }).catch(() => {});
+    },
+    350
+  );
 
   // Open / Visit School Website
   const handleOpenSchoolWebsite = () => {

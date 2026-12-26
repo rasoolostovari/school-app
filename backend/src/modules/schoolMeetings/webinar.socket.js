@@ -40,7 +40,7 @@ function registerSchoolWebinarSocket(io, socket, authUser) {
     const participant = {
       socketId: socket.id,
       userId: authUser.id,
-      fullName: authUser.full_name || authUser.username || 'کاربر',
+      fullName: authUser.display_name || authUser.full_name || authUser.username || 'کاربر',
       role,
       isHost,
       micOn: true,
@@ -108,7 +108,7 @@ function registerSchoolWebinarSocket(io, socket, authUser) {
     const message = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       senderId: authUser.id,
-      senderName: authUser.full_name || authUser.username || 'کاربر',
+      senderName: authUser.display_name || authUser.full_name || authUser.username || 'کاربر',
       senderRole: role,
       isHost,
       text: cleanText,

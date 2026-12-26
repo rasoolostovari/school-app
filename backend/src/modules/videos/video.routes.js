@@ -17,6 +17,8 @@ const {
   resolveSafeUploadPath,
   ADMIN_ROLES,
 } = require('../../utils/videoAccessHelper');
+const { getParentChildIds, getStudentParentIds, getClassStudentIds } = require('../../utils/parentLinkHelper');
+const { emitToUsers, emitToClassFeed, emitToSchoolAdmins, emitNotifications } = require('../../utils/realtime');
 
 const router = express.Router();
 router.use(authenticate);
@@ -274,10 +276,19 @@ async function getStudentAccessContext(user) {
     return { enrolledClassIds, linkedTeacherIds, studentGrades };
   }
 
-  // 1. Enrolled classes from class_members
+  let targetUserIds = [user.id];
+  if (role === 'parent') {
+    const childIds = await getParentChildIds(user, user.school_id);
+    if (childIds.length === 0) {
+      return { enrolledClassIds, linkedTeacherIds, studentGrades };
+    }
+    targetUserIds = childIds;
+  }
+
+  // 1. Enrolled classes from class_members (for student or parent's linked children)
   const memberships = await db('class_members')
     .leftJoin('classes', 'class_members.class_id', 'classes.id')
-    .where('class_members.user_id', user.id)
+    .whereIn('class_members.user_id', targetUserIds)
     .select('class_members.class_id', 'classes.teacher_id', 'classes.grade');
 
   for (const row of memberships) {
@@ -293,7 +304,7 @@ async function getStudentAccessContext(user) {
     const studentCol = colInfo.student_user_id ? 'student_user_id' : 'student_id';
     const teacherCol = colInfo.teacher_user_id ? 'teacher_user_id' : 'teacher_id';
     const links = await db('student_teacher_links')
-      .where(studentCol, user.id)
+      .whereIn(studentCol, targetUserIds)
       .select(teacherCol);
     for (const l of links) {
       const tid = l[teacherCol];
@@ -304,9 +315,11 @@ async function getStudentAccessContext(user) {
   // 3. Student's grade from students table (if table exists)
   const hasStudents = await db.schema.hasTable('students');
   if (hasStudents) {
-    const studentRow = await db('students').where({ user_id: user.id }).first('grade');
-    if (studentRow && studentRow.grade) {
-      studentGrades.add(normalizeGrade(studentRow.grade));
+    const studentRows = await db('students').whereIn('user_id', targetUserIds).select('grade');
+    for (const studentRow of studentRows) {
+      if (studentRow && studentRow.grade) {
+        studentGrades.add(normalizeGrade(studentRow.grade));
+      }
     }
   }
 
@@ -1257,6 +1270,40 @@ router.post('/', authorize('teacher', 'admin', 'manager', 'school_admin'), uploa
     const created = await db('videos').where({ id: videoId }).first();
     const [hydrated] = await hydrateVideos([created]);
 
+    try {
+      const schoolId = req.user.school_id || null;
+      const studentSet = new Set();
+      for (const cid of classIds) {
+        const sIds = await getClassStudentIds(cid, schoolId);
+        sIds.forEach((sid) => studentSet.add(sid));
+        emitToClassFeed(cid, 'video:created', { video_id: videoId, class_id: cid, title });
+      }
+      const studentIds = Array.from(studentSet);
+      const { allParentIds: parentIds } = await getStudentParentIds(studentIds, schoolId);
+      const notifyIds = targetAudience === 'parents'
+        ? parentIds
+        : targetAudience === 'students'
+          ? studentIds
+          : Array.from(new Set([...studentIds, ...parentIds]));
+      if (notifyIds.length > 0) {
+        const nowIso = new Date().toISOString();
+        const notifRows = notifyIds.map((uid) => ({
+          id: uuidv4(),
+          user_id: uid,
+          type: 'video',
+          title: `ویدیوی آموزشی جدید: ${title}`,
+          body: `ویدیوی «${title}» در بخش محتوای آموزشی منتشر شد`,
+          data: JSON.stringify({ video_id: videoId, class_ids: classIds }),
+          is_read: false,
+          created_at: nowIso,
+        }));
+        await db('notifications').insert(notifRows).catch(() => {});
+        emitNotifications(notifRows);
+      }
+      emitToUsers(notifyIds, 'video:created', { video_id: videoId, title });
+      if (schoolId) emitToSchoolAdmins(schoolId, 'video:created', { video_id: videoId, title });
+    } catch (_e) {}
+
     res.status(201).json({ success: true, data: { video: hydrated } });
   } catch (err) {
     next(err);
@@ -1319,6 +1366,12 @@ router.patch('/:id/folder', authorize('teacher', 'admin', 'manager', 'school_adm
 
     const updated = await db('videos').where({ id: video.id }).first();
     const [hydrated] = await hydrateVideos([updated]);
+    try {
+      const targetCids = parseJsonArray(updated?.target_class_ids);
+      if (updated?.class_id && !targetCids.includes(updated.class_id)) targetCids.push(updated.class_id);
+      for (const cid of targetCids) emitToClassFeed(cid, 'video:updated', { video_id: video.id });
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:updated', { video_id: video.id });
+    } catch (_e) {}
     res.json({ success: true, data: { video: hydrated } });
   } catch (err) {
     next(err);
@@ -1375,6 +1428,12 @@ router.put('/:id/folders', authorize('teacher', 'admin', 'manager', 'school_admi
 
     const updated = await db('videos').where({ id: video.id }).first();
     const [hydrated] = await hydrateVideos([updated]);
+    try {
+      const targetCids = parseJsonArray(updated?.target_class_ids);
+      if (updated?.class_id && !targetCids.includes(updated.class_id)) targetCids.push(updated.class_id);
+      for (const cid of targetCids) emitToClassFeed(cid, 'video:updated', { video_id: video.id });
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:updated', { video_id: video.id });
+    } catch (_e) {}
     res.json({ success: true, data: { video: hydrated } });
   } catch (err) {
     next(err);
@@ -1413,6 +1472,12 @@ router.put('/:id/classes', authorize('teacher', 'admin', 'manager', 'school_admi
 
     const updated = await db('videos').where({ id: video.id }).first();
     const [hydrated] = await hydrateVideos([updated]);
+    try {
+      const targetCids = parseJsonArray(updated?.target_class_ids);
+      if (updated?.class_id && !targetCids.includes(updated.class_id)) targetCids.push(updated.class_id);
+      for (const cid of targetCids) emitToClassFeed(cid, 'video:updated', { video_id: video.id });
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:updated', { video_id: video.id });
+    } catch (_e) {}
     res.json({ success: true, data: { video: hydrated } });
   } catch (err) {
     next(err);
@@ -1433,6 +1498,12 @@ router.put('/:id/audience', authorize('teacher', 'admin', 'manager', 'school_adm
     });
     const updated = await db('videos').where({ id: video.id }).first();
     const [hydrated] = await hydrateVideos([updated]);
+    try {
+      const targetCids = parseJsonArray(updated?.target_class_ids);
+      if (updated?.class_id && !targetCids.includes(updated.class_id)) targetCids.push(updated.class_id);
+      for (const cid of targetCids) emitToClassFeed(cid, 'video:updated', { video_id: video.id });
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:updated', { video_id: video.id });
+    } catch (_e) {}
     res.json({ success: true, data: { video: hydrated } });
   } catch (err) {
     next(err);
@@ -1562,6 +1633,12 @@ router.delete('/:id/pdf/:pdfId', authorize('teacher', 'admin', 'manager', 'schoo
 
     const updated = await db('videos').where({ id: video.id }).first();
     const [hydrated] = await hydrateVideos([updated]);
+    try {
+      const targetCids = parseJsonArray(updated?.target_class_ids);
+      if (updated?.class_id && !targetCids.includes(updated.class_id)) targetCids.push(updated.class_id);
+      for (const cid of targetCids) emitToClassFeed(cid, 'video:updated', { video_id: video.id });
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:updated', { video_id: video.id });
+    } catch (_e) {}
     res.json({ success: true, data: { video: hydrated } });
   } catch (err) {
     next(err);
@@ -1611,6 +1688,11 @@ router.delete('/:id', authorize('teacher', 'admin', 'manager', 'school_admin'), 
     for (const q of variants) safeUnlinkUpload(q.url);
 
     await db('videos').where({ id: video.id }).del();
+
+    try {
+      if (req.user.school_id) emitToSchoolAdmins(req.user.school_id, 'video:deleted', { video_id: video.id });
+      if (video.class_id) emitToClassFeed(video.class_id, 'video:deleted', { video_id: video.id });
+    } catch (_e) {}
 
     res.json({ success: true, message: 'ویدیو با موفقیت حذف شد.' });
   } catch (err) {

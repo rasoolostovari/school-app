@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuthStore } from '@/stores/authStore';
 import api from '@/lib/api';
+import { useRealtimeSync } from '@/lib/useRealtimeSync';
 import BrandLogo from '@/components/ui/BrandLogo';
 import {
   HiOutlineHome,
@@ -146,30 +147,27 @@ export default function Sidebar({ isOpen, onClose }) {
     setNavigatingHref(null);
   }, [pathname]);
 
-  useEffect(() => {
+  const fetchUnreadCounts = useCallback(async () => {
     if (!user) return;
-    let isMounted = true;
+    try {
+      const res = await api.get('/messages/conversations');
+      const rawData = res.data?.data;
+      const convs = Array.isArray(rawData) ? rawData : (rawData?.conversations || []);
+      const totalDirectUnread = convs.reduce((acc, c) => acc + (Number(c.unread_count ?? c.unreadCount) || 0), 0);
+      setUnreadMessagesCount(totalDirectUnread);
+    } catch {
+      // Silently ignore background polling errors
+    }
+  }, [user]);
 
-    const fetchUnreadCounts = async () => {
-      try {
-        const res = await api.get('/messages/conversations');
-        if (!isMounted) return;
-        const rawData = res.data?.data;
-        const convs = Array.isArray(rawData) ? rawData : (rawData?.conversations || []);
-        const totalDirectUnread = convs.reduce((acc, c) => acc + (Number(c.unread_count ?? c.unreadCount) || 0), 0);
-        setUnreadMessagesCount(totalDirectUnread);
-      } catch {
-        // Silently ignore background polling errors
-      }
-    };
-
+  useEffect(() => {
+    if (!user) return undefined;
     fetchUnreadCounts();
-    const interval = setInterval(fetchUnreadCounts, 15000);
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, [user, pathname]);
+    const interval = setInterval(fetchUnreadCounts, 30000);
+    return () => clearInterval(interval);
+  }, [user, pathname, fetchUnreadCounts]);
+
+  useRealtimeSync(['message:new', 'message:deleted', 'group:message:new', 'socket:reconnected'], fetchUnreadCounts, 250);
 
   const normalizedRole =
     ['manager', 'principal', 'school_admin'].includes(user?.role)

@@ -44,7 +44,9 @@ router.get('/overview', authorize('admin', 'manager', 'teacher'), async (req, re
     const studentCountsRaw = schoolClassIds.length > 0
       ? await db('class_members')
           .whereIn('class_id', schoolClassIds)
-          .where({ role: 'student' })
+          .andWhere(function () {
+            this.where('role', 'student').orWhereNull('role');
+          })
           .select('class_id')
           .count('id as count')
           .groupBy('class_id')

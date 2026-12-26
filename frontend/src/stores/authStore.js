@@ -1,5 +1,16 @@
 import { create } from 'zustand';
 import api from '@/lib/api';
+import { disconnectSocket } from '@/lib/socket';
+
+function clearAccountCaches() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem('educonnect_classes_cache');
+    localStorage.removeItem('cached_assignments');
+    localStorage.removeItem('cached_user');
+    localStorage.removeItem('school_website_url');
+  } catch {}
+}
 
 function purgeParallelRoleCaches() {
   if (typeof window === 'undefined') return;
@@ -297,6 +308,8 @@ export const useAuthStore = create((set, get) => ({
       school_code: options.school_code || undefined,
     });
     const { user, accessToken, refreshToken } = data.data;
+    disconnectSocket();
+    clearAccountCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -376,6 +389,8 @@ export const useAuthStore = create((set, get) => ({
       resData = data.data;
     }
     const { user, accessToken, refreshToken } = resData;
+    disconnectSocket();
+    clearAccountCaches();
     localStorage.setItem('accessToken', accessToken);
     localStorage.setItem('refreshToken', refreshToken);
     localStorage.setItem('user_profile', JSON.stringify(user));
@@ -405,10 +420,12 @@ export const useAuthStore = create((set, get) => ({
     } catch {
       // Ignore network errors during logout cleanup
     }
+    disconnectSocket();
     if (typeof window !== 'undefined') {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('user_profile');
+      clearAccountCaches();
       purgeParallelRoleCaches();
     }
     set({ user: null, isAuthenticated: false });
@@ -416,10 +433,13 @@ export const useAuthStore = create((set, get) => ({
 
   revokeAllSessions: async () => {
     await api.post('/auth/revoke-sessions');
+    disconnectSocket();
     if (typeof window !== 'undefined') {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('user_profile');
+      clearAccountCaches();
+      purgeParallelRoleCaches();
     }
     set({ user: null, isAuthenticated: false });
   },

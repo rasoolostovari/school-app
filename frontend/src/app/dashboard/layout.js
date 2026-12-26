@@ -8,6 +8,7 @@ import Header from '../../components/layout/Header';
 import MobileBottomNav from '../../components/layout/MobileBottomNav';
 import MandatoryAnnouncementModal from '../../components/announcements/MandatoryAnnouncementModal';
 import AutoUpdateChecker from '../../components/system/AutoUpdateChecker';
+import RealtimeSyncBridge from '../../components/system/RealtimeSyncBridge';
 import BrandLogo from '../../components/ui/BrandLogo';
 import toast, { Toaster, ToastBar } from 'react-hot-toast';
 
@@ -258,6 +259,7 @@ export default function DashboardLayout({ children }) {
         )}
       </Toaster>
       {!isLiveRoom && <MandatoryAnnouncementModal />}
+      <RealtimeSyncBridge />
       <AutoUpdateChecker />
       {!isLiveRoom && (
         <Sidebar

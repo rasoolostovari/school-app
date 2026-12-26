@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import api from '@/lib/api';
+import { useRealtimeSync } from '@/lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineBanknotes,
@@ -100,6 +101,14 @@ export default function FinancePage() {
       fetchLedger(selectedStudentId);
     }
   }, [isStaff, selectedStudentId, fetchLedger]);
+
+  useRealtimeSync(['finance:updated', 'socket:reconnected'], () => {
+    if (isStaff) {
+      if (selectedStudentId) fetchLedger(selectedStudentId);
+    } else {
+      fetchLedger('');
+    }
+  }, 250);
 
   const handlePaySubmit = async (e) => {
     e.preventDefault();

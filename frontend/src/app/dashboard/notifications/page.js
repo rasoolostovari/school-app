@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineBell,
@@ -22,6 +23,8 @@ export default function NotificationsPage() {
   useEffect(() => {
     fetchNotifications();
   }, []);
+
+  useRealtimeSync(['notification:new', 'notification:read', 'notification:read_all', 'socket:reconnected'], fetchNotifications, 250);
 
   const fetchNotifications = async () => {
     setLoading(true);

@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineTicket,
@@ -77,6 +78,13 @@ export default function TicketsPage() {
   useEffect(() => {
     fetchTickets();
   }, []);
+
+  useRealtimeSync(['ticket:updated', 'socket:reconnected'], ({ payload }) => {
+    fetchTickets();
+    if (selectedTicket?.id && (!payload?.ticket_id || String(payload.ticket_id) === String(selectedTicket.id))) {
+      loadTicketThread(selectedTicket.id);
+    }
+  }, 250);
 
   const handleCreateTicket = async (e) => {
     e.preventDefault();

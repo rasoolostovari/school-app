@@ -14,7 +14,7 @@ class QuizController {
 
   async getAll(req, res, next) {
     try {
-      const quizzes = await quizService.getByClass(req.params.classId, req.user.role);
+      const quizzes = await quizService.getByClass(req.params.classId, req.user.role, req.user.id, req.user);
       res.json({ success: true, data: { quizzes } });
     } catch (err) { next(err); }
   }

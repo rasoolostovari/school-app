@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
+import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import {
   HiOutlineMegaphone,
@@ -92,6 +93,12 @@ export default function AnnouncementsPage() {
       fetchTargetingClasses();
     }
   }, [user, isTeacherOrAdmin, fetchAnnouncements, fetchTargetingClasses]);
+
+  useRealtimeSync(
+    ['announcement:new', 'announcement:deleted', 'announcement:acknowledged', 'socket:reconnected'],
+    fetchAnnouncements,
+    250
+  );
 
   const handleOpenCreateModal = () => {
     setForm(INITIAL_FORM);

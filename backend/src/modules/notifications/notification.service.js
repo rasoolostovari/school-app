@@ -1,6 +1,7 @@
 const db = require('../../config/database');
 const { generateId, now, parsePagination, paginatedResponse } = require('../../utils/dbHelpers');
 const { isSchoolAdmin, forbiddenError, notFoundError } = require('../../middleware/auth');
+const { emitToUser, emitToUsers, emitToSchoolAdmins, emitNotifications } = require('../../utils/realtime');
 
 class NotificationService {
   async create({ user_id, title, body, type, priority, reference_id, reference_type, data }) {
@@ -25,7 +26,9 @@ class NotificationService {
       is_read: false,
       created_at: timestamp,
     });
-    return db('notifications').where({ id }).first();
+    const created = await db('notifications').where({ id }).first();
+    emitNotifications(created);
+    return created;
   }
 
   async notifyTeachers({ sender, sender_id, sender_name, teacher_ids, title, body, priority = 'high', category = 'administrative' }) {
@@ -102,6 +105,7 @@ class NotificationService {
 
     const timestamp = now();
     const announcementId = generateId();
+    const createdNotifRows = [];
 
     const authorLabel = isSchoolAdmin(senderUser)
       ? `مدیریت مدرسه (${sender_name || senderUser.display_name || 'مدیر'})`
@@ -149,8 +153,19 @@ class NotificationService {
         for (let i = 0; i < notifRows.length; i += 100) {
           await trx('notifications').insert(notifRows.slice(i, i + 100));
         }
+        createdNotifRows.push(...notifRows);
       }
     });
+
+    emitNotifications(createdNotifRows);
+    const evPayload = {
+      announcement_id: announcementId,
+      target_audience: target_audience || 'all',
+      is_mandatory: Boolean(is_mandatory),
+      title,
+    };
+    if (targetUsers.length > 0) emitToUsers(targetUsers.map((u) => u.id), 'announcement:new', evPayload);
+    emitToSchoolAdmins(senderUser.school_id, 'announcement:new', evPayload);
 
     return {
       announcement_id: announcementId,
@@ -182,12 +197,14 @@ class NotificationService {
     await db('notifications')
       .where({ id: notificationId, user_id: userId })
       .update({ is_read: true });
+    emitToUser(userId, 'notification:read', { notification_id: notificationId });
   }
 
   async markAllAsRead(userId) {
     await db('notifications')
       .where({ user_id: userId, is_read: false })
       .update({ is_read: true });
+    emitToUser(userId, 'notification:read_all', {});
   }
 }
 

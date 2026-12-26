@@ -20,6 +20,7 @@ import {
 import { FaFilePdf } from 'react-icons/fa';
 import useAuthStore from '@/stores/authStore';
 import api from '@/lib/api';
+import { useRealtimeSync } from '@/lib/useRealtimeSync';
 import VideoPlayerModal from '@/components/videos/VideoPlayerModal';
 import FolderModal from '@/components/videos/FolderModal';
 import UploadVideoModal from '@/components/videos/UploadVideoModal';
@@ -109,6 +110,8 @@ export default function VideosPage() {
   const refreshAll = useCallback(async () => {
     await Promise.all([fetchFolders(), fetchVideos()]);
   }, [fetchFolders, fetchVideos]);
+
+  useRealtimeSync(['video:created', 'video:updated', 'video:deleted', 'socket:reconnected'], refreshAll, 300);
 
   const handleDeleteFolder = async (folder, e) => {
     e.stopPropagation();

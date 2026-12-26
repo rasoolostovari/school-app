@@ -25,7 +25,8 @@ class AssignmentController {
       const assignments = await assignmentService.getByClass(
         req.params.classId,
         req.user.id,
-        req.user.role
+        req.user.role,
+        req.user
       );
       res.json({ success: true, data: { assignments } });
     } catch (err) {

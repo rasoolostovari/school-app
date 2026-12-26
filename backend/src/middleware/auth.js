@@ -114,14 +114,15 @@ async function assertOwnsClass(actor, classId, options = {}) {
         .first();
       if (directMember) return classRecord;
 
-      const childInClass = await db('parent_student_links')
-        .join('class_members', 'class_members.user_id', 'parent_student_links.student_id')
-        .where({
-          'parent_student_links.parent_id': actor.id,
-          'class_members.class_id': classId,
-        })
-        .first();
-      if (childInClass) return classRecord;
+      const { getParentChildIds } = require('../utils/parentLinkHelper');
+      const childIds = await getParentChildIds(actor, classRecord.school_id);
+      if (childIds.length > 0) {
+        const childInClass = await db('class_members')
+          .where({ class_id: classId })
+          .whereIn('user_id', childIds)
+          .first();
+        if (childInClass) return classRecord;
+      }
     }
   }
 
