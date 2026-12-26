@@ -575,24 +575,13 @@ function MessagesPageContent() {
     setActiveGroup(null);
     setActivePartner(partnerUser);
 
-    // Retrieve cached messages if available
-    const localChatKey = `school_chat_${user?.id}_${partnerUser.id}`;
-    let cached = [];
-    try {
-      cached = JSON.parse(localStorage.getItem(localChatKey) || '[]');
-    } catch (e) {}
-
     try {
       const res = await api.get(`/messages/conversations/${partnerUser.id}`);
       const serverMsgs = res.data?.data?.messages || [];
-      if (serverMsgs.length > 0) {
-        setMessages(serverMsgs);
-      } else {
-        setMessages(cached);
-      }
+      setMessages(serverMsgs);
     } catch (err) {
-      console.warn('Fallback to local chat for partner:', partnerUser.id);
-      setMessages(cached);
+      setMessages([]);
+      toast.error(err.response?.data?.message || 'خطا در بارگذاری پیام‌ها');
     }
   };
 
@@ -1047,13 +1036,6 @@ function MessagesPageContent() {
       };
       setMessages((prev) => [...prev, optimisticMsg]);
 
-      // Cache locally
-      const localChatKey = `school_chat_${user?.id}_${activePartner.id}`;
-      try {
-        const cached = JSON.parse(localStorage.getItem(localChatKey) || '[]');
-        localStorage.setItem(localChatKey, JSON.stringify([...cached, optimisticMsg]));
-      } catch (e) {}
-
       // Update conversations sidebar list so contact appears at top
       setConversations((prev) => {
         const existingIdx = prev.findIndex((c) => c.user?.id === activePartner.id || c.id === activePartner.id);
@@ -1089,6 +1071,8 @@ function MessagesPageContent() {
         }
         fetchConversations();
       } catch (err) {
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticMsg.id));
+        fetchConversations();
         toast.error(err.response?.data?.message || 'خطا در ارسال پیام');
       } finally {
         setSending(false);

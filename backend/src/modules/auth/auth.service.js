@@ -21,7 +21,7 @@ const {
   emitToClassFeed,
   emitToSchoolAdmins,
 } = require('../../utils/realtime');
-const { getLinkedParentIds } = require('../../utils/parentLinkHelper');
+const { getStudentParentIds } = require('../../utils/parentLinkHelper');
 
 /**
  * Roles an unauthenticated (self-service) request may end up with.
@@ -2367,7 +2367,7 @@ class AuthService {
     });
 
     try {
-      const parentIds = await getLinkedParentIds(studentId);
+      const { allParentIds: parentIds } = await getStudentParentIds([studentId], student.school_id);
       await refreshUserRooms([studentId, ...parentIds]);
       for (const cid of syncedClassIds) {
         emitToClassFeed(cid, 'class:member_added', { class_id: cid, user_id: studentId });

@@ -242,16 +242,24 @@ class StudyPlannerService {
 
     try {
       const studentRow = await db('users').where({ id: studentId }).first('school_id');
-      const { allParentIds } = await getStudentParentIds([studentId], studentRow?.school_id);
-      const classTeachers = await db('class_members as cm')
+      const schoolId = studentRow?.school_id || null;
+      const { allParentIds } = await getStudentParentIds([studentId], schoolId);
+      const classIds = await db('class_members as cm')
         .join('classes as c', 'c.id', 'cm.class_id')
         .where({ 'cm.user_id': studentId })
-        .pluck('c.teacher_id')
+        .modify((qb) => { if (schoolId) qb.andWhere('c.school_id', schoolId); })
+        .pluck('c.id')
         .catch(() => []);
-      const counselors = studentRow?.school_id
-        ? await db('users').where({ school_id: studentRow.school_id, role: 'counselor' }).pluck('id').catch(() => [])
+      const classTeachers = classIds.length > 0
+        ? await db('classes').whereIn('id', classIds).pluck('teacher_id').catch(() => [])
         : [];
-      const recipients = Array.from(new Set([studentId, ...allParentIds, ...classTeachers, ...counselors].filter(Boolean)));
+      const coTeachers = classIds.length > 0
+        ? await db('class_members').whereIn('class_id', classIds).andWhere({ role: 'teacher' }).pluck('user_id').catch(() => [])
+        : [];
+      const counselors = schoolId
+        ? await db('users').where({ school_id: schoolId, role: 'counselor' }).pluck('id').catch(() => [])
+        : [];
+      const recipients = Array.from(new Set([studentId, ...allParentIds, ...classTeachers, ...coTeachers, ...counselors].filter(Boolean)));
       emitToUsers(recipients, 'study_planner:updated', { log_id: log.id, student_id: studentId });
     } catch (_e) {}
 
@@ -285,13 +293,21 @@ class StudyPlannerService {
         data: JSON.stringify({ log_id: logId }),
       }).catch(() => null);
       if (notif) emitNotifications(notif);
-      const { allParentIds } = await getStudentParentIds([updated.student_id], user?.school_id);
-      const classTeachers = await db('class_members as cm')
+      const schoolId = user?.school_id || null;
+      const { allParentIds } = await getStudentParentIds([updated.student_id], schoolId);
+      const classIds = await db('class_members as cm')
         .join('classes as c', 'c.id', 'cm.class_id')
         .where({ 'cm.user_id': updated.student_id })
-        .pluck('c.teacher_id')
+        .modify((qb) => { if (schoolId) qb.andWhere('c.school_id', schoolId); })
+        .pluck('c.id')
         .catch(() => []);
-      const recipients = Array.from(new Set([updated.student_id, advisorId, ...allParentIds, ...classTeachers].filter(Boolean)));
+      const classTeachers = classIds.length > 0
+        ? await db('classes').whereIn('id', classIds).pluck('teacher_id').catch(() => [])
+        : [];
+      const coTeachers = classIds.length > 0
+        ? await db('class_members').whereIn('class_id', classIds).andWhere({ role: 'teacher' }).pluck('user_id').catch(() => [])
+        : [];
+      const recipients = Array.from(new Set([updated.student_id, advisorId, ...allParentIds, ...classTeachers, ...coTeachers].filter(Boolean)));
       emitToUsers(recipients, 'study_planner:updated', { log_id: logId, student_id: updated.student_id });
     }
 

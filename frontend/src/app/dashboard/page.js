@@ -224,7 +224,9 @@ export default function DashboardPage() {
     try {
       const { data } = await api.get('/assignments');
       const list = data.data.assignments || [];
-      const pending = list.filter((a) => (a.submission_count || 0) > (a.graded_count || 0)).length;
+      const pending = isStudent
+        ? list.filter((a) => !a.submission).length
+        : list.filter((a) => (a.submission_count || 0) > (a.graded_count || 0)).length;
       setAssignmentStats({ total: list.length, pending });
     } catch {}
   };
@@ -820,7 +822,7 @@ export default function DashboardPage() {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <h3 style={{ fontSize: '1.0625rem', fontWeight: 800 }}>
-                  {userSettings?.school_name || 'دبیرستان استعدادهای درخشان علامه حلی ۱ (تهران)'}
+                  {userSettings?.school_name || user?.school_name || 'مدرسه ثبت‌شده'}
                 </h3>
                 <span className="badge badge-primary">
                   {userSettings?.grade || user?.department || 'پایه دهم ریاضی'}
@@ -1039,11 +1041,11 @@ export default function DashboardPage() {
                   <HiOutlineCheckCircle />
                 </div>
                 <span className={styles.kpiBadge} style={{ background: '#ecfdf5', color: '#059669' }}>
-                  {classes.length > 0 ? 'ثبت روزانه' : 'در انتظار ثبت'}
+                  ثبت از بخش حضور و غیاب
                 </span>
               </div>
               <div className={styles.kpiValueRow}>
-                <span className={styles.kpiValue}>{classes.length > 0 ? '۱۰۰٪' : '--'}</span>
+                <span className={styles.kpiValue}>--</span>
               </div>
               <span className={styles.kpiLabel}>نرخ حضور و انضباط کلاسی</span>
             </div>
@@ -1079,7 +1081,9 @@ export default function DashboardPage() {
               <div className={styles.kpiValueRow}>
                 <span className={styles.kpiValue}>{classes.length}</span>
               </div>
-              <span className={styles.kpiLabel}>کلاس‌های تحت مدیریت شما</span>
+              <span className={styles.kpiLabel}>
+                {isTeacher || isPrincipalUser ? 'کلاس‌های تحت مدیریت شما' : 'کلاس‌های فعال من'}
+              </span>
             </div>
 
             {/* KPI 4: Class Average */}

@@ -126,7 +126,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  flex: 1;
+  flex: 1 1 200px;
+  min-width: 0;
   max-width: 560px;
 }
 
@@ -325,7 +326,8 @@
 .rightSection {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .dateWidget {
@@ -534,6 +536,44 @@
 
 [data-theme='dark'] .userStatus {
   color: #34d399;
+}
+
+/* ── Compact Desktop / Tablet Landscape Rules (prevent clipping at ~1015px-1280px) ── */
+@media (max-width: 1280px) {
+  .header {
+    padding: env(safe-area-inset-top, 0px) 16px 0 16px;
+    gap: 10px;
+  }
+
+  .dateWidget,
+  .searchKbd,
+  .aiBtnText,
+  .teacherSetupBtnText,
+  .returnAdminBtnText {
+    display: none;
+  }
+
+  .aiBtn,
+  .teacherSetupBtn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+    border-radius: var(--radius-full);
+  }
+
+  .currentSectionBadge {
+    max-width: 130px;
+  }
+
+  .userTexts {
+    display: none;
+  }
+
+  .profilePill {
+    padding: 3px;
+    gap: 0;
+  }
 }
 
 /* ── Mobile Responsive Rules ── */

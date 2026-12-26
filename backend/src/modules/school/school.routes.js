@@ -362,6 +362,21 @@ router.put('/teachers/:id', authorize('admin', 'manager'), async (req, res, next
       .whereIn('role', STAFF_ROLES)
       .update(updatePayload);
 
+    // Mirror profile updates into dedicated `teachers` table when present (migration 020)
+    try {
+      const teacherTableUpdate = {};
+      if (updatePayload.display_name !== undefined) teacherTableUpdate.full_name = updatePayload.display_name;
+      if (updatePayload.phone !== undefined) teacherTableUpdate.phone = updatePayload.phone;
+      if (updatePayload.personnel_code !== undefined) teacherTableUpdate.personnel_code = updatePayload.personnel_code;
+      if (Array.isArray(grades)) teacherTableUpdate.taught_grades = JSON.stringify(nextSettings.taught_grades);
+      if (Object.keys(teacherTableUpdate).length > 0) {
+        teacherTableUpdate.updated_at = db.fn.now();
+        await db('teachers')
+          .where({ user_id: teacherId, school_id: req.user.school_id })
+          .update(teacherTableUpdate);
+      }
+    } catch (_e) {}
+
     const updated = await db('users')
       .where({ id: teacherId, school_id: req.user.school_id })
       .first();

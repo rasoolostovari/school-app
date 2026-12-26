@@ -39,13 +39,13 @@ export default function ManagementDashboardPage() {
 
   // School Identity
   const [schoolData, setSchoolData] = useState({
-    name: 'مجتمع آموزشی هوشمند علامه حلی',
-    code: 'SCH-4821',
+    name: '',
+    code: '',
     username: '',
-    level: 'دوره دوم متوسطه',
+    level: '',
     majors: [],
-    city: 'تهران',
-    principal: 'دکتر تقوی',
+    city: '',
+    principal: '',
     website: '',
   });
 
@@ -111,13 +111,13 @@ export default function ManagementDashboardPage() {
     } catch (_e) {}
 
     // Determine active school info
-    let currentSchoolCode = user?.school_code || parsedUserSettings.school_code || 'SCH-4821';
-    let currentSchoolName = user?.school_name || parsedUserSettings.school_name || 'مجتمع آموزشی هوشمند علامه حلی';
-    let currentSchoolUsername = parsedUserSettings.school_username || user?.username || '';
-    let principalName = parsedUserSettings.principal || user?.display_name || user?.name || 'دکتر تقوی';
-    let schoolLevel = user?.school_level || parsedUserSettings.school_level || 'دوره دوم متوسطه';
+    let currentSchoolCode = user?.school_code || parsedUserSettings.school_code || '';
+    let currentSchoolName = user?.school_name || parsedUserSettings.school_name || '';
+    let currentSchoolUsername = parsedUserSettings.school_username || '';
+    let principalName = parsedUserSettings.principal || user?.display_name || user?.name || '';
+    let schoolLevel = user?.school_level || parsedUserSettings.school_level || '';
     let schoolMajors = Array.isArray(parsedUserSettings.majors) ? parsedUserSettings.majors : [];
-    let schoolCity = user?.city || parsedUserSettings.city || 'تهران';
+    let schoolCity = user?.city || parsedUserSettings.city || '';
 
     setSchoolData({
       name: currentSchoolName,

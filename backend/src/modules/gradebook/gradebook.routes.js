@@ -1730,6 +1730,19 @@ async function handleGetReportCard(req, res, next) {
       ? await db('schools').where({ id: student.school_id }).select('name').first()
       : null;
 
+    const persianParts = new Intl.DateTimeFormat('fa-IR-u-nu-latn', {
+      year: 'numeric',
+      month: 'numeric',
+    }).formatToParts(new Date());
+    const jy = parseInt(persianParts.find((p) => p.type === 'year')?.value || '1405', 10);
+    const jm = parseInt(persianParts.find((p) => p.type === 'month')?.value || '10', 10);
+    const acadStart = jm >= 7 ? jy : jy - 1;
+    const toFaDigits = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+    const currentTerm = jm >= 7 && jm <= 10
+      ? 'نوبت اول'
+      : (jm >= 11 || jm <= 3 ? 'نوبت دوم' : 'دوره تابستانی');
+    const currentAcademicYear = `سال تحصیلی ${toFaDigits(acadStart)} - ${toFaDigits(acadStart + 1)}`;
+
     res.json({
       success: true,
       data: {
@@ -1737,7 +1750,7 @@ async function handleGetReportCard(req, res, next) {
           id: student.id,
           display_name: student.display_name,
           username: student.username || null,
-          student_code: student.student_code || 'STD-140301',
+          student_code: student.student_code || '',
           email: student.email,
           grade: studentProfile?.grade || null,
           department: studentProfile?.grade || student.department || 'دوره دوم متوسطه',
@@ -1753,8 +1766,8 @@ async function handleGetReportCard(req, res, next) {
           total_courses: classes.length,
           passed_courses: reportCards.filter((r) => POSITIVE_REPORT_STATUSES.has(r.status)).length,
           failed_courses: reportCards.filter((r) => NEGATIVE_REPORT_STATUSES.has(r.status)).length,
-          term: 'نوبت اول (دی ماه ۱۴۰۳)',
-          academic_year: 'سال تحصیلی ۱۴۰۳ - ۱۴۰۴',
+          term: currentTerm,
+          academic_year: currentAcademicYear,
           school_name: schoolRow?.name || 'مدرسه هوشمند',
           generated_at: new Date().toLocaleDateString('fa-IR'),
         },

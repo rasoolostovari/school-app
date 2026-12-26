@@ -2468,15 +2468,15 @@ function OfficialReportCardPaperSheet({ reportData }) {
             🎓
           </div>
           <div className={styles.schoolDetails}>
-            <h2>{reportData.summary?.school_name || 'مجتمع آموزشی هوشمند ادیبان'}</h2>
-            <p>جمهوری اسلامی ایران • اداره آموزش و پرورش منطقه یک</p>
+            <h2>{reportData.summary?.school_name || 'مدرسه ثبت‌شده'}</h2>
+            <p>جمهوری اسلامی ایران • سامانه هوشمند ادوکانکت</p>
           </div>
         </div>
 
         <div className={styles.reportCardTitleCenter}>
           <h3>کارنامه تحصیلی و انضباطی</h3>
           <div className={styles.termBadge}>
-            {reportData.summary?.term || 'نوبت اول (دی ماه ۱۴۰۳)'} • {reportData.summary?.academic_year || 'سال تحصیلی ۱۴۰۳ - ۱۴۰۴'}
+            {reportData.summary?.term || 'گزارش تحصیلی جاری'} • {reportData.summary?.academic_year || `سال تحصیلی ${new Date().toLocaleDateString('fa-IR', { year: 'numeric' })}`}
           </div>
         </div>
 
@@ -2957,23 +2957,27 @@ function OfficialReportCardPaperSheet({ reportData }) {
         <div className={styles.signatureBox}>
           <span className={styles.signatureRole}>دبیر راهنما و مدیر پایه</span>
           <div className={styles.signatureLine}>تایید و امضا شد</div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>استاد مهدی رحمانی</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+            {reportData.summary?.advisor_name || 'تایید سیستمی'}
+          </span>
         </div>
 
         <div className={styles.signatureBox}>
           <span className={styles.signatureRole}>مهر رسمی آموزشگاه</span>
           <div className={styles.stampBox}>
-            <span>مجتمع ادیبان</span>
+            <span>{reportData.summary?.school_name || 'مدرسه'}</span>
             <span>تایید رسمی</span>
-            <span>۱۴۰۳</span>
+            <span>{new Date().toLocaleDateString('fa-IR', { year: 'numeric' })}</span>
           </div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>دبیرخانه منطقه یک</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>صدور الکترونیکی</span>
         </div>
 
         <div className={styles.signatureBox}>
-          <span className={styles.signatureRole}>مدیر مجتمع آموزشی</span>
+          <span className={styles.signatureRole}>مدیریت مدرسه</span>
           <div className={styles.signatureLine}>مهر و امضای نهایی</div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>دکتر اصغر رضایی</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+            {reportData.summary?.principal_name || 'مدیریت مجتمع'}
+          </span>
         </div>
       </div>
     </div>

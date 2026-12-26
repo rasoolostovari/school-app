@@ -40,7 +40,8 @@ export default function AttendancePage() {
   const { user } = useAuthStore();
   const isTeacher = user?.role === 'teacher';
   const isStudent = user?.role === 'student';
-  const isAdmin = user?.role === 'admin' || user?.role === 'manager';
+  const isParent = user?.role === 'parent';
+  const isAdmin = user?.role === 'admin' || user?.role === 'manager' || user?.role === 'school_admin' || user?.role === 'principal' || user?.role === 'headmaster';
 
   // Mode: 'management_overview' (حضور و غیاب کل به تفکیک معلمان) | 'class_session' (باکس کلاسی)
   const [activeModeTab, setActiveModeTab] = useState(isAdmin ? 'management_overview' : 'class_session');
@@ -201,6 +202,16 @@ export default function AttendancePage() {
     if (!selectedClassId) return;
     setLoading(true);
     try {
+      if (isParent) {
+        const histRes = await api.get(`/classes/${selectedClassId}/attendance/history`);
+        const sessions = histRes.data?.data?.sessions || [];
+        setHistorySessions(sessions);
+        setActiveSession(sessions.find((s) => s.status === 'active') || null);
+        setReport(null);
+        setStudentRecord(null);
+        return;
+      }
+
       const res = await api.get(`/classes/${selectedClassId}/attendance/sessions`);
       const sessions = res.data.data.sessions || [];
       setHistorySessions(sessions);
@@ -1391,6 +1402,8 @@ export default function AttendancePage() {
               ? 'رویت کل وضعیت حضور و غیاب مدرسه به تفکیک معلمان، دریافت گزارش‌های زنده کلاسی و پیگیری غایبین'
               : isTeacher
               ? 'ایجاد باکس حضور و غیاب ۱۵ دقیقه‌ای (بدون نیاز به کد)، ثبت آنی حاضرین، اشتراک‌گذاری با مدیریت و تفکیک غایبین'
+              : isParent
+              ? 'مشاهده وضعیت حضور و غیاب و سابقه جلسات کلاسی فرزند شما (فقط خواندنی)'
               : 'ثبت حضور با یک کلیک ساده بدون نیاز به وارد کردن هرگونه کد ورود'}
           </p>
         </div>
@@ -1424,7 +1437,7 @@ export default function AttendancePage() {
       </div>
 
       {/* Mode Switcher Tabs for Teachers & Management */}
-      {!isStudent && (
+      {!isStudent && !isParent && (
         <div className={styles.modeTabs} style={{ marginBottom: '22px' }}>
           <button
             type="button"
@@ -1525,6 +1538,56 @@ export default function AttendancePage() {
               <span style={{ fontSize: '0.8125rem' }}>
                 به محض اینکه دبیر باکس ۱۵ دقیقه‌ای را فعال کند، دکمه ثبت حضور در این صفحه ظاهر خواهد شد.
               </span>
+            </div>
+          )}
+        </div>
+      ) : isParent ? (
+        /* ══════════════════════════════════════════════════════════════════
+           PARENT READ-ONLY VIEW (نمای اولیا: سابقه حضور و غیاب فرزند)
+           ══════════════════════════════════════════════════════════════════ */
+        <div className={styles.studentViewBox}>
+          <div style={{ fontSize: '2.75rem' }}>👨‍👩‍👧</div>
+          <h2 style={{ fontSize: '1.45rem', fontWeight: 800 }}>گزارش حضور و غیاب فرزند</h2>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
+            کلاس: <strong>{selectedClass?.name || 'کلاسی انتخاب نشده'}</strong>
+          </p>
+          {historySessions.length === 0 ? (
+            <div className={styles.emptyStateBox} style={{ width: '100%' }}>
+              <HiOutlineClock style={{ fontSize: '2.2rem', opacity: 0.6 }} />
+              <p style={{ fontWeight: 600 }}>هنوز جلسه حضور و غیابی برای این کلاس ثبت نشده است.</p>
+            </div>
+          ) : (
+            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
+              {historySessions.map((sess) => {
+                const st = sess.student_status || 'absent';
+                const label = st === 'present' ? 'حاضر' : st === 'late' ? 'با تاخیر' : st === 'excused' ? 'موجه' : 'غایب';
+                const badgeClass = st === 'present' ? 'badge-success' : st === 'late' || st === 'excused' ? 'badge-warning' : 'badge-danger';
+                return (
+                  <div
+                    key={sess.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      padding: '12px 16px',
+                      borderRadius: '14px',
+                      background: 'var(--bg-card)',
+                      border: '1px solid var(--border-color)',
+                    }}
+                  >
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
+                        {new Date(sess.opens_at || sess.created_at).toLocaleDateString('fa-IR')}
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
+                        {sess.status === 'active' ? 'جلسه در حال برگزاری' : 'جلسه پایان‌یافته'}
+                      </div>
+                    </div>
+                    <span className={`badge ${badgeClass}`}>{label}</span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

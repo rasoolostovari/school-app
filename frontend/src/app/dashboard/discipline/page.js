@@ -274,7 +274,9 @@ export default function DisciplinePage() {
                   required
                 >
                   {students.map((st) => (
-                    <option key={st.id} value={st.id}>{st.display_name} ({st.personnel_or_student_code})</option>
+                    <option key={st.id} value={st.id}>
+                      {st.display_name}{st.student_code || st.personnel_or_student_code ? ` (${st.student_code || st.personnel_or_student_code})` : ''}
+                    </option>
                   ))}
                 </select>
               </div>
