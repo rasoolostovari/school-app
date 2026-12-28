@@ -106,6 +106,7 @@ function initSocket(server, config) {
       credentials: true,
     },
     transports: ['polling', 'websocket'],
+    perMessageDeflate: false,
     maxHttpBufferSize: 2 * 1024 * 1024,
     pingTimeout: 45000,
     pingInterval: 15000,
@@ -165,7 +166,7 @@ function initSocket(server, config) {
         socket.disconnect(true);
         return false;
       }
-      if (Date.now() - (socket.data.lastSessionCheck || 0) < 2000) {
+      if (Date.now() - (socket.data.lastSessionCheck || 0) < 15000) {
         return true;
       }
       const freshUser = await db('users')

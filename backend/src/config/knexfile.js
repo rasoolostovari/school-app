@@ -19,8 +19,11 @@ const sqliteConfig = (filename) => ({
       try {
         db.pragma('journal_mode = WAL');
         db.pragma('synchronous = NORMAL');
-        db.pragma('busy_timeout = 10000');
+        db.pragma('busy_timeout = 15000');
         db.pragma('cache_size = -64000');
+        db.pragma('temp_store = MEMORY');
+        db.pragma('mmap_size = 268435456');
+        db.pragma('wal_autocheckpoint = 1000');
         db.pragma('foreign_keys = ON');
       } catch (e) {
         console.error('Failed to set sqlite pragmas:', e.message);

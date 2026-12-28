@@ -161,12 +161,19 @@ app.get('/api/v1/temp-downloads/:ticket', (req, res) => {
   return stream.pipe(res);
 });
 
+const getRateLimitKey = (req) => {
+  const cfIp = req.headers['cf-connecting-ip'];
+  if (typeof cfIp === 'string' && cfIp.trim()) return cfIp.trim();
+  return req.ip || req.socket?.remoteAddress || 'unknown';
+};
+
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 600,
+  max: 2000,
+  keyGenerator: getRateLimitKey,
   standardHeaders: true,
   legacyHeaders: false,
-  validate: { xForwardedForHeader: false },
+  validate: { xForwardedForHeader: false, trustProxy: false },
   message: {
     success: false,
     message: 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً چند دقیقه صبر کنید.',
@@ -177,10 +184,11 @@ app.use('/api/', limiter);
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: config.nodeEnv === 'test' ? 500 : 30,
+  max: config.nodeEnv === 'test' ? 500 : 120,
+  keyGenerator: getRateLimitKey,
   standardHeaders: true,
   legacyHeaders: false,
-  validate: { xForwardedForHeader: false },
+  validate: { xForwardedForHeader: false, trustProxy: false },
   message: {
     success: false,
     message: 'تعداد تلاش‌های ورود بیش از حد مجاز است. لطفاً ۱۵ دقیقه دیگر تلاش فرمایید.',
@@ -190,10 +198,11 @@ const authLimiter = rateLimit({
 
 const financeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: config.nodeEnv === 'test' ? 500 : 60,
+  max: config.nodeEnv === 'test' ? 500 : 100,
+  keyGenerator: getRateLimitKey,
   standardHeaders: true,
   legacyHeaders: false,
-  validate: { xForwardedForHeader: false },
+  validate: { xForwardedForHeader: false, trustProxy: false },
   message: {
     success: false,
     message: 'تعداد درخواست‌های درگاه پرداخت بیش از حد مجاز است. لطفاً چند دقیقه صبر کنید.',
@@ -621,14 +630,21 @@ app.use('/api/v1/school-meetings', schoolMeetingsRoutes);
 // ── Serve Built Web Frontend (Zero-Rebuild Live Web / PWA Hosting) ──
 const publicWebDir = path.join(__dirname, '..', 'public');
 if (fs.existsSync(publicWebDir)) {
-  const noCacheHtml = (res, filePath) => {
-    if (filePath.endsWith('.html')) {
+  const setStaticCacheHeaders = (res, filePath) => {
+    const normalized = filePath.replace(/\\/g, '/');
+    if (normalized.endsWith('.html')) {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
+    } else if (normalized.includes('/_next/static/')) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    } else if (normalized.includes('/pdfjs/')) {
+      res.setHeader('Cache-Control', 'public, max-age=2592000');
+    } else if (/\.(png|jpg|jpeg|webp|svg|ico|woff2?|ttf)$/i.test(normalized)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
     }
   };
-  app.use(express.static(publicWebDir, { extensions: ['html'], setHeaders: noCacheHtml }));
+  app.use(express.static(publicWebDir, { extensions: ['html'], etag: true, setHeaders: setStaticCacheHeaders }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/') || req.path.startsWith('/socket.io/')) {
       return next();

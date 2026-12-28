@@ -2,11 +2,52 @@ package com.educonnect.schoolapp;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
+import android.view.Window;
+import android.view.WindowManager;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.plugin.WebView;
 
 public class MainActivity extends BridgeActivity {
+
+    private void enableHighRefreshRate() {
+        try {
+            Window window = getWindow();
+            if (window == null) return;
+            Display display = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display = getDisplay();
+            }
+            if (display == null && getWindowManager() != null) {
+                display = getWindowManager().getDefaultDisplay();
+            }
+            if (display == null) return;
+
+            WindowManager.LayoutParams lp = window.getAttributes();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Display.Mode activeMode = display.getMode();
+                Display.Mode[] modes = display.getSupportedModes();
+                Display.Mode bestMode = activeMode;
+                if (modes != null && activeMode != null) {
+                    for (Display.Mode mode : modes) {
+                        boolean sameResolution =
+                            mode.getPhysicalWidth() == activeMode.getPhysicalWidth() &&
+                            mode.getPhysicalHeight() == activeMode.getPhysicalHeight();
+                        if (sameResolution && mode.getRefreshRate() > bestMode.getRefreshRate()) {
+                            bestMode = mode;
+                        }
+                    }
+                }
+                if (bestMode != null && bestMode.getRefreshRate() > 60f) {
+                    lp.preferredDisplayModeId = bestMode.getModeId();
+                    lp.preferredRefreshRate = bestMode.getRefreshRate();
+                    window.setAttributes(lp);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,5 +76,14 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(EduConnectOtaPlugin.class);
         registerPlugin(EduConnectDownloadPlugin.class);
         super.onCreate(savedInstanceState);
+        enableHighRefreshRate();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            enableHighRefreshRate();
+        }
     }
 }
