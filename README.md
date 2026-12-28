@@ -11,7 +11,7 @@
 ![Frontend](https://img.shields.io/badge/frontend-Next.js_16-000000?logo=next.js)
 ![Backend](https://img.shields.io/badge/backend-Node.js_%2B_Express_%2B_Socket.IO-339933?logo=node.js)
 ![Mobile](https://img.shields.io/badge/android-Capacitor_8_(120Hz)-119EFF?logo=android)
-![Tests](https://img.shields.io/badge/tests-214%2F214_passing-10b981)
+![Tests](https://img.shields.io/badge/tests-213%2F213_passing-10b981)
 ![License](https://img.shields.io/badge/license-All_Rights_Reserved-dc2626)
 
 </div>
@@ -52,7 +52,7 @@
 | **Mobile (Android)** | Capacitor 8 + پلاگین‌های بومی Java (`EduConnectOtaPlugin`, `EduConnectDownloadPlugin`, `120Hz Display Mode`) |
 | **Backend (API)** | Node.js (24+ for tests), Express, Socket.IO, Knex.js, Joi, JWT (Access/Refresh + Revocation), Helmet, Compression, Multer |
 | **Database** | SQLite3 (`better-sqlite3` با `WAL`، `mmap_size=256MB`، `busy_timeout=15s` و ایندکس‌های ترکیبی) — آماده مهاجرت به PostgreSQL (`DB_CLIENT=pg`) |
-| **Process & CI** | PM2 (`ecosystem.config.js`), GitHub Actions (`backend-tests.yml` — `214/214` test + static unscoped-query lint) |
+| **Process & CI** | PM2 (`ecosystem.config.js`), GitHub Actions (`backend-tests.yml` — `213/213` test + static unscoped-query lint) |
 
 ---
 
@@ -124,7 +124,7 @@ cd android
 cd backend
 npm test
 ```
-این دستور ابتدا لینتر پرس‌وجوهای بدون اسکوپ (`lint:unscoped`) و سپس کل مجموعه تست‌های Smoke و Security (`214` تست) را روی دیتابیس آزمایشی مجزا اجرا می‌کند.
+این دستور ابتدا لینتر پرس‌وجوهای بدون اسکوپ (`lint:unscoped`) و سپس کل مجموعه تست‌های Smoke و Security (`213` تست) را روی دیتابیس آزمایشی مجزا اجرا می‌کند.
 
 ---
 

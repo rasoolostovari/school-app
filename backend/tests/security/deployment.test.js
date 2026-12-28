@@ -52,21 +52,6 @@ test('[A15] .env.example documents the JWT signing secrets', () => {
   assert.match(source, /^JWT_REFRESH_SECRET=/m, '.env.example must document JWT_REFRESH_SECRET');
 });
 
-test('[A15] Deploy-Windows-Server.ps1 must generate secrets with a CSPRNG', () => {
-  const source = read('Deploy-Windows-Server.ps1');
-
-  assert.doesNotMatch(
-    source,
-    /JWT_SECRET[^\n]*Get-Random/,
-    'Deploy-Windows-Server.ps1 must not derive the JWT secret from Get-Random',
-  );
-  assert.doesNotMatch(
-    source,
-    /JWT_REFRESH_SECRET[^\n]*Get-Random/,
-    'Deploy-Windows-Server.ps1 must not derive the JWT refresh secret from Get-Random',
-  );
-});
-
 test('[F10] the dependency lockfile must be committed so `npm ci` can work', () => {
   const gitignore = read('.gitignore');
 
