@@ -895,7 +895,7 @@ function initSocket(server, config) {
     });
 
     socket.on('webrtc_signal', ({ targetSocketId, signal } = {}) => {
-      if (!allowSocketEvent(50)) return;
+      if (!allowSocketEvent(150)) return;
       if (!currentClassId || !activeClassrooms.has(currentClassId)) return;
       const room = activeClassrooms.get(currentClassId);
       const senderParticipant = room.participants.get(socket.id);

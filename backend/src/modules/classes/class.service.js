@@ -43,15 +43,66 @@ class ClassService {
     return code;
   }
 
+  toAsciiDigits(raw) {
+    return String(raw || '')
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  }
+
   normalizeGradeLabel(rawGrade) {
-    return String(rawGrade || '')
+    return this.toAsciiDigits(rawGrade)
+      .replace(/ي/g, 'ی')
+      .replace(/ك/g, 'ک')
       .replace(/پایه/g, '')
       .replace(/[\u200c\s]+/g, ' ')
       .trim()
       .toLowerCase();
   }
 
-  async createClass(actorOrId, { name, subject, grade, major, school_id, teacher_name, auto_enroll_grade = false }) {
+  extractGradeNumber(rawGrade) {
+    const norm = this.normalizeGradeLabel(rawGrade);
+    if (!norm) return null;
+    const wordMap = [
+      ['دوازدهم', 12],
+      ['یازدهم', 11],
+      ['دهم', 10],
+      ['نهم', 9],
+      ['هشتم', 8],
+      ['هفتم', 7],
+      ['ششم', 6],
+      ['پنجم', 5],
+      ['چهارم', 4],
+      ['سوم', 3],
+      ['دوم', 2],
+      ['اول', 1],
+    ];
+    for (const [word, num] of wordMap) {
+      if (norm.includes(word)) return num;
+    }
+    const digitMatch = norm.match(/\b(1[0-2]|[1-9])\b/);
+    return digitMatch ? parseInt(digitMatch[1], 10) : null;
+  }
+
+  gradesMatch(studentGradeRaw, classGradeRaw) {
+    const sNorm = this.normalizeGradeLabel(studentGradeRaw);
+    const cNorm = this.normalizeGradeLabel(classGradeRaw);
+    if (!sNorm || !cNorm) return false;
+    const sNum = this.extractGradeNumber(sNorm);
+    const cNum = this.extractGradeNumber(cNorm);
+    if (sNum !== null && cNum !== null) {
+      return sNum === cNum;
+    }
+    return sNorm === cNorm || sNorm.includes(cNorm) || cNorm.includes(sNorm);
+  }
+
+  majorsCompatible(studentMajorRaw, classMajorRaw) {
+    const sMaj = this.normalizeGradeLabel(studentMajorRaw);
+    const cMaj = this.normalizeGradeLabel(classMajorRaw);
+    if (!sMaj || !cMaj) return true;
+    return sMaj === cMaj || sMaj.includes(cMaj) || cMaj.includes(sMaj);
+  }
+
+  async createClass(actorOrId, { name, subject, grade, major, school_id, teacher_id, teacher_name, auto_enroll_grade = false }) {
     const actor = typeof actorOrId === 'object' && actorOrId !== null
       ? actorOrId
       : await db('users').where({ id: actorOrId }).first();
@@ -74,7 +125,12 @@ class ClassService {
     }
 
     let validTeacherId = actor.id;
-    if (teacher_name && isSchoolAdmin(actor)) {
+    if (teacher_id && isSchoolAdmin(actor)) {
+      const teacherById = await db('users')
+        .where({ id: teacher_id, school_id: effectiveSchoolId })
+        .first();
+      if (teacherById) validTeacherId = teacherById.id;
+    } else if (teacher_name && isSchoolAdmin(actor)) {
       const teacherByName = await db('users')
         .where({ school_id: effectiveSchoolId })
         .andWhere(function () {
@@ -102,12 +158,16 @@ class ClassService {
     }
 
     // Auto-enroll matching students strictly inside the same school:
-    // 1) Students explicitly linked to this teacher in student_teacher_links (matching grade, or all if class grade is general)
-    // 2) If caller explicitly sets auto_enroll_grade=true, also enroll students of the same school whose grade matches
+    // 1) Students explicitly linked to this teacher in student_teacher_links (matching grade/major, or all if general)
+    // 2) If caller sets auto_enroll_grade=true, also enroll same-school students whose normalized grade (incl. Persian/Arabic digits & grade words) matches
     const enrolledStudentIds = new Set();
     if (effectiveSchoolId) {
       const normClassGrade = this.normalizeGradeLabel(cls.grade);
-      const isGeneralGrade = !normClassGrade || normClassGrade === 'عمومی';
+      const classGradeFromName =
+        !normClassGrade || normClassGrade === 'عمومی' ? this.extractGradeNumber(cls.name) : null;
+      const effectiveClassGrade = classGradeFromName !== null ? String(classGradeFromName) : cls.grade;
+      const isGeneralGrade =
+        classGradeFromName === null && (!normClassGrade || normClassGrade === 'عمومی');
 
       try {
         const hasLinksTable = await db.schema.hasTable('student_teacher_links');
@@ -119,11 +179,16 @@ class ClassService {
               'u.school_id': effectiveSchoolId,
               'u.role': 'student',
             })
-            .select('stl.student_user_id', 'stl.grade', 'u.department');
+            .select('stl.student_user_id', 'stl.grade', 'stl.major', 'u.department');
 
           for (const row of linkedRows) {
-            const rowGrade = this.normalizeGradeLabel(row.grade || row.department);
-            if (isGeneralGrade || !rowGrade || rowGrade === normClassGrade || rowGrade.includes(normClassGrade) || normClassGrade.includes(rowGrade)) {
+            const rowGrade = row.grade || row.department;
+            const gradeOk =
+              isGeneralGrade ||
+              !this.normalizeGradeLabel(rowGrade) ||
+              this.gradesMatch(rowGrade, effectiveClassGrade);
+            const majorOk = this.majorsCompatible(row.major, cls.major);
+            if (gradeOk && majorOk) {
               enrolledStudentIds.add(row.student_user_id);
             }
           }
@@ -141,7 +206,7 @@ class ClassService {
               .where(function () {
                 this.where('u.is_active', true).orWhere('u.is_active', 1).orWhereNull('u.is_active');
               })
-              .select('u.id', 'u.department', 'st.grade as student_grade');
+              .select('u.id', 'u.department', 'st.grade as student_grade', 'st.major as student_major');
           } else {
             schoolStudents = await db('users as u')
               .where({ 'u.school_id': effectiveSchoolId, 'u.role': 'student' })
@@ -149,8 +214,11 @@ class ClassService {
           }
 
           for (const st of schoolStudents) {
-            const stGrade = this.normalizeGradeLabel(st.student_grade || st.department);
-            if (isGeneralGrade || (stGrade && (stGrade === normClassGrade || stGrade.includes(normClassGrade) || normClassGrade.includes(stGrade)))) {
+            const stGrade = st.student_grade || st.department;
+            const gradeOk =
+              isGeneralGrade || this.gradesMatch(stGrade, effectiveClassGrade);
+            const majorOk = this.majorsCompatible(st.student_major, cls.major);
+            if (gradeOk && majorOk) {
               enrolledStudentIds.add(st.id);
             }
           }
@@ -197,12 +265,18 @@ class ClassService {
 
     await this.syncClassRosterGroup(cls.id);
     try {
-      const targetUserIds = Array.from(new Set([validTeacherId, actor.id, ...enrolledStudentIds]));
+      const enrolledList = Array.from(enrolledStudentIds);
+      let parentIds = [];
+      if (enrolledList.length > 0) {
+        const pInfo = await getStudentParentIds(enrolledList, effectiveSchoolId).catch(() => ({ allParentIds: [] }));
+        parentIds = pInfo?.allParentIds || [];
+      }
+      const targetUserIds = Array.from(new Set([validTeacherId, actor.id, ...enrolledList, ...parentIds]));
       await refreshUserRooms(targetUserIds);
       const payload = { class_id: cls.id, name: cls.name, teacher_id: validTeacherId };
       emitToUsers(targetUserIds, 'class:updated', payload);
-      if (enrolledStudentIds.size > 0) {
-        emitToUsers(Array.from(enrolledStudentIds), 'class:member_added', payload);
+      if (enrolledList.length > 0 || parentIds.length > 0) {
+        emitToUsers([...enrolledList, ...parentIds], 'class:member_added', payload);
         emitToClassFeed(cls.id, 'class:roster_updated', payload);
       }
       if (effectiveSchoolId) emitToSchoolAdmins(effectiveSchoolId, 'class:updated', payload);

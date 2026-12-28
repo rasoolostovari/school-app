@@ -287,13 +287,15 @@ export default function ClassRostersPage() {
         name: createClassForm.name.trim(),
         subject: createClassForm.subject.trim() || 'عمومی',
         grade: createClassForm.grade.trim() || 'پایه عمومی',
+        auto_enroll_grade: true,
       });
       const newCls = res.data?.data?.class;
       if (!newCls) {
         throw new Error('پاسخ نامعتبر از سرور دریافت شد');
       }
 
-      toast.success(`لیست و کلاس «${newCls.name}» با موفقیت ثبت و ایجاد شد ✨`);
+      const enrolledNote = newCls.enrolled_count > 0 ? ` (${newCls.enrolled_count} دانش‌آموز خودکار اضافه شدند)` : '';
+      toast.success(`لیست و کلاس «${newCls.name}» با موفقیت ثبت و ایجاد شد${enrolledNote} ✨`);
       setShowCreateClassModal(false);
       setCreateClassForm({ name: '', subject: '', grade: '' });
       setClasses((prev) => [newCls, ...prev.filter((c) => c.id !== newCls.id)]);
@@ -301,7 +303,7 @@ export default function ClassRostersPage() {
       setRosterData({
         class: newCls,
         students: [],
-        total_students: 0,
+        total_students: newCls.enrolled_count || 0,
         available_students: [],
       });
       await fetchClassRoster(newCls.id);

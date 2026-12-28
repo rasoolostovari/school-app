@@ -550,23 +550,128 @@
   background-size: 20px 20px !important;
 }
 
-/* ── Smart Whiteboard Extended Toolbar & Controls ── */
+/* ── Smart Whiteboard Extended Toolbar & Controls (cleanly anchored at bottom on ALL viewports) ── */
 .floatingToolbar {
   position: absolute;
-  top: 14px;
+  top: auto;
+  bottom: max(14px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
+  padding: 6px 12px;
   background: rgba(15, 23, 42, 0.96);
   backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 9999px;
-  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.6);
-  z-index: 100;
-  max-width: 95vw;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+  z-index: 120;
+  max-width: calc(100% - 20px);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.floatingToolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.floatingToolbar > * {
+  flex-shrink: 0;
+}
+
+.toolbarQuickGroup {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.toolbarQuickBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+}
+
+.toolbarQuickPdf {
+  background: rgba(59, 130, 246, 0.18);
+  color: #60a5fa;
+  border-color: rgba(96, 165, 250, 0.38);
+}
+
+.toolbarQuickPdf:hover {
+  background: rgba(59, 130, 246, 0.32);
+  color: #ffffff;
+}
+
+.toolbarQuickImg {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.38);
+}
+
+.toolbarQuickImg:hover {
+  background: rgba(16, 185, 129, 0.32);
+  color: #ffffff;
+}
+
+.toolbarQuickLabel {
+  display: inline;
+}
+
+.toolsDropdownPortal {
+  position: absolute;
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(390px, calc(100vw - 20px));
+  max-height: min(65vh, 500px);
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.98);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 20px;
+  box-shadow: 0 22px 55px rgba(0, 0, 0, 0.78);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 250;
+  direction: rtl;
+  animation: fadeIn 0.15s ease-out;
+}
+
+.audioUnlockBtn {
+  position: absolute;
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 240;
+  background: #10b981;
+  color: #ffffff;
+  border: none;
+  border-radius: 9999px;
+  padding: 10px 20px;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(16, 185, 129, 0.48);
+  white-space: nowrap;
 }
 
 .toolGroup {
@@ -642,23 +747,101 @@
   transform: scale(1.15);
 }
 
-/* Document & Presentation Navigation Bar */
+/* Document & Presentation Navigation Bar (clean top-center, never overlapped) */
 .docNavBar {
   position: absolute;
-  top: 70px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 16px;
-  background: rgba(15, 23, 42, 0.94);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  border-radius: 9999px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-  z-index: 95;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(59, 130, 246, 0.38);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+  z-index: 140;
   color: #f1f5f9;
+  max-width: min(760px, calc(100% - 24px));
+  direction: rtl;
+}
+
+.docPageNavGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  background: rgba(37, 99, 235, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  padding: 3px 6px;
+  border-radius: 9999px;
+}
+
+.docPageNavBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: rgba(37, 99, 235, 0.85);
+  border: none;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.docPageNavBtn:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.docPageNavBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.docPageBtnLabel {
+  display: inline;
+}
+
+.docPageJumpForm {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #e2e8f0;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.docPageJumpInput {
+  width: 44px;
+  height: 26px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(147, 197, 253, 0.55);
+  border-radius: 7px;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 800;
+  padding: 0 4px;
+  outline: none;
+}
+
+.docPageJumpInput:focus {
+  border-color: #60a5fa;
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .docTitle {
@@ -666,9 +849,9 @@
   align-items: center;
   gap: 6px;
   font-weight: 700;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   color: #93c5fd;
-  max-width: 240px;
+  max-width: 190px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1942,6 +2125,8 @@
     height: 110px;
   }
   .floatingToolbar {
+    top: auto !important;
+    bottom: max(10px, env(safe-area-inset-bottom)) !important;
     max-width: calc(100vw - 24px);
     overflow-x: auto;
     justify-content: flex-start;
@@ -1949,6 +2134,13 @@
   }
   .floatingToolbar::-webkit-scrollbar {
     display: none;
+  }
+  .toolsDropdownPortal {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 58px);
+  }
+  .docNavBar {
+    top: 56px;
+    max-width: calc(100% - 16px);
   }
 }
 
@@ -2113,18 +2305,19 @@
   /* 7. Bottom Thumb-Friendly Floating Whiteboard Toolbar */
   .floatingToolbar {
     top: auto !important;
-    bottom: max(10px, env(safe-area-inset-bottom)) !important;
+    bottom: max(8px, env(safe-area-inset-bottom)) !important;
     left: 50% !important;
     transform: translateX(-50%) !important;
-    max-width: calc(100vw - 16px) !important;
-    padding: 4px 8px !important;
+    width: auto !important;
+    max-width: calc(100vw - 12px) !important;
+    padding: 5px 8px !important;
     gap: 4px !important;
     border-radius: 9999px !important;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75) !important;
-    z-index: 100 !important;
-    background: rgba(15, 23, 42, 0.96) !important;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.78) !important;
+    z-index: 130 !important;
+    background: rgba(15, 23, 42, 0.97) !important;
     overflow-x: auto !important;
-    overflow-y: visible !important;
+    flex-wrap: nowrap !important;
     justify-content: flex-start !important;
     -webkit-overflow-scrolling: touch !important;
     scrollbar-width: none !important;
@@ -2138,32 +2331,40 @@
     flex-shrink: 0;
   }
 
+  .toolbarQuickBtn {
+    width: 34px !important;
+    height: 34px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+  }
+
+  .toolbarQuickLabel {
+    display: none !important;
+  }
+
   .toolBtn {
-    width: 35px !important;
-    height: 35px !important;
+    width: 34px !important;
+    height: 34px !important;
     font-size: 1.05rem !important;
+    flex-shrink: 0 !important;
   }
 
   .toolDivider {
     height: 20px !important;
     margin: 0 2px !important;
+    flex-shrink: 0 !important;
   }
 
   .colorPickerWrap {
-    max-width: 120px !important;
-    overflow-x: auto !important;
-    scrollbar-width: none !important;
+    max-width: none !important;
     gap: 4px !important;
     padding: 2px 0 !important;
-  }
-
-  .colorPickerWrap::-webkit-scrollbar {
-    display: none;
+    flex-shrink: 0 !important;
   }
 
   .colorDot {
-    width: 18px !important;
-    height: 18px !important;
+    width: 19px !important;
+    height: 19px !important;
     flex-shrink: 0 !important;
   }
 
@@ -2175,28 +2376,34 @@
   }
 
   .menuToggleBtn {
-    padding: 4px 8px !important;
+    padding: 5px 9px !important;
+    height: 34px !important;
     font-size: 0.75rem !important;
     gap: 3px !important;
+    flex-shrink: 0 !important;
   }
 
   .menuToggleBtn span {
     display: none !important;
   }
 
-  /* Bottom sheet dropdown menu on mobile */
-  .toolsDropdownMenu {
-    bottom: 50px !important;
-    top: auto !important;
-    left: 50% !important;
-    transform: translateX(-50%) !important;
-    width: 94vw !important;
-    max-width: 360px !important;
-    max-height: 56vh !important;
-    overflow-y: auto !important;
+  .toolsDropdownPortal {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 54px) !important;
+    width: calc(100vw - 16px) !important;
+    max-width: 380px !important;
+    max-height: 55dvh !important;
     border-radius: 16px !important;
     padding: 12px !important;
-    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.8) !important;
+  }
+
+  .modalActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .modalActions button {
+    justify-content: center;
+    width: 100%;
   }
 
   /* 8. Full-screen Mobile Side Drawer (Chat / Participants) */
@@ -2252,36 +2459,65 @@
     border-radius: 10px;
   }
 
-  /* 9. Document & Video Navigation Bar */
+  /* 9. Document & Video Navigation Bar (sits cleanly below corner PiP & page pill) */
   .docNavBar {
-    top: 52px !important;
+    top: 86px !important;
     left: 50% !important;
     transform: translateX(-50%) !important;
-    max-width: calc(100vw - 16px) !important;
-    padding: 4px 8px !important;
-    gap: 6px !important;
+    width: calc(100vw - 14px) !important;
+    max-width: calc(100vw - 14px) !important;
+    padding: 5px 8px !important;
+    gap: 5px !important;
     font-size: 0.75rem !important;
-    border-radius: 12px !important;
+    border-radius: 14px !important;
+    z-index: 140 !important;
   }
 
   .docTitle {
-    max-width: 90px !important;
+    max-width: 130px !important;
     font-size: 0.72rem !important;
   }
 
-  .docNavBtn {
-    width: 24px !important;
+  .docPageNavGroup {
+    padding: 2px 5px !important;
+    gap: 4px !important;
+  }
+
+  .docPageNavBtn {
+    height: 28px !important;
+    padding: 0 7px !important;
+    font-size: 0.72rem !important;
+  }
+
+  .docPageBtnLabel {
+    display: none !important;
+  }
+
+  .docPageJumpForm {
+    font-size: 0.72rem !important;
+    gap: 3px !important;
+  }
+
+  .docPageJumpInput {
+    width: 38px !important;
     height: 24px !important;
+    font-size: 0.76rem !important;
+  }
+
+  .docNavBtn {
+    width: 28px !important;
+    height: 28px !important;
   }
 
   .docPageBadge {
-    font-size: 0.7rem !important;
-    padding: 1px 6px !important;
+    font-size: 0.72rem !important;
+    padding: 2px 8px !important;
+    min-width: 68px !important;
   }
 
   .docCloseBtnProminent {
-    padding: 2px 8px !important;
-    font-size: 0.6875rem !important;
+    padding: 4px 8px !important;
+    font-size: 0.7rem !important;
   }
 
   .docCloseBtnProminent span {
@@ -2322,11 +2558,13 @@
 
   /* 11. Raise Hand Student Button */
   .raiseHandBtn {
-    bottom: 70px !important;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 108px) !important;
     left: 50% !important;
+    right: auto !important;
     transform: translateX(-50%) !important;
     padding: 8px 16px !important;
     font-size: 0.82rem !important;
+    white-space: nowrap !important;
   }
 }
 

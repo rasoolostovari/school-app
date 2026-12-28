@@ -472,6 +472,7 @@ export default function AssignmentsPage() {
         name: customClassName.trim(),
         subject: customClassSubject.trim() || 'درس عمومی',
         grade: gradeToSave,
+        auto_enroll_grade: true,
       });
       const createdClass = clsRes.data?.data?.class;
       toast.success(`کلاس جدید "${createdClass?.name || customClassName}" با موفقیت ذخیره شد 🎉`);
@@ -608,6 +609,7 @@ export default function AssignmentsPage() {
           name: customClassName.trim(),
           subject: customClassSubject.trim() || 'درس عمومی',
           grade: gradeToSave,
+          auto_enroll_grade: true,
         });
         const createdClass = clsRes.data?.data?.class;
         targetClassId = createdClass?.id;

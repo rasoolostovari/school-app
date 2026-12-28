@@ -400,6 +400,7 @@ export default function ManagementDashboardPage() {
         grade: newClass.grade,
         teacher_id: newClass.teacher_id,
         room: newClass.room.trim() || 'کلاس عمومی',
+        auto_enroll_grade: true,
       });
 
       const savedClass = res.data?.data?.class || {

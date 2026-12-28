@@ -34,28 +34,47 @@ function formatDuration(seconds) {
   return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
 }
 
-function RemoteVideoTile({ participant, stream }) {
+function RemoteVideoTile({ participant, stream, connectionState, onAudioBlocked }) {
   const videoRef = useRef(null);
+  const audioRef = useRef(null);
+  const hasVideo = Boolean(stream && stream.getVideoTracks().some((t) => t.readyState === 'live'));
+  const hasAudio = Boolean(stream && stream.getAudioTracks().some((t) => t.readyState === 'live'));
 
   useEffect(() => {
-    if (videoRef.current && stream) {
-      videoRef.current.srcObject = stream;
+    const vEl = videoRef.current;
+    if (vEl && stream && hasVideo) {
+      if (vEl.srcObject !== stream) vEl.srcObject = stream;
+      vEl.play?.().catch(() => {});
     }
-  }, [stream]);
+  }, [stream, hasVideo]);
+
+  useEffect(() => {
+    const aEl = audioRef.current;
+    if (aEl && stream && hasAudio) {
+      if (aEl.srcObject !== stream) aEl.srcObject = stream;
+      aEl.play?.().catch((err) => {
+        if (err?.name === 'NotAllowedError' && typeof onAudioBlocked === 'function') {
+          onAudioBlocked();
+        }
+      });
+    }
+  }, [stream, hasAudio, onAudioBlocked]);
 
   return (
     <div className={styles.videoTile}>
-      {stream ? (
-        <video ref={videoRef} autoPlay playsInline className={styles.tileVideo} />
+      {hasVideo ? (
+        <video ref={videoRef} autoPlay playsInline muted className={styles.tileVideo} />
       ) : (
         <div className={styles.tileAvatar}>
           <span>{(participant?.fullName || 'ک').slice(0, 1)}</span>
         </div>
       )}
+      {hasAudio && <audio ref={audioRef} autoPlay playsInline data-remote-audio="true" />}
       <div className={styles.tileBadgeRow}>
         <span className={styles.tileName}>
           {participant?.fullName || 'شرکت‌کننده'}
           {participant?.isHost ? ' (مدیر)' : ' (معلم)'}
+          {connectionState === 'failed' ? ' • قطع رسانه' : ''}
         </span>
         {participant?.handRaised && <span className={styles.handBadge}>✋</span>}
         {participant?.micOn === false && <span className={styles.mutedBadge}>🔇</span>}
@@ -76,6 +95,11 @@ export default function LiveWebinarRoom({
   const screenStreamRef = useRef(null);
   const localVideoRef = useRef(null);
   const peersRef = useRef(new Map()); // socketId -> RTCPeerConnection
+  const pendingIceRef = useRef(new Map()); // socketId -> RTCIceCandidateInit[]
+  const remoteStreamMapRef = useRef(new Map()); // socketId -> MediaStream
+  const makingOfferRef = useRef(new Map()); // socketId -> boolean
+  const ignoreOfferRef = useRef(new Map()); // socketId -> boolean
+  const selfSocketIdRef = useRef('');
   const iceServersRef = useRef(DEFAULT_ICE_SERVERS);
 
   // Recording refs
@@ -83,14 +107,23 @@ export default function LiveWebinarRoom({
   const recordedChunksRef = useRef([]);
   const recordStreamRef = useRef(null);
 
+  const [selfSocketId, setSelfSocketId] = useState('');
   const [participants, setParticipants] = useState([]);
   const [remoteStreams, setRemoteStreams] = useState({}); // socketId -> MediaStream
+  const [peerStates, setPeerStates] = useState({}); // socketId -> connectionState
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const [sideTab, setSideTab] = useState('chat'); // 'chat' | 'participants'
 
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
+  const micOnRef = useRef(true);
+  const camOnRef = useRef(true);
+  useEffect(() => {
+    micOnRef.current = micOn;
+    camOnRef.current = camOn;
+  }, [micOn, camOn]);
   const [screenSharing, setScreenSharing] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -124,14 +157,65 @@ export default function LiveWebinarRoom({
   const cleanupPeer = useCallback((socketId) => {
     const pc = peersRef.current.get(socketId);
     if (pc) {
-      pc.close();
+      try {
+        pc.onicecandidate = null;
+        pc.ontrack = null;
+        pc.onnegotiationneeded = null;
+        pc.onconnectionstatechange = null;
+        pc.close();
+      } catch {}
       peersRef.current.delete(socketId);
     }
+    pendingIceRef.current.delete(socketId);
+    remoteStreamMapRef.current.delete(socketId);
+    makingOfferRef.current.delete(socketId);
+    ignoreOfferRef.current.delete(socketId);
     setRemoteStreams((prev) => {
       if (!prev[socketId]) return prev;
       const next = { ...prev };
       delete next[socketId];
       return next;
+    });
+    setPeerStates((prev) => {
+      if (!prev[socketId]) return prev;
+      const next = { ...prev };
+      delete next[socketId];
+      return next;
+    });
+  }, []);
+
+  const flushPendingIce = useCallback(async (socketId, pc) => {
+    if (!pc || !pc.remoteDescription) return;
+    const queued = pendingIceRef.current.get(socketId);
+    if (!queued || queued.length === 0) return;
+    pendingIceRef.current.set(socketId, []);
+    for (const candidate of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch {}
+    }
+  }, []);
+
+  const syncLocalTrackToPeers = useCallback((track, stream) => {
+    if (!track) return;
+    peersRef.current.forEach((pc) => {
+      try {
+        const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+        const existingSender = pc.getSenders().find((s) => s.track && s.track.kind === track.kind);
+        if (existingSender) {
+          existingSender.replaceTrack(track).catch(() => {});
+          return;
+        }
+        const reusableTransceiver = transceivers.find(
+          (t) => (t.receiver?.track?.kind === track.kind || t.sender?.track?.kind === track.kind) && !t.sender?.track
+        );
+        if (reusableTransceiver && reusableTransceiver.sender) {
+          reusableTransceiver.direction = 'sendrecv';
+          reusableTransceiver.sender.replaceTrack(track).catch(() => {});
+          return;
+        }
+        pc.addTrack(track, stream);
+      } catch {}
     });
   }, []);
 
@@ -142,31 +226,61 @@ export default function LiveWebinarRoom({
       }
       const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
       peersRef.current.set(targetSocketId, pc);
+      makingOfferRef.current.set(targetSocketId, false);
+      ignoreOfferRef.current.set(targetSocketId, false);
 
-      const activeStream = screenStreamRef.current || localStreamRef.current;
-      let hasAudio = false;
-      let hasVideo = false;
-      if (activeStream) {
-        activeStream.getTracks().forEach((track) => {
-          pc.addTrack(track, activeStream);
-          if (track.kind === 'audio') hasAudio = true;
-          if (track.kind === 'video') hasVideo = true;
-        });
+      const audioTrack = localStreamRef.current?.getAudioTracks?.()[0] || null;
+      const videoTrack =
+        screenStreamRef.current?.getVideoTracks?.()[0] ||
+        localStreamRef.current?.getVideoTracks?.()[0] ||
+        null;
+
+      if (audioTrack) {
+        pc.addTrack(audioTrack, localStreamRef.current);
+      } else if (isInitiator) {
+        try {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        } catch {}
       }
 
-      // Ensure listen-only / camera-less participants can still receive remote audio & video
-      if (isInitiator) {
+      if (videoTrack) {
+        pc.addTrack(videoTrack, screenStreamRef.current || localStreamRef.current);
+      } else if (isInitiator) {
         try {
-          if (!hasAudio) pc.addTransceiver('audio', { direction: 'recvonly' });
-          if (!hasVideo) pc.addTransceiver('video', { direction: 'recvonly' });
+          pc.addTransceiver('video', { direction: 'recvonly' });
         } catch {}
       }
 
       pc.ontrack = (event) => {
-        const stream = event.streams?.[0] || (event.track ? new MediaStream([event.track]) : null);
-        if (stream) {
-          setRemoteStreams((prev) => ({ ...prev, [targetSocketId]: stream }));
+        const track = event.track;
+        if (!track) return;
+        let combined = remoteStreamMapRef.current.get(targetSocketId);
+        if (!combined) {
+          combined = new MediaStream();
+          remoteStreamMapRef.current.set(targetSocketId, combined);
         }
+        // Replace stale track of same kind so renegotiated camera/screen tracks display cleanly
+        combined.getTracks().forEach((existing) => {
+          if (existing.kind === track.kind && existing.id !== track.id) {
+            combined.removeTrack(existing);
+          }
+        });
+        if (!combined.getTracks().some((t) => t.id === track.id)) {
+          combined.addTrack(track);
+        }
+        const snapshot = new MediaStream(combined.getTracks());
+        setRemoteStreams((prev) => ({ ...prev, [targetSocketId]: snapshot }));
+        track.onunmute = () => {
+          const cur = remoteStreamMapRef.current.get(targetSocketId);
+          if (cur) setRemoteStreams((prev) => ({ ...prev, [targetSocketId]: new MediaStream(cur.getTracks()) }));
+        };
+        track.onended = () => {
+          const cur = remoteStreamMapRef.current.get(targetSocketId);
+          if (cur) {
+            cur.removeTrack(track);
+            setRemoteStreams((prev) => ({ ...prev, [targetSocketId]: new MediaStream(cur.getTracks()) }));
+          }
+        };
       };
 
       pc.onicecandidate = (event) => {
@@ -178,23 +292,52 @@ export default function LiveWebinarRoom({
         }
       };
 
+      pc.onnegotiationneeded = async () => {
+        if (makingOfferRef.current.get(targetSocketId) || pc.signalingState !== 'stable') return;
+        try {
+          makingOfferRef.current.set(targetSocketId, true);
+          await pc.setLocalDescription();
+          if (pc.localDescription) {
+            socketRef.current?.emit('school_webinar_signal', {
+              targetSocketId,
+              signal: { type: 'offer', sdp: pc.localDescription },
+            });
+          }
+        } catch {}
+        finally {
+          makingOfferRef.current.set(targetSocketId, false);
+        }
+      };
+
       pc.onconnectionstatechange = () => {
-        // Only tear down on terminal failure/closure (ignore transient 'disconnected' dips on VPN/mobile)
-        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        const state = pc.connectionState;
+        setPeerStates((prev) => ({ ...prev, [targetSocketId]: state }));
+        if (state === 'failed') {
+          toast.error('اتصال صدا و تصویر وبینار برقرار نشد (در اتصال بین اینترنت موبایل و Wi-Fi ممکن است سرور TURN لازم باشد).', {
+            id: 'webinar-webrtc-failed',
+            duration: 6000,
+          });
+        }
+        if (state === 'closed') {
           cleanupPeer(targetSocketId);
         }
       };
 
       if (isInitiator) {
-        pc.createOffer()
-          .then((offer) => pc.setLocalDescription(offer))
-          .then(() => {
+        (async () => {
+          try {
+            makingOfferRef.current.set(targetSocketId, true);
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
             socketRef.current?.emit('school_webinar_signal', {
               targetSocketId,
               signal: { type: 'offer', sdp: pc.localDescription },
             });
-          })
-          .catch(() => {});
+          } catch {}
+          finally {
+            makingOfferRef.current.set(targetSocketId, false);
+          }
+        })();
       }
 
       return pc;
@@ -260,10 +403,14 @@ export default function LiveWebinarRoom({
 
       const onConnect = () => {
         setSocketStatus('connected');
+        if (socket.id) {
+          selfSocketIdRef.current = socket.id;
+          setSelfSocketId(socket.id);
+        }
         socket.emit('school_webinar_join', {
           sessionId: session?.id,
-          micOn: initialMicOn,
-          camOn: initialCamOn,
+          micOn: micOnRef.current,
+          camOn: camOnRef.current,
         });
       };
       const onDisconnect = () => setSocketStatus('disconnected');
@@ -278,11 +425,14 @@ export default function LiveWebinarRoom({
       socket.on('disconnect', onDisconnect);
       socket.on('connect_error', onConnectError);
 
-      const onInit = ({ participants: list = [], chat = [] }) => {
+      const onInit = ({ selfSocketId: serverSid, participants: list = [], chat = [] }) => {
+        const myId = serverSid || socket.id || '';
+        selfSocketIdRef.current = myId;
+        setSelfSocketId(myId);
         setParticipants(list);
         setChatMessages(chat);
         list.forEach((p) => {
-          if (p.socketId !== socket.id) {
+          if (p.socketId !== myId) {
             createPeerConnection(p.socketId, true);
           }
         });
@@ -308,22 +458,51 @@ export default function LiveWebinarRoom({
       const onSignal = async ({ fromSocketId, signal }) => {
         if (!fromSocketId || !signal) return;
         const pc = createPeerConnection(fromSocketId, false);
+        const myId = selfSocketIdRef.current || socket.id || '';
+        const isPolite = String(myId) < String(fromSocketId);
         try {
-          if (signal.type === 'offer') {
+          if (signal.type === 'offer' && signal.sdp) {
+            const offerCollision =
+              makingOfferRef.current.get(fromSocketId) || pc.signalingState !== 'stable';
+            const ignore = !isPolite && offerCollision;
+            ignoreOfferRef.current.set(fromSocketId, ignore);
+            if (ignore) return;
+
+            if (offerCollision) {
+              try {
+                await pc.setLocalDescription({ type: 'rollback' });
+              } catch {}
+            }
             await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+            await flushPendingIce(fromSocketId, pc);
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             socket.emit('school_webinar_signal', {
               targetSocketId: fromSocketId,
               signal: { type: 'answer', sdp: pc.localDescription },
             });
-          } else if (signal.type === 'answer') {
-            await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+          } else if (signal.type === 'answer' && signal.sdp) {
+            if (pc.signalingState === 'have-local-offer') {
+              await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+              await flushPendingIce(fromSocketId, pc);
+            }
           } else if (signal.type === 'ice-candidate' && signal.candidate) {
-            await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+            if (pc.remoteDescription && pc.remoteDescription.type) {
+              try {
+                await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+              } catch (iceErr) {
+                if (!ignoreOfferRef.current.get(fromSocketId)) {
+                  console.warn('Webinar addIceCandidate warning:', iceErr?.message);
+                }
+              }
+            } else {
+              const queue = pendingIceRef.current.get(fromSocketId) || [];
+              queue.push(signal.candidate);
+              pendingIceRef.current.set(fromSocketId, queue);
+            }
           }
-        } catch {
-          // ignore transient WebRTC race
+        } catch (sigErr) {
+          console.warn('Webinar signal warning:', sigErr?.message);
         }
       };
       const onChat = ({ message }) => {
@@ -374,15 +553,43 @@ export default function LiveWebinarRoom({
       }
       peersRef.current.forEach((pc) => pc.close());
       peersRef.current.clear();
+      pendingIceRef.current.clear();
+      remoteStreamMapRef.current.clear();
+      makingOfferRef.current.clear();
+      ignoreOfferRef.current.clear();
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
       screenStreamRef.current?.getTracks().forEach((t) => t.stop());
       recordStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, [session?.id, isPrincipal, onLeave, createPeerConnection, cleanupPeer]);
+  }, [session?.id, isPrincipal, onLeave, createPeerConnection, cleanupPeer, flushPendingIce]);
 
-  const toggleMic = () => {
-    const stream = localStreamRef.current;
-    if (!stream) return;
+  const toggleMic = async () => {
+    let stream = localStreamRef.current;
+    const hasAudioTrack = Boolean(stream && stream.getAudioTracks().length > 0);
+    if (!hasAudioTrack) {
+      if (!navigator?.mediaDevices?.getUserMedia) {
+        toast.error('دسترسی میکروفون در این دستگاه پشتیبانی نمی‌شود.');
+        return;
+      }
+      try {
+        const audioStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        });
+        const audioTrack = audioStream.getAudioTracks()[0];
+        if (!stream) {
+          stream = new MediaStream();
+          localStreamRef.current = stream;
+        }
+        stream.addTrack(audioTrack);
+        syncLocalTrackToPeers(audioTrack, stream);
+        setMicOn(true);
+        socketRef.current?.emit('school_webinar_media_state', { micOn: true });
+        toast.success('میکروفون فعال شد 🎙️');
+      } catch {
+        toast.error('اجازه دسترسی به میکروفون داده نشد.');
+      }
+      return;
+    }
     const next = !micOn;
     stream.getAudioTracks().forEach((t) => {
       t.enabled = next;
@@ -391,9 +598,37 @@ export default function LiveWebinarRoom({
     socketRef.current?.emit('school_webinar_media_state', { micOn: next });
   };
 
-  const toggleCam = () => {
-    const stream = localStreamRef.current;
-    if (!stream) return;
+  const toggleCam = async () => {
+    let stream = localStreamRef.current;
+    const hasVideoTrack = Boolean(stream && stream.getVideoTracks().length > 0);
+    if (!hasVideoTrack) {
+      if (!navigator?.mediaDevices?.getUserMedia) {
+        toast.error('دسترسی دوربین در این دستگاه پشتیبانی نمی‌شود.');
+        return;
+      }
+      try {
+        const videoStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
+        });
+        const videoTrack = videoStream.getVideoTracks()[0];
+        if (!stream) {
+          stream = new MediaStream();
+          localStreamRef.current = stream;
+        }
+        stream.addTrack(videoTrack);
+        if (localVideoRef.current) {
+          localVideoRef.current.srcObject = stream;
+          localVideoRef.current.play?.().catch(() => {});
+        }
+        syncLocalTrackToPeers(videoTrack, stream);
+        setCamOn(true);
+        socketRef.current?.emit('school_webinar_media_state', { camOn: true });
+        toast.success('دوربین فعال شد 📷');
+      } catch {
+        toast.error('اجازه دسترسی به دوربین داده نشد.');
+      }
+      return;
+    }
     const next = !camOn;
     stream.getVideoTracks().forEach((t) => {
       t.enabled = next;
@@ -402,12 +637,15 @@ export default function LiveWebinarRoom({
     socketRef.current?.emit('school_webinar_media_state', { camOn: next });
   };
 
-  const replaceVideoTrackForPeers = (newTrack) => {
-    peersRef.current.forEach((pc) => {
-      const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
-      if (sender && newTrack) {
-        sender.replaceTrack(newTrack).catch(() => {});
-      }
+  const replaceVideoTrackForPeers = (newTrack, sourceStream = null) => {
+    if (!newTrack) return;
+    syncLocalTrackToPeers(newTrack, sourceStream || screenStreamRef.current || localStreamRef.current);
+  };
+
+  const unlockRemoteAudio = () => {
+    setAudioBlocked(false);
+    document.querySelectorAll('audio[data-remote-audio="true"]').forEach((el) => {
+      el.play?.().catch(() => {});
     });
   };
 
@@ -620,7 +858,9 @@ export default function LiveWebinarRoom({
     setChatInput('');
   };
 
-  const remoteParticipants = participants.filter((p) => p.socketId !== socketRef.current?.id);
+  const remoteParticipants = participants.filter(
+    (p) => p.socketId !== (selfSocketId || socketRef.current?.id)
+  );
 
   return (
     <div className={styles.webinarOverlay} dir="rtl">
@@ -684,9 +924,34 @@ export default function LiveWebinarRoom({
                 key={p.socketId}
                 participant={p}
                 stream={remoteStreams[p.socketId]}
+                connectionState={peerStates[p.socketId]}
+                onAudioBlocked={() => setAudioBlocked(true)}
               />
             ))}
           </div>
+          {audioBlocked && (
+            <button
+              type="button"
+              onClick={unlockRemoteAudio}
+              style={{
+                position: 'fixed',
+                bottom: '92px',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 1200,
+                background: '#10b981',
+                color: '#fff',
+                border: 'none',
+                borderRadius: '9999px',
+                padding: '10px 20px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: '0 10px 25px rgba(16, 185, 129, 0.45)',
+              }}
+            >
+              🔊 فعال‌سازی پخش صدای وبینار
+            </button>
+          )}
         </div>
 
         {/* Skyroom-style Side Panel: Chat & Participants */}

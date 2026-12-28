@@ -104,6 +104,23 @@ function LiveClassroomPageContent() {
   const [remoteVideoData, setRemoteVideoData] = useState(null);
   const stopCameraRef = useRef(null);
 
+  // Real WebRTC mesh refs & state for live classroom audio/video
+  const iceServersRef = useRef([
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+  ]);
+  const peersRef = useRef(new Map()); // socketId -> RTCPeerConnection
+  const pendingIceRef = useRef(new Map()); // socketId -> RTCIceCandidateInit[]
+  const remoteStreamMapRef = useRef(new Map()); // socketId -> MediaStream
+  const makingOfferRef = useRef(new Map()); // socketId -> boolean
+  const ignoreOfferRef = useRef(new Map()); // socketId -> boolean
+  const selfSocketIdRef = useRef('');
+  const remoteVideoElRef = useRef(null);
+  const [remoteStreams, setRemoteStreams] = useState({}); // socketId -> MediaStream
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const pdfRenderTaskRef = useRef(null);
+  const [pdfPageJumpInput, setPdfPageJumpInput] = useState('1');
+
   // Screen sharing & audio states
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [screenSharingUser, setScreenSharingUser] = useState(null);
@@ -301,7 +318,7 @@ function LiveClassroomPageContent() {
         }
 
         const drawX = (cssWidth - drawW) / 2;
-        const baseY = pdfFitMode === 'fit-width' ? (isMobile ? 55 : 70) : (cssHeight - drawH) / 2;
+        const baseY = pdfFitMode === 'fit-width' ? (isMobile ? 148 : 88) : (cssHeight - drawH) / 2;
         const drawY = baseY + pdfOffsetY;
 
         ctx.save();
@@ -365,13 +382,19 @@ function LiveClassroomPageContent() {
     return () => window.removeEventListener('resize', initCanvases);
   }, [initCanvases]);
 
+  const showToolsMenuRef = useRef(false);
+  useEffect(() => {
+    showToolsMenuRef.current = showToolsMenu;
+  }, [showToolsMenu]);
+  const dropdownPanelRef = useRef(null);
+
   // Close tools dropdown menu when clicking outside
   useEffect(() => {
     if (!showToolsMenu) return;
     const handleOutsideClick = (e) => {
-      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target)) {
-        setShowToolsMenu(false);
-      }
+      if (toolsMenuRef.current && toolsMenuRef.current.contains(e.target)) return;
+      if (dropdownPanelRef.current && dropdownPanelRef.current.contains(e.target)) return;
+      setShowToolsMenu(false);
     };
     document.addEventListener('mousedown', handleOutsideClick);
     document.addEventListener('touchstart', handleOutsideClick);
@@ -646,7 +669,238 @@ function LiveClassroomPageContent() {
     }
   }, []);
 
+  // ── WebRTC Mesh Helpers (Real Audio & Video Exchange) ──
+  const cleanupPeer = useCallback((socketId) => {
+    const pc = peersRef.current.get(socketId);
+    if (pc) {
+      try {
+        pc.onicecandidate = null;
+        pc.ontrack = null;
+        pc.onnegotiationneeded = null;
+        pc.onconnectionstatechange = null;
+        pc.close();
+      } catch {}
+      peersRef.current.delete(socketId);
+    }
+    pendingIceRef.current.delete(socketId);
+    remoteStreamMapRef.current.delete(socketId);
+    makingOfferRef.current.delete(socketId);
+    ignoreOfferRef.current.delete(socketId);
+    setRemoteStreams((prev) => {
+      if (!prev[socketId]) return prev;
+      const next = { ...prev };
+      delete next[socketId];
+      return next;
+    });
+  }, []);
+
+  const flushPendingIce = useCallback(async (socketId, pc) => {
+    if (!pc || !pc.remoteDescription) return;
+    const queued = pendingIceRef.current.get(socketId);
+    if (!queued || queued.length === 0) return;
+    pendingIceRef.current.set(socketId, []);
+    for (const candidate of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch {}
+    }
+  }, []);
+
+  const syncLocalTrackToPeers = useCallback((track, stream) => {
+    if (!track) return;
+    peersRef.current.forEach((pc) => {
+      try {
+        const transceivers = pc.getTransceivers ? pc.getTransceivers() : [];
+        const existingSender = pc.getSenders().find((s) => s.track && s.track.kind === track.kind);
+        if (existingSender) {
+          existingSender.replaceTrack(track).catch(() => {});
+          return;
+        }
+        const reusableTransceiver = transceivers.find(
+          (t) =>
+            (t.receiver?.track?.kind === track.kind || t.sender?.track?.kind === track.kind) &&
+            !t.sender?.track
+        );
+        if (reusableTransceiver && reusableTransceiver.sender) {
+          reusableTransceiver.direction = 'sendrecv';
+          reusableTransceiver.sender.replaceTrack(track).catch(() => {});
+          return;
+        }
+        pc.addTrack(track, stream);
+      } catch {}
+    });
+  }, []);
+
+  const muteLocalKindOnPeers = useCallback((kind) => {
+    peersRef.current.forEach((pc) => {
+      try {
+        const sender = pc.getSenders().find((s) => s.track && s.track.kind === kind);
+        if (sender) {
+          sender.replaceTrack(null).catch(() => {});
+        }
+      } catch {}
+    });
+  }, []);
+
+  const createPeerConnection = useCallback(
+    (targetSocketId, isInitiator) => {
+      if (!targetSocketId) return null;
+      if (peersRef.current.has(targetSocketId)) {
+        return peersRef.current.get(targetSocketId);
+      }
+
+      const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
+      peersRef.current.set(targetSocketId, pc);
+      makingOfferRef.current.set(targetSocketId, false);
+      ignoreOfferRef.current.set(targetSocketId, false);
+
+      const audioTrack = micMediaStreamRef.current?.getAudioTracks?.()[0] || null;
+      const videoTrack = mediaStreamRef.current?.getVideoTracks?.()[0] || null;
+
+      if (audioTrack) {
+        pc.addTrack(audioTrack, micMediaStreamRef.current);
+      } else if (isInitiator) {
+        try {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        } catch {}
+      }
+
+      if (videoTrack) {
+        pc.addTrack(videoTrack, mediaStreamRef.current);
+      } else if (isInitiator) {
+        try {
+          pc.addTransceiver('video', { direction: 'recvonly' });
+        } catch {}
+      }
+
+      pc.ontrack = (event) => {
+        const track = event.track;
+        if (!track) return;
+        let combined = remoteStreamMapRef.current.get(targetSocketId);
+        if (!combined) {
+          combined = new MediaStream();
+          remoteStreamMapRef.current.set(targetSocketId, combined);
+        }
+        combined.getTracks().forEach((existing) => {
+          if (existing.kind === track.kind && existing.id !== track.id) {
+            combined.removeTrack(existing);
+          }
+        });
+        if (!combined.getTracks().some((t) => t.id === track.id)) {
+          combined.addTrack(track);
+        }
+        setRemoteStreams((prev) => ({
+          ...prev,
+          [targetSocketId]: new MediaStream(combined.getTracks()),
+        }));
+        track.onunmute = () => {
+          const cur = remoteStreamMapRef.current.get(targetSocketId);
+          if (cur) {
+            setRemoteStreams((prev) => ({
+              ...prev,
+              [targetSocketId]: new MediaStream(cur.getTracks()),
+            }));
+          }
+        };
+        track.onended = () => {
+          const cur = remoteStreamMapRef.current.get(targetSocketId);
+          if (cur) {
+            cur.removeTrack(track);
+            setRemoteStreams((prev) => ({
+              ...prev,
+              [targetSocketId]: new MediaStream(cur.getTracks()),
+            }));
+          }
+        };
+      };
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          getSocket().emit('webrtc_signal', {
+            targetSocketId,
+            signal: { type: 'ice-candidate', candidate: event.candidate },
+          });
+        }
+      };
+
+      pc.onnegotiationneeded = async () => {
+        if (makingOfferRef.current.get(targetSocketId) || pc.signalingState !== 'stable') return;
+        try {
+          makingOfferRef.current.set(targetSocketId, true);
+          await pc.setLocalDescription();
+          if (pc.localDescription) {
+            getSocket().emit('webrtc_signal', {
+              targetSocketId,
+              signal: { type: 'offer', sdp: pc.localDescription },
+            });
+          }
+        } catch {}
+        finally {
+          makingOfferRef.current.set(targetSocketId, false);
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        const state = pc.connectionState;
+        if (state === 'failed') {
+          toast.error('اتصال صدا و تصویر برقرار نشد (در اتصال بین اینترنت موبایل و Wi-Fi ممکن است سرور TURN لازم باشد).', {
+            id: 'live-webrtc-failed',
+            duration: 6000,
+          });
+        }
+        if (state === 'closed') {
+          cleanupPeer(targetSocketId);
+        }
+      };
+
+      if (isInitiator) {
+        (async () => {
+          try {
+            makingOfferRef.current.set(targetSocketId, true);
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            getSocket().emit('webrtc_signal', {
+              targetSocketId,
+              signal: { type: 'offer', sdp: pc.localDescription },
+            });
+          } catch {}
+          finally {
+            makingOfferRef.current.set(targetSocketId, false);
+          }
+        })();
+      }
+
+      return pc;
+    },
+    [cleanupPeer]
+  );
+
+  // Fetch configured STUN/TURN ICE servers on mount
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/messages/calls/ice-servers')
+      .then((res) => {
+        const list = res?.data?.data?.iceServers;
+        if (active && Array.isArray(list) && list.length > 0) {
+          iceServersRef.current = list;
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const unlockRemoteAudio = useCallback(() => {
+    setAudioBlocked(false);
+    document.querySelectorAll('audio[data-live-remote-audio="true"]').forEach((el) => {
+      el.play?.().catch(() => {});
+    });
+  }, []);
+
   const stopMic = useCallback(() => {
+    muteLocalKindOnPeers('audio');
     if (audioRecorderRef.current && audioRecorderRef.current.state !== 'inactive') {
       try { audioRecorderRef.current.stop(); } catch (_) {}
       audioRecorderRef.current = null;
@@ -656,8 +910,8 @@ function LiveClassroomPageContent() {
       micMediaStreamRef.current = null;
     }
     setIsMicOn(false);
-    getSocket().emit('toggle_mic', { classId, micOn: false });
-  }, [classId]);
+    getSocket().emit('toggle_mic', { classId: String(classId), micOn: false });
+  }, [classId, muteLocalKindOnPeers]);
 
   const playRequestChime = useCallback(() => {
     try {
@@ -722,45 +976,22 @@ function LiveClassroomPageContent() {
           noiseSuppression: true,
           autoGainControl: true,
         },
+        video: false,
       });
       micMediaStreamRef.current = stream;
-
-      let mimeType = 'audio/webm;codecs=opus';
-      if (typeof MediaRecorder !== 'undefined' && !MediaRecorder.isTypeSupported(mimeType)) {
-        mimeType = 'audio/webm';
+      const audioTrack = stream.getAudioTracks()[0];
+      if (audioTrack) {
+        syncLocalTrackToPeers(audioTrack, stream);
       }
 
-      const recorderOptions = typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mimeType)
-        ? { mimeType }
-        : undefined;
-      const recorder = new MediaRecorder(stream, recorderOptions);
-      audioRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const res = reader.result;
-            if (typeof res === 'string') {
-              const base64Data = res.split(',')[1];
-              if (base64Data) {
-                getSocket().emit('audio_chunk', { classId: String(classId), chunk: base64Data });
-              }
-            }
-          };
-          reader.readAsDataURL(e.data);
-        }
-      };
-
-      recorder.start(400); // 400ms slices for smooth real-time speech
       setIsMicOn(true);
       getSocket().emit('toggle_mic', { classId: String(classId), micOn: true });
-      toast.success('میکروفون روشن شد 🎙️ صدای شما برای اعضای کلاس پخش می‌شود');
+      toast.success('میکروفون روشن شد 🎙️ صدای شما به‌صورت زنده (WebRTC) پخش می‌شود');
     } catch (err) {
       console.error('Mic start error:', err);
       toast.error('دسترسی به میکروفون داده نشد! لطفاً مجوز میکروفون را در تنظیمات گوشی یا مرورگر فعال کنید.');
     }
-  }, [canUseMic, classId, handleRequestPermission]);
+  }, [canUseMic, classId, handleRequestPermission, syncLocalTrackToPeers]);
 
   const toggleMic = useCallback(() => {
     if (isMicOn) {
@@ -1057,6 +1288,7 @@ function LiveClassroomPageContent() {
 
     const emitJoinClass = () => {
       setSocketStatus(socket.connected ? 'connected' : 'connecting');
+      if (socket.id) selfSocketIdRef.current = socket.id;
       socket.emit('join_class', { classId: String(classId), user: currentUserData });
     };
 
@@ -1102,7 +1334,15 @@ function LiveClassroomPageContent() {
         data.strokes.forEach((s) => drawStrokeOnCanvas(drawingCanvasRef.current, s));
       }
       if (data.chatMessages) setChatMessages(data.chatMessages);
-      if (data.participants) setParticipants(data.participants);
+      if (data.participants) {
+        setParticipants(data.participants);
+        const myId = socket.id || selfSocketIdRef.current;
+        data.participants.forEach((p) => {
+          if (p.socketId && p.socketId !== myId) {
+            createPeerConnection(p.socketId, true);
+          }
+        });
+      }
       if (data.canDraw !== undefined) {
         setHasWhiteboardAccess(!!data.canDraw);
       }
@@ -1487,7 +1727,61 @@ function LiveClassroomPageContent() {
 
     socket.on('participant_left', (data) => {
       setParticipants((prev) => prev.filter((p) => p.socketId !== data.socketId));
+      cleanupPeer(data.socketId);
     });
+
+    // Real WebRTC Signaling Relay (Offer / Answer / ICE)
+    const onWebRtcSignal = async ({ senderSocketId, signal }) => {
+      if (!senderSocketId || !signal) return;
+      const pc = createPeerConnection(senderSocketId, false);
+      if (!pc) return;
+      const myId = selfSocketIdRef.current || socket.id || '';
+      const isPolite = String(myId) < String(senderSocketId);
+      try {
+        if (signal.type === 'offer' && signal.sdp) {
+          const offerCollision =
+            makingOfferRef.current.get(senderSocketId) || pc.signalingState !== 'stable';
+          const ignore = !isPolite && offerCollision;
+          ignoreOfferRef.current.set(senderSocketId, ignore);
+          if (ignore) return;
+          if (offerCollision) {
+            try {
+              await pc.setLocalDescription({ type: 'rollback' });
+            } catch {}
+          }
+          await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+          await flushPendingIce(senderSocketId, pc);
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit('webrtc_signal', {
+            targetSocketId: senderSocketId,
+            signal: { type: 'answer', sdp: pc.localDescription },
+          });
+        } else if (signal.type === 'answer' && signal.sdp) {
+          if (pc.signalingState === 'have-local-offer') {
+            await pc.setRemoteDescription(new RTCSessionDescription(signal.sdp));
+            await flushPendingIce(senderSocketId, pc);
+          }
+        } else if (signal.type === 'ice-candidate' && signal.candidate) {
+          if (pc.remoteDescription && pc.remoteDescription.type) {
+            try {
+              await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+            } catch (iceErr) {
+              if (!ignoreOfferRef.current.get(senderSocketId)) {
+                console.warn('Live class addIceCandidate warning:', iceErr?.message);
+              }
+            }
+          } else {
+            const queue = pendingIceRef.current.get(senderSocketId) || [];
+            queue.push(signal.candidate);
+            pendingIceRef.current.set(senderSocketId, queue);
+          }
+        }
+      } catch (sigErr) {
+        console.warn('Live class WebRTC signal warning:', sigErr?.message);
+      }
+    };
+    socket.on('webrtc_signal', onWebRtcSignal);
 
     // Hand status with Teacher Quick Control
     socket.on('hand_status_changed', (data) => {
@@ -1680,8 +1974,20 @@ function LiveClassroomPageContent() {
       socket.off('participant_left');
       socket.off('hand_status_changed');
       socket.off('live_video_frame');
+      socket.off('webrtc_signal', onWebRtcSignal);
+      peersRef.current.forEach((pc) => {
+        try {
+          pc.close();
+        } catch {}
+      });
+      peersRef.current.clear();
+      pendingIceRef.current.clear();
+      remoteStreamMapRef.current.clear();
+      makingOfferRef.current.clear();
+      ignoreOfferRef.current.clear();
+      setRemoteStreams({});
     };
-  }, [classId, isTeacher, user]);
+  }, [classId, isTeacher, user, createPeerConnection, cleanupPeer, flushPendingIce]);
 
   // ── 5. Live Duration Timer ──
   useEffect(() => {
@@ -2092,8 +2398,16 @@ function LiveClassroomPageContent() {
   const renderPdfPage = async (doc, pageNum) => {
     try {
       setIsLoadingPdf(true);
+      setPdfPageJumpInput(String(pageNum));
+      if (pdfRenderTaskRef.current) {
+        try {
+          pdfRenderTaskRef.current.cancel();
+        } catch {}
+        pdfRenderTaskRef.current = null;
+      }
+
       const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
-      const pdfScale = Math.max(2.6, Math.min(3.6, dpr * 1.5));
+      const pdfScale = Math.max(2.0, Math.min(3.0, dpr * 1.35));
 
       if (pageCacheRef.current.has(pageNum)) {
         pdfCanvasRef.current = pageCacheRef.current.get(pageNum);
@@ -2115,11 +2429,14 @@ function LiveClassroomPageContent() {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, offscreen.width, offscreen.height);
 
-      await page.render({
+      const task = page.render({
         canvasContext: ctx,
         viewport,
         intent: 'display',
-      }).promise;
+      });
+      pdfRenderTaskRef.current = task;
+      await task.promise;
+      pdfRenderTaskRef.current = null;
 
       pageCacheRef.current.set(pageNum, offscreen);
       pdfCanvasRef.current = offscreen;
@@ -2128,6 +2445,9 @@ function LiveClassroomPageContent() {
       setIsLoadingPdf(false);
       broadcastCurrentSlide(pageNum, doc.numPages);
     } catch (err) {
+      if (err?.name === 'RenderingCancelledException') {
+        return;
+      }
       console.error('Error rendering PDF page:', err);
       setIsLoadingPdf(false);
       toast.error('خطا در رسم صفحه PDF');
@@ -2230,7 +2550,11 @@ function LiveClassroomPageContent() {
         };
         const arrayBuffer = await file.arrayBuffer();
         const pdfjs = await getPdfJs();
-        const loadingTask = pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) });
+        const loadingTask = pdfjs.getDocument({
+          data: new Uint8Array(arrayBuffer),
+          useSystemFonts: true,
+          useWorkerFetch: false,
+        });
         const doc = await loadingTask.promise;
 
         setPdfDocument(doc);
@@ -2442,6 +2766,34 @@ function LiveClassroomPageContent() {
       renderPdfPage(pdfDocument, prev);
     }
   };
+
+  const handleJumpDocPage = async (rawPage) => {
+    const target = parseInt(rawPage, 10);
+    if (!target || target < 1 || target > pdfTotalPages || target === pdfCurrentPage || isLoadingPdf) {
+      setPdfPageJumpInput(String(pdfCurrentPage));
+      return;
+    }
+    setPdfCurrentPage(target);
+    setPdfPageJumpInput(String(target));
+    setPdfOffsetY(0);
+    if (pptxPresentation) {
+      setIsLoadingPdf(true);
+      const canvas = await pptxPresentation.renderSlideCanvas(target - 1);
+      if (canvas) {
+        pdfCanvasRef.current = canvas;
+        pdfImageRef.current = null;
+        renderCompositeCanvas();
+        broadcastCurrentSlide(target, pdfTotalPages);
+      }
+      setIsLoadingPdf(false);
+    } else if (pdfDocument) {
+      renderPdfPage(pdfDocument, target);
+    }
+  };
+
+  useEffect(() => {
+    setPdfPageJumpInput(String(pdfCurrentPage || 1));
+  }, [pdfCurrentPage]);
 
   const handleCloseDocument = () => {
     pageCacheRef.current.clear();
@@ -3116,31 +3468,15 @@ function LiveClassroomPageContent() {
         mediaStreamRef.current = stream;
         if (localVideoRef.current) {
           localVideoRef.current.srcObject = stream;
+          localVideoRef.current.play?.().catch(() => {});
+        }
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack) {
+          syncLocalTrackToPeers(videoTrack, stream);
         }
         setCameraActive(true);
         getSocket().emit('toggle_camera', { classId: String(classId), cameraOn: true });
-        toast.success('دوربین فعال شد 📷');
-
-        const frameCanvas = document.createElement('canvas');
-        frameCanvas.width = 320;
-        frameCanvas.height = 180;
-        const frameCtx = frameCanvas.getContext('2d');
-
-        if (videoBroadcastIntervalRef.current) {
-          clearInterval(videoBroadcastIntervalRef.current);
-        }
-        videoBroadcastIntervalRef.current = setInterval(() => {
-          if (!mediaStreamRef.current || !mediaStreamRef.current.active) {
-            clearInterval(videoBroadcastIntervalRef.current);
-            videoBroadcastIntervalRef.current = null;
-            return;
-          }
-          if (localVideoRef.current && localVideoRef.current.readyState >= 2) {
-            frameCtx.drawImage(localVideoRef.current, 0, 0, 320, 180);
-            const frameData = frameCanvas.toDataURL('image/jpeg', 0.45);
-            getSocket().emit('live_video_frame', { classId: String(classId), frame: frameData });
-          }
-        }, 600);
+        toast.success('دوربین فعال شد 📷 تصویر شما به‌صورت زنده (WebRTC) پخش می‌شود');
       } catch (err) {
         console.error('Camera error:', err);
         toast.error('دسترسی به دوربین داده نشد! لطفاً مجوز دوربین برنامه را در تنظیمات گوشی یا مرورگر فعال کنید.');
@@ -3151,6 +3487,7 @@ function LiveClassroomPageContent() {
   };
 
   const stopCamera = () => {
+    muteLocalKindOnPeers('video');
     if (videoBroadcastIntervalRef.current) {
       clearInterval(videoBroadcastIntervalRef.current);
       videoBroadcastIntervalRef.current = null;
@@ -3164,7 +3501,6 @@ function LiveClassroomPageContent() {
     }
     setCameraActive(false);
     getSocket().emit('toggle_camera', { classId: String(classId), cameraOn: false });
-    getSocket().emit('live_video_frame', { classId: String(classId), frame: null });
   };
 
 
@@ -3196,8 +3532,56 @@ function LiveClassroomPageContent() {
     }
   };
 
+  // Compute primary remote WebRTC video stream (prioritize teacher/admin)
+  const remoteVideoEntry = (() => {
+    const entries = Object.entries(remoteStreams);
+    const withLiveVideo = entries.filter(([, st]) =>
+      st?.getVideoTracks?.().some((t) => t.readyState === 'live')
+    );
+    if (withLiveVideo.length === 0) return null;
+    const teacherEntry = withLiveVideo.find(([sid]) => {
+      const p = participants.find((item) => item.socketId === sid);
+      return p && (p.role === 'teacher' || p.role === 'admin' || p.role === 'manager');
+    });
+    const chosen = teacherEntry || withLiveVideo[0];
+    const p = participants.find((item) => item.socketId === chosen[0]);
+    return { socketId: chosen[0], stream: chosen[1], name: p?.name || 'استاد کلاس' };
+  })();
+
+  useEffect(() => {
+    const el = remoteVideoElRef.current;
+    if (el && remoteVideoEntry?.stream) {
+      if (el.srcObject !== remoteVideoEntry.stream) {
+        el.srcObject = remoteVideoEntry.stream;
+      }
+      el.play?.().catch(() => {});
+    }
+  }, [remoteVideoEntry?.socketId, remoteVideoEntry?.stream]);
+
   return (
     <div className={styles.liveContainer}>
+      {/* Dedicated hidden audio elements so every remote peer's WebRTC voice plays even with camera OFF */}
+      {Object.entries(remoteStreams).map(([sid, st]) => {
+        const hasAudio = Boolean(st?.getAudioTracks?.().some((t) => t.readyState === 'live'));
+        if (!hasAudio) return null;
+        return (
+          <audio
+            key={`live_audio_${sid}`}
+            autoPlay
+            playsInline
+            data-live-remote-audio="true"
+            ref={(el) => {
+              if (!el) return;
+              if (el.srcObject !== st) el.srcObject = st;
+              el.play?.().catch((err) => {
+                if (err?.name === 'NotAllowedError') {
+                  setAudioBlocked(true);
+                }
+              });
+            }}
+          />
+        );
+      })}
 
       {/* Hidden File Inputs */}
       <input
@@ -3683,31 +4067,7 @@ function LiveClassroomPageContent() {
             </div>
           )}
 
-          {/* Prominent Floating Banner to Close Open File/Video and Return to Whiteboard */}
-          {(docType || pdfFileName) && (
-            <div className={styles.floatingMediaCloseHeader}>
-              <div className={styles.floatingMediaInfo}>
-                {docType === 'video' ? (
-                  <HiOutlineFilm size={16} color="#a78bfa" />
-                ) : (
-                  <FaFilePdf size={16} color="#ef4444" />
-                )}
-                <span>
-                  {docType === 'video' ? 'فیلم آموزشی' : 'فایل در حال نمایش'}: <strong>{pdfFileName || 'سند اشتراک‌گذاری شده'}</strong>
-                </span>
-              </div>
-              <button
-                className={styles.floatingMediaCloseAction}
-                onClick={handleCloseDocument}
-                title="بستن فایل و بازگشت به تخته سفید"
-              >
-                <HiOutlineXMark size={16} />
-                <span>بستن و بازگشت به تخته</span>
-              </button>
-            </div>
-          )}
-
-          {/* Floating Document & Presentation Bar (if document is open) */}
+          {/* Floating Document & Presentation Navigation Bar (single non-overlapping bar!) */}
           {(docType || pdfFileName) && (
             <div className={styles.docNavBar}>
               <div className={styles.docTitle}>
@@ -3726,6 +4086,7 @@ function LiveClassroomPageContent() {
                 <div className={styles.videoNavGroup}>
                   {isTeacher && (
                     <button
+                      type="button"
                       className={styles.videoPlayBtn}
                       onClick={togglePlayVideo}
                       title={isVideoPlaying ? 'توقف موقت (Pause)' : 'پخش فیلم (Play)'}
@@ -3749,6 +4110,7 @@ function LiveClassroomPageContent() {
                         title="نوار زمان پخش"
                       />
                       <button
+                        type="button"
                         className={styles.videoVolumeBtn}
                         onClick={toggleMuteVideo}
                         title={isVideoMuted ? 'روشن کردن صدا' : 'بی‌صدا کردن'}
@@ -3761,34 +4123,62 @@ function LiveClassroomPageContent() {
               )}
 
               {pdfTotalPages > 1 && docType !== 'video' && (
-                <div className={styles.docControls}>
+                <div className={styles.docPageNavGroup}>
                   <button
-                    className={styles.docNavBtn}
+                    type="button"
+                    className={styles.docPageNavBtn}
                     onClick={handlePrevDocPage}
-                    disabled={pdfCurrentPage <= 1 || !isTeacher}
-                    title="اسلاید قبلی"
+                    disabled={pdfCurrentPage <= 1 || !isTeacher || isLoadingPdf}
+                    title="صفحه قبلی"
                   >
                     <HiOutlineChevronRight />
+                    <span className={styles.docPageBtnLabel}>قبلی</span>
                   </button>
 
-                  <span className={styles.docPageBadge}>
-                    اسلاید {pdfCurrentPage} از {pdfTotalPages}
-                  </span>
+                  {isTeacher ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleJumpDocPage(pdfPageJumpInput);
+                      }}
+                      className={styles.docPageJumpForm}
+                    >
+                      <span>صفحه</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={pdfTotalPages}
+                        value={pdfPageJumpInput}
+                        onChange={(e) => setPdfPageJumpInput(e.target.value)}
+                        onBlur={() => handleJumpDocPage(pdfPageJumpInput)}
+                        className={styles.docPageJumpInput}
+                        aria-label="شماره صفحه جزوه"
+                      />
+                      <span>از {pdfTotalPages}</span>
+                    </form>
+                  ) : (
+                    <span className={styles.docPageBadge}>
+                      صفحه {pdfCurrentPage} از {pdfTotalPages}
+                    </span>
+                  )}
 
                   <button
-                    className={styles.docNavBtn}
+                    type="button"
+                    className={styles.docPageNavBtn}
                     onClick={handleNextDocPage}
-                    disabled={pdfCurrentPage >= pdfTotalPages || !isTeacher}
-                    title="اسلاید بعدی"
+                    disabled={pdfCurrentPage >= pdfTotalPages || !isTeacher || isLoadingPdf}
+                    title="صفحه بعدی"
                   >
+                    <span className={styles.docPageBtnLabel}>بعدی</span>
                     <HiOutlineChevronLeft />
                   </button>
                 </div>
               )}
 
-              {/* Zoom Controls */}
+              {/* Zoom & Actions */}
               <div className={styles.docControls}>
                 <button
+                  type="button"
                   className={styles.docNavBtn}
                   onClick={() => {
                     setPdfZoom((z) => Math.min(2.5, +(z + 0.15).toFixed(2)));
@@ -3799,6 +4189,7 @@ function LiveClassroomPageContent() {
                   <HiOutlineMagnifyingGlassPlus />
                 </button>
                 <button
+                  type="button"
                   className={styles.docNavBtn}
                   onClick={() => {
                     setPdfZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)));
@@ -3809,20 +4200,22 @@ function LiveClassroomPageContent() {
                   <HiOutlineMagnifyingGlassMinus />
                 </button>
                 <button
+                  type="button"
                   className={styles.docDownloadBtn}
                   onClick={handleDownloadActiveBoardFile}
                   title="دانلود فایل در حال نمایش"
                 >
                   <HiOutlineArrowDownTray size={16} />
-                  <span>دانلود فایل</span>
+                  <span>دانلود</span>
                 </button>
                 <button
+                  type="button"
                   className={styles.docCloseBtnProminent}
                   onClick={handleCloseDocument}
                   title="بستن فایل و بازگشت به تخته"
                 >
                   <HiOutlineXMark size={16} />
-                  <span>بستن و بازگشت به تخته</span>
+                  <span>بستن فایل</span>
                 </button>
               </div>
             </div>
@@ -3859,10 +4252,12 @@ function LiveClassroomPageContent() {
             )}
           </div>
 
-          {/* Floating Live Webcam Box (Teacher or Authorized Student) */}
+          {/* Floating Live Webcam Box (Teacher or Authorized Student via WebRTC) */}
           <div className={styles.floatingWebcam}>
             {cameraActive ? (
               <video ref={localVideoRef} autoPlay playsInline muted className={styles.webcamVideo} />
+            ) : remoteVideoEntry?.stream ? (
+              <video ref={remoteVideoElRef} autoPlay playsInline muted className={styles.webcamVideo} />
             ) : remoteVideoData?.frame || remoteTeacherFrame ? (
               <img
                 src={remoteVideoData?.frame || remoteTeacherFrame}
@@ -3890,10 +4285,20 @@ function LiveClassroomPageContent() {
                   ? isTeacher
                     ? 'تصویر شما (معلم)'
                     : 'دوربین شما (دانش‌آموز)'
-                  : remoteVideoData?.senderName || 'استاد کلاس'}
+                  : remoteVideoEntry?.name || remoteVideoData?.senderName || 'استاد کلاس'}
               </span>
             </div>
           </div>
+
+          {audioBlocked && (
+            <button
+              type="button"
+              onClick={unlockRemoteAudio}
+              className={styles.audioUnlockBtn}
+            >
+              🔊 فعال‌سازی پخش صدای کلاس
+            </button>
+          )}
 
           {/* Student Raise Hand Floating Button */}
           {!isTeacher && (
@@ -3979,59 +4384,34 @@ function LiveClassroomPageContent() {
               {/* Direct File & Media Upload Buttons */}
               {isTeacher && (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <div className={styles.toolbarQuickGroup}>
                     <button
                       type="button"
-                      className={styles.toolBtn}
+                      className={`${styles.toolbarQuickBtn} ${styles.toolbarQuickPdf}`}
                       onClick={() => docFileInputRef.current?.click()}
                       title="بارگذاری اسلاید یا فایل PDF روی تخته"
-                      style={{
-                        background: 'rgba(59, 130, 246, 0.15)',
-                        color: '#60a5fa',
-                        borderColor: 'rgba(96, 165, 250, 0.35)',
-                        fontSize: '0.82rem',
-                        fontWeight: 700,
-                        padding: '5px 10px',
-                        width: 'auto',
-                        borderRadius: '8px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
                     >
-                      <FaFilePdf size={14} />
-                      <span>بارگذاری فایل / PDF</span>
+                      <FaFilePdf size={15} />
+                      <span className={styles.toolbarQuickLabel}>فایل / PDF</span>
                     </button>
                     <button
                       type="button"
-                      className={styles.toolBtn}
+                      className={`${styles.toolbarQuickBtn} ${styles.toolbarQuickImg}`}
                       onClick={() => imageFileInputRef.current?.click()}
                       title="بارگذاری عکس یا کاربرگ روی تخته"
-                      style={{
-                        background: 'rgba(16, 185, 129, 0.15)',
-                        color: '#34d399',
-                        borderColor: 'rgba(52, 211, 153, 0.35)',
-                        fontSize: '0.82rem',
-                        fontWeight: 700,
-                        padding: '5px 10px',
-                        width: 'auto',
-                        borderRadius: '8px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
                     >
-                      <HiOutlinePhoto size={15} />
-                      <span>عکس / تصویر</span>
+                      <HiOutlinePhoto size={16} />
+                      <span className={styles.toolbarQuickLabel}>عکس</span>
                     </button>
                   </div>
                   <div className={styles.toolDivider} />
                 </>
               )}
 
-              {/* 3. Dropdown Menu for All Other Features & Tools */}
+              {/* 3. Dropdown Toggle Button (menu itself is rendered OUTSIDE floatingToolbar so it is NEVER clipped by overflow-x: auto) */}
               <div className={styles.menuContainer} ref={toolsMenuRef}>
                 <button
+                  type="button"
                   className={`${styles.menuToggleBtn} ${showToolsMenu ? styles.menuToggleBtnActive : ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -4049,256 +4429,6 @@ function LiveClassroomPageContent() {
                     }}
                   />
                 </button>
-
-                {showToolsMenu && (
-                  <div className={styles.toolsDropdownMenu}>
-                    {/* Section 1: بارگذاری فایل و رسانه (برای معلم) */}
-                    {isTeacher && (
-                      <div className={styles.dropdownSection}>
-                        <span className={styles.dropdownSectionTitle}>
-                          <span>📁</span>
-                          <span>باز کردن فایل و رسانه روی تخته</span>
-                        </span>
-                        <div className={styles.dropdownRow}>
-                          <button
-                            type="button"
-                            className={styles.menuItemBtn}
-                            onClick={() => {
-                              docFileInputRef.current?.click();
-                              setShowToolsMenu(false);
-                            }}
-                            title="بارگذاری اسلاید پاورپوینت یا کتابچه PDF"
-                            style={{ color: '#60a5fa', fontWeight: 800 }}
-                          >
-                            <FaFilePdf size={14} />
-                            <span>PDF / پاورپوینت</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            className={styles.menuItemBtn}
-                            onClick={() => {
-                              imageFileInputRef.current?.click();
-                              setShowToolsMenu(false);
-                            }}
-                            title="بارگذاری کاربرگ و عکس روی تخته"
-                            style={{ color: '#34d399', fontWeight: 800 }}
-                          >
-                            <HiOutlinePhoto size={15} />
-                            <span>عکس / کاربرگ</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            className={styles.menuItemBtn}
-                            onClick={() => {
-                              videoFileInputRef.current?.click();
-                              setShowToolsMenu(false);
-                            }}
-                            title="بارگذاری و پخش فیلم آموزشی روی تخته"
-                            style={{ color: '#a78bfa', fontWeight: 800 }}
-                          >
-                            <HiOutlineFilm size={15} />
-                            <span>فیلم آموزشی</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Section 2: اشکال هندسی */}
-                    <div className={styles.dropdownSection}>
-                      <span className={styles.dropdownSectionTitle}>
-                        <span>📐</span>
-                        <span>اشکال هندسی (خط، فلش، اشکال)</span>
-                      </span>
-                      <div className={styles.dropdownRow}>
-                        <button
-                          type="button"
-                          className={`${styles.menuItemBtn} ${tool === 'line' ? styles.menuItemBtnActive : ''}`}
-                          onClick={() => {
-                            setTool('line');
-                            setShowToolsMenu(false);
-                            toast('ابزار خط صاف فعال شد ╱', { duration: 1800 });
-                          }}
-                          title="رسم خط صاف و مستقیم"
-                        >
-                          <FaSlash size={12} />
-                          <span>خط</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.menuItemBtn} ${tool === 'arrow' ? styles.menuItemBtnActive : ''}`}
-                          onClick={() => {
-                            setTool('arrow');
-                            setShowToolsMenu(false);
-                            toast('ابزار فلش جهت‌دار فعال شد ➔', { duration: 1800 });
-                          }}
-                          title="پیکان / فلش جهت‌دار"
-                        >
-                          <FaArrowRight size={12} />
-                          <span>فلش</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.menuItemBtn} ${tool === 'rect' ? styles.menuItemBtnActive : ''}`}
-                          onClick={() => {
-                            setTool('rect');
-                            setShowToolsMenu(false);
-                            toast('ابزار مستطیل و کادر فعال شد ▭', { duration: 1800 });
-                          }}
-                          title="مستطیل / کادر"
-                        >
-                          <FaRegSquare size={12} />
-                          <span>مستطیل</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.menuItemBtn} ${tool === 'circle' ? styles.menuItemBtnActive : ''}`}
-                          onClick={() => {
-                            setTool('circle');
-                            setShowToolsMenu(false);
-                            toast('ابزار دایره و بیضی فعال شد ◯', { duration: 1800 });
-                          }}
-                          title="دایره / بیضی"
-                        >
-                          <FaRegCircle size={12} />
-                          <span>دایره</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={`${styles.menuItemBtn} ${tool === 'triangle' ? styles.menuItemBtnActive : ''}`}
-                          onClick={() => {
-                            setTool('triangle');
-                            setShowToolsMenu(false);
-                            toast('ابزار مثلث فعال شد △', { duration: 1800 });
-                          }}
-                          title="رسم مثلث هندسی"
-                        >
-                          <span>△ مثلث</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.menuItemBtn}
-                          onClick={() => {
-                            handleInsertText();
-                            setShowToolsMenu(false);
-                          }}
-                          title="درج متن فارسی روی تخته"
-                        >
-                          <FaFont size={12} />
-                          <span>متن فارسی</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Section 3: Highlighter & Brush Sizes */}
-                    <div className={styles.dropdownSection}>
-                      <span className={styles.dropdownSectionTitle}>
-                        <span>🖌️</span>
-                        <span>قلم و ضخامت</span>
-                      </span>
-                      <div className={styles.dropdownRow}>
-                        <button
-                          type="button"
-                          className={`${styles.menuItemBtn} ${tool === 'highlighter' ? styles.menuItemBtnActive : ''}`}
-                          onClick={() => {
-                            setTool('highlighter');
-                            setShowToolsMenu(false);
-                            toast('ماژیک هایلایتر فعال شد 🖌️', { duration: 1800 });
-                          }}
-                          title="ماژیک هایلایتر فسفری"
-                        >
-                          <HiOutlinePaintBrush size={16} />
-                          <span>هایلایتر</span>
-                        </button>
-
-                        {BRUSH_SIZES.map((b) => (
-                          <button
-                            key={b.size}
-                            type="button"
-                            className={`${styles.menuItemBtn} ${brushSize === b.size ? styles.menuItemBtnActive : ''}`}
-                            onClick={() => setBrushSize(b.size)}
-                            title={`ضخامت قلم: ${b.label}`}
-                            style={{ padding: '6px 8px' }}
-                          >
-                            <span
-                              style={{
-                                width: b.dotSize,
-                                height: b.dotSize,
-                                borderRadius: '50%',
-                                display: 'inline-block',
-                                background: currentColor,
-                              }}
-                            />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Section: Board Theme & History */}
-                    <div className={styles.dropdownSection}>
-                      <span className={styles.dropdownSectionTitle}>پس‌زمینه و عملیات</span>
-                      <div className={styles.dropdownRow}>
-                        <button
-                          className={`${styles.menuItemBtn} ${boardType === 'white' ? styles.menuItemBtnActive : ''}`}
-                          onClick={() => handleChangeBoardType('white')}
-                          title="تخته سفید"
-                        >
-                          <span>⬜ سفید</span>
-                        </button>
-                        <button
-                          className={`${styles.menuItemBtn} ${boardType === 'grid' ? styles.menuItemBtnActive : ''}`}
-                          onClick={() => handleChangeBoardType('grid')}
-                          title="تخته شطرنجی ریاضی"
-                        >
-                          <span>🏁 شطرنجی</span>
-                        </button>
-                        <button
-                          className={`${styles.menuItemBtn} ${boardType === 'blackboard' ? styles.menuItemBtnActive : ''}`}
-                          onClick={() => handleChangeBoardType('blackboard')}
-                          title="تخته سیاه گچی / سبز مدرسه‌ای"
-                        >
-                          <span>🟩 تخته سیاه</span>
-                        </button>
-
-                        <button
-                          className={styles.menuItemBtn}
-                          onClick={handleUndo}
-                          disabled={!canUndo}
-                          style={{ opacity: canUndo ? 1 : 0.4 }}
-                          title="بازگردانی"
-                        >
-                          <HiOutlineArrowUturnLeft size={14} />
-                          <span>Undo</span>
-                        </button>
-
-                        <button
-                          className={styles.menuItemBtn}
-                          onClick={handleRedo}
-                          disabled={!canRedo}
-                          style={{ opacity: canRedo ? 1 : 0.4 }}
-                          title="انجام مجدد"
-                        >
-                          <HiOutlineArrowUturnRight size={14} />
-                          <span>Redo</span>
-                        </button>
-
-                        <button
-                          className={styles.menuItemBtn}
-                          onClick={() => {
-                            handleClearWhiteboard();
-                            setShowToolsMenu(false);
-                          }}
-                          style={{ color: '#ef4444' }}
-                          title="پاک کردن برگه جاری تخته"
-                        >
-                          <HiOutlineTrash size={14} />
-                          <span>پاک کردن برگه</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           ) : (
@@ -4317,6 +4447,133 @@ function LiveClassroomPageContent() {
               >
                 <span>{wbRequestSent ? 'درخواست ارسال شد ⏳ منتظر تأیید دبیر...' : 'درخواست اجازه نوشتن روی تخته ✋'}</span>
               </button>
+            </div>
+          )}
+
+          {/* Unclipped Floating Tools Dropdown Sheet (rendered outside scrollable toolbar) */}
+          {canDraw && showToolsMenu && (
+            <div className={styles.toolsDropdownPortal} ref={dropdownPanelRef}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
+                <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#f8fafc' }}>ابزارهای تخته هوشمند</span>
+                <button
+                  type="button"
+                  onClick={() => setShowToolsMenu(false)}
+                  style={{ background: 'rgba(255,255,255,0.08)', border: 'none', color: '#cbd5e1', borderRadius: '8px', width: '28px', height: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                  aria-label="بستن"
+                >
+                  <HiOutlineXMark size={16} />
+                </button>
+              </div>
+
+              {isTeacher && (
+                <div className={styles.dropdownSection}>
+                  <span className={styles.dropdownSectionTitle}>
+                    <span>📁</span>
+                    <span>باز کردن فایل و رسانه روی تخته</span>
+                  </span>
+                  <div className={styles.dropdownRow}>
+                    <button
+                      type="button"
+                      className={styles.menuItemBtn}
+                      onClick={() => {
+                        docFileInputRef.current?.click();
+                        setShowToolsMenu(false);
+                      }}
+                      style={{ color: '#60a5fa', fontWeight: 800 }}
+                    >
+                      <FaFilePdf size={14} />
+                      <span>PDF / پاورپوینت</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.menuItemBtn}
+                      onClick={() => {
+                        imageFileInputRef.current?.click();
+                        setShowToolsMenu(false);
+                      }}
+                      style={{ color: '#34d399', fontWeight: 800 }}
+                    >
+                      <HiOutlinePhoto size={15} />
+                      <span>عکس / کاربرگ</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.menuItemBtn}
+                      onClick={() => {
+                        videoFileInputRef.current?.click();
+                        setShowToolsMenu(false);
+                      }}
+                      style={{ color: '#a78bfa', fontWeight: 800 }}
+                    >
+                      <HiOutlineFilm size={15} />
+                      <span>فیلم آموزشی</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className={styles.dropdownSection}>
+                <span className={styles.dropdownSectionTitle}>
+                  <span>📐</span>
+                  <span>اشکال هندسی و متن</span>
+                </span>
+                <div className={styles.dropdownRow}>
+                  <button type="button" className={`${styles.menuItemBtn} ${tool === 'line' ? styles.menuItemBtnActive : ''}`} onClick={() => { setTool('line'); setShowToolsMenu(false); }}>
+                    <FaSlash size={12} /><span>خط</span>
+                  </button>
+                  <button type="button" className={`${styles.menuItemBtn} ${tool === 'arrow' ? styles.menuItemBtnActive : ''}`} onClick={() => { setTool('arrow'); setShowToolsMenu(false); }}>
+                    <FaArrowRight size={12} /><span>فلش</span>
+                  </button>
+                  <button type="button" className={`${styles.menuItemBtn} ${tool === 'rect' ? styles.menuItemBtnActive : ''}`} onClick={() => { setTool('rect'); setShowToolsMenu(false); }}>
+                    <FaRegSquare size={12} /><span>مستطیل</span>
+                  </button>
+                  <button type="button" className={`${styles.menuItemBtn} ${tool === 'circle' ? styles.menuItemBtnActive : ''}`} onClick={() => { setTool('circle'); setShowToolsMenu(false); }}>
+                    <FaRegCircle size={12} /><span>دایره</span>
+                  </button>
+                  <button type="button" className={`${styles.menuItemBtn} ${tool === 'triangle' ? styles.menuItemBtnActive : ''}`} onClick={() => { setTool('triangle'); setShowToolsMenu(false); }}>
+                    <span>△ مثلث</span>
+                  </button>
+                  <button type="button" className={styles.menuItemBtn} onClick={() => { handleInsertText(); setShowToolsMenu(false); }}>
+                    <FaFont size={12} /><span>متن فارسی</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className={styles.dropdownSection}>
+                <span className={styles.dropdownSectionTitle}>
+                  <span>🖌️</span>
+                  <span>قلم و ضخامت</span>
+                </span>
+                <div className={styles.dropdownRow}>
+                  <button type="button" className={`${styles.menuItemBtn} ${tool === 'highlighter' ? styles.menuItemBtnActive : ''}`} onClick={() => { setTool('highlighter'); setShowToolsMenu(false); }}>
+                    <HiOutlinePaintBrush size={16} /><span>هایلایتر</span>
+                  </button>
+                  {BRUSH_SIZES.map((b) => (
+                    <button
+                      key={b.size}
+                      type="button"
+                      className={`${styles.menuItemBtn} ${brushSize === b.size ? styles.menuItemBtnActive : ''}`}
+                      onClick={() => setBrushSize(b.size)}
+                      title={`ضخامت قلم: ${b.label}`}
+                      style={{ padding: '6px 10px' }}
+                    >
+                      <span style={{ width: b.dotSize, height: b.dotSize, borderRadius: '50%', display: 'inline-block', background: currentColor }} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={styles.dropdownSection}>
+                <span className={styles.dropdownSectionTitle}>پس‌زمینه و عملیات</span>
+                <div className={styles.dropdownRow}>
+                  <button type="button" className={`${styles.menuItemBtn} ${boardType === 'white' ? styles.menuItemBtnActive : ''}`} onClick={() => handleChangeBoardType('white')}><span>⬜ سفید</span></button>
+                  <button type="button" className={`${styles.menuItemBtn} ${boardType === 'grid' ? styles.menuItemBtnActive : ''}`} onClick={() => handleChangeBoardType('grid')}><span>🏁 شطرنجی</span></button>
+                  <button type="button" className={`${styles.menuItemBtn} ${boardType === 'blackboard' ? styles.menuItemBtnActive : ''}`} onClick={() => handleChangeBoardType('blackboard')}><span>🟩 تخته سیاه</span></button>
+                  <button type="button" className={styles.menuItemBtn} onClick={handleUndo} disabled={!canUndo} style={{ opacity: canUndo ? 1 : 0.4 }}><HiOutlineArrowUturnLeft size={14} /><span>Undo</span></button>
+                  <button type="button" className={styles.menuItemBtn} onClick={handleRedo} disabled={!canRedo} style={{ opacity: canRedo ? 1 : 0.4 }}><HiOutlineArrowUturnRight size={14} /><span>Redo</span></button>
+                  <button type="button" className={styles.menuItemBtn} onClick={() => { handleClearWhiteboard(); setShowToolsMenu(false); }} style={{ color: '#ef4444' }}><HiOutlineTrash size={14} /><span>پاک کردن برگه</span></button>
+                </div>
+              </div>
             </div>
           )}
         </div>

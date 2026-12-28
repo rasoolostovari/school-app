@@ -592,6 +592,7 @@ export default function ReportCardPage() {
         name: newClassName.trim(),
         grade: newClassGrade,
         subject: teacherSubject,
+        auto_enroll_grade: true,
       });
       const newClassObj = res.data?.data?.class;
       if (!newClassObj?.id) {
