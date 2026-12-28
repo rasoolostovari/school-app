@@ -6,7 +6,7 @@
 
 *Smart School Management, Real-Time Communication & Live Classroom Platform (Web + Android)*
 
-[![Backend Tests](https://github.com/rasoolostovari2283/school-app/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/rasoolostovari2283/school-app/actions/workflows/backend-tests.yml)
+[![Backend Tests](https://github.com/rasoolostovari/school-app/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/rasoolostovari/school-app/actions/workflows/backend-tests.yml)
 ![Version](https://img.shields.io/badge/version-1.4.0-4f46e5)
 ![Frontend](https://img.shields.io/badge/frontend-Next.js_16-000000?logo=next.js)
 ![Backend](https://img.shields.io/badge/backend-Node.js_%2B_Express_%2B_Socket.IO-339933?logo=node.js)
@@ -141,7 +141,7 @@ npm test
 
 تمام حقوق مادی و معنوی این نرم‌افزار (شامل کد منبع، طراحی رابط کاربری، ساختار دیتابیس، مستندات و فایل‌های اجرایی) متعلق به **Rasool Ostovari (رسول استواری)** و **Maryam Nazemolsadat (مریم ناظم‌السادات)** است و **تمامی حقوق محفوظ می‌باشد (All Rights Reserved)**.
 
-- **Copyright © 2026 [Rasool Ostovari](https://github.com/rasoolostovari2283) & Maryam Nazemolsadat — All Rights Reserved.**
+- **Copyright © 2026 [Rasool Ostovari](https://github.com/rasoolostovari) & Maryam Nazemolsadat — All Rights Reserved.**
 - مشاهده این مخزن صرفاً جهت **بررسی و ارزیابی آموزشی و دانشگاهی** مجاز است. هرگونه کپی‌برداری، بازنشر، ویرایش برای توزیع مجدد، ارائه به‌نام خود یا استفاده تجاری بدون **اجازه کتبی** صاحبان امتیاز ممنوع است.
 - برای مطالعه متن کامل شرایط استفاده، فایل [LICENSE](LICENSE) را ببینید.
 

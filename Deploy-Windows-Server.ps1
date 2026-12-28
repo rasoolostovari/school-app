@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # 🎓 EduConnect Enterprise Windows Server Auto-Installer & Launcher
 # ==============================================================================
 # This script configures and launches EduConnect Backend on Windows Server,
@@ -47,7 +47,7 @@ $installDir = "C:\EduConnect"
 Write-Host "[3/5] در حال دریافت آخرین نسخه کدهای پروژه از گیت‌هاب..." -ForegroundColor Yellow
 if (-not (Test-Path "$installDir\.git")) {
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
-    git clone https://github.com/rasoolostovari2283/school-app.git $installDir
+    git clone https://github.com/rasoolostovari/school-app.git $installDir
 } else {
     Set-Location $installDir
     git pull origin main
