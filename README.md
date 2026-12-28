@@ -1,143 +1,152 @@
-# EduConnect 🎓
+<div align="center">
 
-پلتفرم یکپارچه مدیریت کلاس و ارتباط هوشمند معلمان، اولیا و دانش‌آموزان
+# 🎓 EduConnect
 
-## پیش‌نیازها
+**پلتفرم یکپارچه مدیریت مدرسه، کلاس آنلاین و ارتباط هوشمند مدیران، معلمان، دانش‌آموزان و اولیا**
 
-- Node.js 18+ (برای اجرای برنامه) — **Node.js 24.14+ برای اجرای تست‌ها** (`node:test` از `expectFailure` پشتیبانی می‌کند از نسخهٔ ۲۴.۱۴ به بعد)
-- PostgreSQL 14+
-- Redis (اختیاری — برای session/cache)
+*Smart School Management, Real-Time Communication & Live Classroom Platform (Web + Android)*
 
-## راه‌اندازی
+[![Backend Tests](https://github.com/rasoolostovari2283/school-app/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/rasoolostovari2283/school-app/actions/workflows/backend-tests.yml)
+![Version](https://img.shields.io/badge/version-1.4.0-4f46e5)
+![Frontend](https://img.shields.io/badge/frontend-Next.js_16-000000?logo=next.js)
+![Backend](https://img.shields.io/badge/backend-Node.js_%2B_Express_%2B_Socket.IO-339933?logo=node.js)
+![Mobile](https://img.shields.io/badge/android-Capacitor_8_(120Hz)-119EFF?logo=android)
+![Tests](https://img.shields.io/badge/tests-214%2F214_passing-10b981)
+![License](https://img.shields.io/badge/license-All_Rights_Reserved-dc2626)
 
-### ۱. پایگاه‌داده
-```bash
-# ساخت دیتابیس در PostgreSQL
-createdb educonnect
+</div>
 
-# اجرای migration ها
-cd backend
-npm run migrate
+---
+
+## 📖 معرفی پروژه
+
+**EduConnect** یک سامانه جامع مدیریت هوشمند مدرسه است که به‌صورت **پروژه دانشجویی دانشگاهی** طراحی و توسعه داده شده است. این پروژه هم‌زمان روی **وب (Desktop/Mobile PWA)** و **اپلیکیشن اندروید (Capacitor)** اجرا می‌شود و تمام پنل‌های مدرسه را به‌صورت لحظه‌ای (Real-Time) با **Socket.IO** و **WebRTC** به هم متصل می‌کند.
+
+---
+
+## ✨ امکانات کلیدی
+
+### 👥 پنل‌های چندنقشی (Multi-Role RBAC)
+- **مدیر مدرسه / معاون:** مدیریت معلمان، دانش‌آموزان، کلاس‌ها، دریافت زنده گزارش‌های حضور و غیاب معلمان، ارسال اطلاعیه هدفمند (دانش‌آموزان، اولیا، معلمان یا کل مدرسه)، جلسات آنلاین و وبینار کادر مدرسه.
+- **معلم:** ساخت کلاس با ثبت‌نام خودکار دانش‌آموزان هم‌پایه، کلاس آنلاین با تخته هوشمند و WebRTC، ارسال تکلیف و آزمون با پیوست فایل، حضور و غیاب ۱۵ دقیقه‌ای و اشتراک‌گذاری رسمی با مدیریت، دفتر نمرات و آرشیو ویدیو.
+- **دانش‌آموز:** عضویت آنی در کلاس‌ها، ثبت حضور با یک کلیک، تحویل تکالیف و شرکت در آزمون آنلاین زمان‌دار، مشاهده ویدیوها و جزوات PDF با کیفیت اصلی، پیام‌رسان خصوصی/گروهی و برنامه‌ریزی درسی.
+- **اولیا:** مشاهده زنده حضور و غیاب فرزند (همراه با کارت‌های آماری و تاریخچه جلسات مشابه پنل معلم)، وضعیت تکالیف و نمرات آزمون‌ها، کارنامه و ارتباط مستقیم با دبیران.
+
+### 🚀 قابلیت‌های فنی شاخص
+- **کلاس آنلاین و وبینار زنده (`WebRTC`):** تبادل واقعی صدا و تصویر در کلاس آنلاین و اتاق وبینار مدیر/معلمان با صف ICE Candidate، ادغام ترک‌های صدا/تصویر، مدیریت collision و دکمه فعال‌سازی پخش صدا در وب‌ویو اندروید.
+- **تخته هوشمند و نمایش فایل:** طراحی چندصفحه‌ای، اشکال هندسی، هایلایتر، آپلود جزوه PDF (با `cmaps` و `standard_fonts` کامل و ناوبری مستقیم بین صفحات) و تبدیل اسلایدهای PowerPoint.
+- **نمایشگر بومی PDF و دانلود واقعی اندروید (`EduConnectDownloadPlugin`):**
+  - باز کردن مستقیم فایل اصلی PDF در نمایشگر سیستم اندروید (`Intent.ACTION_VIEW` + `FileProvider`) و موتور برداری مرورگر در دسکتاپ بدون بهم‌ریختگی فونت فارسی.
+  - دانلود مستقیم فایل‌ها در پوشه واقعی `Downloads/` از طریق `DownloadManager` و `MediaStore.Downloads`.
+- **ضبط و تبدیل ویدیو به MP4:** اولویت ضبط با `video/mp4` (`H.264/AAC`) و اندپوینت تبدیل سمت سرور (`POST /api/v1/videos/convert-to-mp4`) با `ffmpeg` برای خروجی استاندارد MP4.
+- **آپدیت خودکار بدون نصب مجدد (`Native ZIP OTA`):** پلاگین اختصاصی اندروید (`EduConnectOtaPlugin`) با اعتبارسنجی `SHA-256` و Rollback خودکار در صورت خطای اجرا.
+- **پشتیبانی از نمایشگر ۱۲۰ هرتز اندروید:** تنظیم نرخ تازه‌سازی حداکثری (`90Hz / 120Hz / 144Hz`) در `MainActivity.java` همراه با بهینه‌سازی شتاب‌دهی GPU و CSS موبایل.
+
+---
+
+## 🛠️ پشته فناوری (Tech Stack)
+
+| لایه | فناوری‌ها |
+| --- | --- |
+| **Frontend (Web)** | Next.js 16 (App Router, Static Export), React 19, Zustand, Axios, Socket.IO Client, PDF.js, jsPDF, Motion |
+| **Mobile (Android)** | Capacitor 8 + پلاگین‌های بومی Java (`EduConnectOtaPlugin`, `EduConnectDownloadPlugin`, `120Hz Display Mode`) |
+| **Backend (API)** | Node.js (24+ for tests), Express, Socket.IO, Knex.js, Joi, JWT (Access/Refresh + Revocation), Helmet, Compression, Multer |
+| **Database** | SQLite3 (`better-sqlite3` با `WAL`، `mmap_size=256MB`، `busy_timeout=15s` و ایندکس‌های ترکیبی) — آماده مهاجرت به PostgreSQL (`DB_CLIENT=pg`) |
+| **Process & CI** | PM2 (`ecosystem.config.js`), GitHub Actions (`backend-tests.yml` — `214/214` test + static unscoped-query lint) |
+
+---
+
+## 📁 ساختار پروژه
+
+```text
+school-app/
+├── backend/                 # Express API, Socket.IO, WebRTC signaling, migrations (001..029), tests
+│   ├── src/
+│   │   ├── config/          # env config, knexfile (SQLite WAL / PostgreSQL)
+│   │   ├── database/        # migrations & seeds
+│   │   ├── middleware/      # auth, RBAC, upload, rate limiting, error handling
+│   │   ├── modules/         # auth, classes, attendance, assignments, quizzes, messages, videos, schoolMeetings, ...
+│   │   └── utils/           # CORS, realtime rooms, OTA bundle builder
+│   ├── tests/               # smoke & security regression test suites (node:test)
+│   └── ecosystem.config.js  # PM2 production process configuration
+├── frontend/                # Next.js 16 static web app + Capacitor Android wrapper
+│   ├── android/             # Android Gradle project (v1.4.0, versionCode 4)
+│   ├── public/              # PDF.js worker, CMaps, standard fonts, PWA manifest & icons
+│   └── src/                 # 52 app routes, stores, components, mobileDownload & OTA utils
+├── .github/workflows/       # GitHub Actions CI pipeline
+├── LICENSE                  # Copyright & All Rights Reserved license
+└── README.md
 ```
 
-### ۲. بک‌اند
+---
+
+## 🚀 راه‌اندازی محلی (Local Setup)
+
+### پیش‌نیازها
+- **Node.js** نسخه `18+` (برای اجرای تست‌های `node:test` با `expectFailure`: نسخه **`24.14+`**)
+- **Java JDK 17** و **Android SDK** (فقط برای بیلد APK اندروید)
+- **ffmpeg** (اختیاری — برای تبدیل ویدیوهای `.webm` ضبط‌شده به `.mp4` روی سرور)
+- **PostgreSQL 14+** (اختیاری — پیش‌فرض محلی `SQLite` است)
+
+### ۱. بک‌اند
 ```bash
 cd backend
 cp .env.example .env
-# ویرایش .env و تنظیم اطلاعات دیتابیس
+# در .env حداقل NODE_ENV=development (یا production) و JWT_SECRET را تنظیم کنید
 npm install
+npm run migrate
 npm run dev
-# → http://localhost:5000
+# → http://localhost:3000  (Health: /api/health)
 ```
 
-### ۳. فرانت‌اند
+### ۲. فرانت‌اند
 ```bash
 cd frontend
 npm install
 npm run dev
-# → http://localhost:3000
+# → http://localhost:3000 (در محیط توسعه NEXT_PUBLIC_API_URL را تنظیم کنید)
 ```
 
-## تست‌ها / Tests
+### ۳. بیلد وب، OTA و APK اندروید
+```bash
+# بیلد استاتیک Next.js
+cd frontend
+npm run build
 
-### تنها دستور تست / The single test command
+# همگام‌سازی با پروژه اندروید و بیلد APK
+npx cap sync android
+cd android
+./gradlew assembleDebug   # ویندوز: .\gradlew.bat assembleDebug
+```
 
+### ۴. اجرای تست‌ها و لینتر امنیتی
 ```bash
 cd backend
 npm test
 ```
+این دستور ابتدا لینتر پرس‌وجوهای بدون اسکوپ (`lint:unscoped`) و سپس کل مجموعه تست‌های Smoke و Security (`214` تست) را روی دیتابیس آزمایشی مجزا اجرا می‌کند.
 
-این دستور ابتدا lint رَچ‌شوندهٔ «کوئری‌های بدون محدوده» و سپس کل مجموعهٔ تست
-`node:test` را اجرا می‌کند:
+---
 
-| بخش | مسیر | توضیح |
-|------|-------|-------|
-| Characterization smoke tests | `backend/tests/smoke/` | رفتار فعلی endpoint‌های اصلی — باید همیشه سبز بمانند |
-| Fixture invariants | `backend/tests/fixtures/` | تضمین `users.school_id` و جداسازی دو مدرسه |
-| Security regression tests | `backend/tests/security/` | تست‌های منفی برای یافته‌های گزارش امنیتی |
-| CI lint tests | `backend/tests/ci/` | تست‌های خودِ lint |
-| Helpers | `backend/tests/support/` | ابزارهای تست (توسط glob اجرا نمی‌شوند) |
+## ⚙️ نکات امنیتی، عملکرد و استقرار
 
-هر تست در یک پروسهٔ مستقل اجرا می‌شود و پایگاه‌دادهٔ SQLite موقت و
-پورتِ آزادِ مخصوص خودش را دارد؛ بنابراین تست‌ها روی دیتابیس توسعه یا
-تولید اثری ندارند و می‌توانند موازی اجرا شوند.
+- **امنیت:** جداسازی کامل چندمدرسه‌ای (`school_id`)، کنترل دسترسی مبتنی بر نقش (RBAC)، بررسی اسکوپ در تمام روت‌ها، احراز هویت JWT روی HTTP و Socket.IO، فیلتر CORS مشترک، اعتبارسنجی پسوند و امضای فایل‌های آپلودی، و محدودسازی نرخ درخواست سازگار با `cf-connecting-ip`.
+- **بهینه‌سازی بار بالا:** فشرده‌سازی `gzip`، کش یک‌ساله `immutable` برای فایل‌های `/_next/static/*`، غیرفعال‌سازی `perMessageDeflate` در Socket.IO، کش بررسی نشست، `WAL + mmap + temp_store=MEMORY` در SQLite و ایندکس‌های ترکیبی روی جداول پرترافیک.
+- **تماس/وبینار بین `4G/5G` و `Wi-Fi`:** در متغیرهای محیطی `.env` امکان تعریف سرور اختصاصی `TURN` (`TURN_URL`، `TURN_USERNAME`، `TURN_CREDENTIAL` یا `ICE_SERVERS_JSON`) وجود دارد.
+- **مقیاس‌پذیری بسیار بالا:** برای `1000+` نویسنده همزمان یا چند سرور، `DB_CLIENT=pg` (PostgreSQL) به همراه Redis Adapter برای Socket.IO توصیه می‌شود.
 
-### تست‌های «شکستِ مورد انتظار» / Expected-failing tests
+---
 
-تست‌های `backend/tests/security/` با تابع `expectFailure` نوشته شده‌اند
-(معادل `test.failing` در `node:test`). هر تست **رفتار مطلوب** را assert
-می‌کند و بنابراین **امروز باید شکست بخورد**. وقتی در فازهای بعدی
-برنامهٔ اصلاح امنیتی یافتهٔ مربوطه برطرف شود، تست شروع به پاس شدن می‌کند و
-runner آن را به‌عنوان خطا گزارش می‌دهد — این دقیقاً سیگنالی است که باید
-wrapper `expectFailure` حذف شود.
+## © حق کپی‌رایت و لایسنس (Copyright & License)
 
-نام هر تست شمارهٔ یافتهٔ گزارش امنیتی را دارد (مثلاً `[A13]`)، پس می‌توان
-مستقیماً آن را با یافته متناظر در گزارش تطبیق داد.
+تمام حقوق مادی و معنوی این نرم‌افزار (شامل کد منبع، طراحی رابط کاربری، ساختار دیتابیس، مستندات و فایل‌های اجرایی) متعلق به **Rasool Ostovari** است و **تمامی حقوق محفوظ می‌باشد (All Rights Reserved)**.
 
-> یافته‌هایی که هنوز اصلاح نشده‌اند عمداً «سبز» هستند: یعنی تست شکست خورده
-> و `expectFailure` آن را موفق حساب کرده است. اگر `npm test` خطا داد، یعنی
-> یک تستِ معمولی (smoke یا lint) شکست خورده است.
+- **Copyright © 2026 [Rasool Ostovari](https://github.com/rasoolostovari2283) — All Rights Reserved.**
+- مشاهده این مخزن صرفاً جهت **بررسی و ارزیابی آموزشی و دانشگاهی** مجاز است. هرگونه کپی‌برداری، بازنشر، ویرایش برای توزیع مجدد، ارائه به‌نام خود یا استفاده تجاری بدون **اجازه کتبی** صاحب امتیاز ممنوع است.
+- برای مطالعه متن کامل شرایط استفاده، فایل [LICENSE](LICENSE) را ببینید.
 
-### Ratcheting lint
+<div align="center">
 
-```bash
-cd backend
-npm run lint:unscoped
-```
+ساخته‌شده با ❤️ توسط **Rasool Ostovari** (`@rasoolostovari2283`)
 
-این lint کوئری‌هایی را پیدا می‌کند که فقط با کلید اصلی (`db('…').where({ id:
-req.params.x })`) رکورد را می‌خوانند و آن را به مدرسهٔ درخواست‌کننده وصل
-نمی‌کنند — شکل غالب آسیب‌پذیری در گزارش امنیتی. خطاهای موجود امروز در
-`backend/scripts/unscoped-queries.baseline.json` ثبت شده‌اند؛ فقط خطای **جدید**
-ساخت را fail می‌کند. پس از اصلاح یک مورد، baseline را سخت‌تر کنید:
-
-```bash
-node scripts/lint-unscoped-queries.js --update
-```
-
-## ساختار پروژه
-
-```
-educonnect/
-├── backend/          # Express.js + PostgreSQL API
-│   ├── src/
-│   │   ├── config/       # تنظیمات DB, JWT, Redis
-│   │   ├── middleware/   # Auth, Upload, Error Handler
-│   │   ├── modules/      # Auth, Classes, Assignments, Quizzes, Attendance, Messages, Notifications
-│   │   └── database/     # Migrations
-│   ├── scripts/          # ابزارهای خطایابی و lint
-│   ├── tests/            # مجموعهٔ تست خودکار (node:test)
-│   └── package.json
-│
-├── frontend/         # Next.js PWA
-│   ├── src/
-│   │   ├── app/          # Pages (App Router)
-│   │   ├── components/   # UI & Layout components
-│   │   ├── lib/          # API client
-│   │   └── stores/       # Zustand state management
-│   └── package.json
-│
-└── README.md
-```
-
-## API Endpoints
-
-| Module | Base URL |
-|--------|----------|
-| Auth | `/api/v1/auth` |
-| Classes | `/api/v1/classes` |
-| Assignments | `/api/v1/classes/:classId/assignments` |
-| Quizzes | `/api/v1/classes/:classId/quizzes` |
-| Attendance | `/api/v1/classes/:classId/attendance` |
-| Messages | `/api/v1/messages` |
-| Notifications | `/api/v1/notifications` |
-
-## نقش‌ها
-
-- **معلم (Teacher):** ساخت کلاس، تعیین تکلیف، کوییز، نمره‌دهی، حضور و غیاب
-- **دانش‌آموز (Student):** عضویت در کلاس، ارسال تکلیف، شرکت در کوییز
-- **والد (Parent):** مشاهده وضعیت فرزند، پیام‌رسانی با معلم
-
-## لایسنس
-
-MIT
+</div>
