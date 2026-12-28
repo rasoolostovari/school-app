@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import useAuthStore from '../../../stores/authStore';
-import api, { getApiBaseUrl } from '../../../lib/api';
+import api, { getApiBaseUrl, UPLOAD_TIMEOUT_MS } from '../../../lib/api';
 import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
@@ -35,7 +35,7 @@ import {
   HiOutlineMegaphone,
   HiOutlineLink,
 } from 'react-icons/hi2';
-import { triggerReliableDownload, shareOrDownloadBlob } from '../../../utils/mobileDownload';
+import { triggerReliableDownload, downloadServerFile, shareOrDownloadBlob } from '../../../utils/mobileDownload';
 import AuthPdfCanvas from '../../../components/AuthPdfCanvas';
 import styles from './quizzes.module.css';
 
@@ -99,7 +99,7 @@ function AuthImage({ src, alt, className, style, onClick, title }) {
     setLoadingImg(true);
     setLoadFailed(false);
     api
-      .get(resolved, { responseType: 'blob', baseURL: '' })
+      .get(resolved, { responseType: 'blob', timeout: 15 * 60 * 1000 })
       .then((res) => {
         if (!active) return;
         createdUrl = URL.createObjectURL(res.data);
@@ -108,7 +108,15 @@ function AuthImage({ src, alt, className, style, onClick, title }) {
       })
       .catch(() => {
         if (!active) return;
-        setObjectUrl(resolved);
+        const token =
+          typeof window !== 'undefined'
+            ? localStorage.getItem('accessToken') || localStorage.getItem('access_token') || ''
+            : '';
+        const authedFallback =
+          token && !resolved.includes('token=')
+            ? `${resolved}${resolved.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+            : resolved;
+        setObjectUrl(authedFallback);
         setLoadingImg(false);
       });
 
@@ -327,25 +335,17 @@ export default function QuizzesPage() {
       toast.error('آدرس فایل معتبر نیست');
       return;
     }
-    const toastId = toast.loading('در حال آماده‌سازی فایل برای دانلود...');
+    const isNative = typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+    const toastId = toast.loading(isNative ? 'در حال شروع دانلود در پوشه Downloads گوشی...' : 'در حال آماده‌سازی فایل برای دانلود...');
     try {
-      const res = await api.get(fullUrl, { responseType: 'blob', baseURL: '' });
-      const blob = res.data;
-      const detectedMime = mimeHint || blob?.type || 'application/octet-stream';
-      const urlExtMatch = String(rawUrl || '').match(/\.([a-zA-Z0-9]+)(?:\?|#|$)/);
-      const mimeExt = detectedMime.includes('pdf')
-        ? '.pdf'
-        : detectedMime.includes('png')
-        ? '.png'
-        : detectedMime.includes('jpeg') || detectedMime.includes('jpg')
-        ? '.jpg'
-        : '';
-      const ext = urlExtMatch ? `.${urlExtMatch[1]}` : mimeExt;
-      const safeName = preferredName.includes('.') || !ext ? preferredName : `${preferredName}${ext}`;
-
-      const ok = await triggerReliableDownload(blob, safeName, detectedMime);
+      const ok = await downloadServerFile(rawUrl, preferredName, mimeHint);
       if (ok) {
-        toast.success('فایل با موفقیت دانلود شد 📥', { id: toastId });
+        toast.success(
+          isNative
+            ? 'دانلود آغاز شد و در پوشه Downloads گوشی ذخیره می‌شود 📥'
+            : 'فایل با موفقیت دانلود شد 📥',
+          { id: toastId }
+        );
       } else {
         toast.error('خطا در ذخیره فایل روی دستگاه', { id: toastId });
       }
@@ -586,20 +586,35 @@ export default function QuizzesPage() {
     for (let i = 0; i < files.length; i++) {
       formData.append('files', files[i]);
     }
+    const toastId = toast.loading('در حال بارگذاری فایل برگه سوالات...');
     try {
       const res = await api.post('/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: UPLOAD_TIMEOUT_MS,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent?.total) {
+            const pct = Math.min(99, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            toast.loading(`در حال بارگذاری برگه سوالات... ${pct}%`, { id: toastId });
+          }
+        },
       });
       const uploaded = res.data.data.files || [res.data.data.file];
       setCreateForm((prev) => ({
         ...prev,
         attachments: [...prev.attachments, ...uploaded],
       }));
-      toast.success(`${uploaded.length} فایل برگه سوالات پیوست شد`);
+      toast.success(`${uploaded.length} فایل برگه سوالات پیوست شد`, { id: toastId });
     } catch (err) {
-      toast.error('خطا در بارگذاری فایل سوالات');
+      let msg = err?.response?.data?.message || 'خطا در بارگذاری فایل سوالات';
+      if (err?.response?.status === 413) {
+        msg = 'حجم فایل سوالات بیش از سقف مجاز سرور یا تونل است.';
+      } else if (err?.code === 'ECONNABORTED' || String(err?.message || '').toLowerCase().includes('timeout')) {
+        msg = 'زمان بارگذاری فایل به پایان رسید. لطفاً اتصال اینترنت را بررسی کنید.';
+      }
+      toast.error(msg, { id: toastId, duration: 5000 });
     } finally {
       setTeacherUploading(false);
+      if (e?.target) e.target.value = '';
     }
   };
 
@@ -864,17 +879,26 @@ export default function QuizzesPage() {
     for (let i = 0; i < files.length; i++) {
       formData.append('files', files[i]);
     }
+    const toastId = toast.loading('در حال بارگذاری پاسخنامه...');
     try {
       const res = await api.post('/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: UPLOAD_TIMEOUT_MS,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent?.total) {
+            const pct = Math.min(99, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            toast.loading(`در حال بارگذاری پاسخنامه... ${pct}%`, { id: toastId });
+          }
+        },
       });
       const uploaded = res.data.data.files || [res.data.data.file];
       setStudentFiles((prev) => [...prev, ...uploaded]);
-      toast.success(`${uploaded.length} فایل پاسخنامه ضمیمه شد`);
+      toast.success(`${uploaded.length} فایل پاسخنامه ضمیمه شد`, { id: toastId });
     } catch (err) {
-      toast.error('خطا در بارگذاری برگه پاسخنامه');
+      toast.error(err?.response?.data?.message || 'خطا در بارگذاری برگه پاسخنامه', { id: toastId, duration: 5000 });
     } finally {
       setStudentUploading(false);
+      if (e?.target) e.target.value = '';
     }
   };
 
@@ -1621,6 +1645,7 @@ ${url}`;
                 <input
                   type="file"
                   ref={teacherFileInputRef}
+                  accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,image/*"
                   style={{ display: 'none' }}
                   multiple
                   onChange={handleTeacherFileUpload}
@@ -2103,17 +2128,6 @@ ${url}`;
                           <HiOutlineEye />
                           <span>{showInlineFile ? 'پنهان کردن پیش‌نمایش' : 'مشاهده فایل‌ها در همین صفحه'}</span>
                         </button>
-                        {takingQuiz.attachments.map((att, i) => (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() => handleDownloadQuizFile(att.url, att.originalname || `سوالات-آزمون-${i + 1}`)}
-                            className="btn btn-primary btn-sm"
-                          >
-                            <HiOutlineDocumentArrowDown />
-                            <span>دانلود {att.originalname || `فایل سوالات ${i + 1}`}</span>
-                          </button>
-                        ))}
                       </div>
                     </div>
 

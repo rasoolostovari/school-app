@@ -104,7 +104,7 @@ export default function SettingsPage() {
     try {
       let res = null;
       try {
-        res = await api.get('/system/app-version', { timeout: 3000 });
+        res = await api.get('/system/app-version', { timeout: 10000 });
       } catch (err) {
         const detected = await autoDetectServer();
         if (detected.success && detected.data) {

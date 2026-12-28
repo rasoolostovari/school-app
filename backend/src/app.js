@@ -50,6 +50,7 @@ const schoolRoutes = require('./modules/school/school.routes');
 const schoolMeetingsRoutes = require('./modules/schoolMeetings/schoolMeetings.routes');
 
 const { initSocket, activeClassrooms } = require('./socket');
+const { isAllowedOrigin } = require('./utils/corsOrigins');
 const { startScheduledMaintenance, listBackups, createBackup, BACKUP_DIR } = require('./services/dbMaintenance');
 const { getAuditLogs, logAudit } = require('./utils/auditLogger');
 
@@ -57,6 +58,10 @@ const app = express();
 
 app.set('trust proxy', 1);
 const server = http.createServer(app);
+// Allow slow mobile/server uplinks for large video & document uploads (15 min)
+server.requestTimeout = 15 * 60 * 1000;
+server.headersTimeout = 15 * 60 * 1000 + 5000;
+server.keepAliveTimeout = 65000;
 const { io } = initSocket(server, config);
 app.set('io', io);
 app.set('activeClassrooms', activeClassrooms);
@@ -91,49 +96,9 @@ app.use(helmet({
   dnsPrefetchControl: { allow: false },
 }));
 
-const isAllowedOrigin = (origin) => {
-  if (!origin) return true; // Same-origin, server-to-server, or test runner
-  const allowedList = [
-    config.frontendUrl,
-    process.env.FRONTEND_URL,
-    process.env.TUNNEL_URL,
-    ...(process.env.CORS_ALLOWED_ORIGINS ? process.env.CORS_ALLOWED_ORIGINS.split(',') : []),
-  ]
-    .filter(Boolean)
-    .map((u) => u.trim().replace(/\/+$/, ''));
-
-  const normalizedOrigin = String(origin).trim().replace(/\/+$/, '');
-  if (allowedList.includes(normalizedOrigin)) return true;
-
-  // Allow local development & Capacitor/Ionic mobile WebView origins (Android/iOS APK)
-  if (/^(capacitor|ionic|https?):\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalizedOrigin)) {
-    return true;
-  }
-
-  // Allow private LAN IPv4 addresses (for school intranet / Wi-Fi server deployments)
-  if (
-    /^https?:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})(:\d+)?$/i.test(
-      normalizedOrigin
-    )
-  ) {
-    return true;
-  }
-
-  // Allow official cloud preview and tunnel endpoints used by EduConnect server deployments
-  if (
-    /^https:\/\/[a-z0-9.-]+\.(trycloudflare\.com|pinggy\.link|pinggy\.io|run\.app|ngrok-free\.app|ngrok\.io|loca\.lt)(:\d+)?$/i.test(
-      normalizedOrigin
-    )
-  ) {
-    return true;
-  }
-
-  return false;
-};
-
 app.use(cors({
   origin: (origin, callback) => {
-    if (isAllowedOrigin(origin)) {
+    if (isAllowedOrigin(origin, config)) {
       return callback(null, true);
     }
     return callback(null, false);

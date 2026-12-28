@@ -144,7 +144,7 @@ export default function VideosPage() {
     try {
       const res = await api.get(`/videos/${video.id}/download`, {
         responseType: 'blob',
-        timeout: 10 * 60 * 1000,
+        timeout: 15 * 60 * 1000,
       });
       const mime = video.mimetype || 'video/mp4';
       const blob = new Blob([res.data], { type: mime });

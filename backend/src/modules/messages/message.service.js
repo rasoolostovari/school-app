@@ -1099,7 +1099,14 @@ class MessageService {
     const socketIO = io || getIO();
     if (socketIO) {
       try {
-        socketIO.to(`group:${groupId}`).emit('group:message:new', enrichedMsg);
+        const memberIds = await db('message_group_members')
+          .where({ group_id: groupId })
+          .pluck('user_id');
+        let emitter = socketIO.to(`group:${groupId}`);
+        for (const memberId of memberIds) {
+          emitter = emitter.to(`user:${memberId}`);
+        }
+        emitter.emit('group:message:new', enrichedMsg);
       } catch (_e) {}
     }
 

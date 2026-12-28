@@ -99,7 +99,7 @@ export default function UploadVideoModal({
     setUploadProgress(0);
     try {
       const res = await api.post('/videos', formData, {
-        timeout: 10 * 60 * 1000,
+        timeout: 15 * 60 * 1000,
         onUploadProgress: (evt) => {
           if (evt.total) {
             setUploadProgress(Math.round((evt.loaded * 100) / evt.total));

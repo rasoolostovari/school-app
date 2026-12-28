@@ -31,6 +31,7 @@ export default function ClassesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [teachersList, setTeachersList] = useState([]);
   const [launchLiveAfterCreate, setLaunchLiveAfterCreate] = useState(false);
+  const [autoEnrollGrade, setAutoEnrollGrade] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
 
@@ -60,11 +61,14 @@ export default function ClassesPage() {
         subject: formData.subject?.trim() || user?.settings?.subject || user?.job_title || 'عمومی',
         grade: formData.grade?.trim() || (user?.settings?.taught_grades?.[0]) || 'پایه عمومی',
         teacher_name: formData.teacher_name?.trim() || user?.display_name || user?.name || 'دبیر گرامی',
+        auto_enroll_grade: autoEnrollGrade,
       });
       if (!cls || !cls.id) {
         throw new Error('خطا در دریافت شناسه کلاس ایجاد شده');
       }
-      toast.success(`کلاس "${cls.name}" با موفقیت ثبت شد! 🎉`);
+      const enrolledMsg =
+        cls.enrolled_count > 0 ? ` (${cls.enrolled_count} دانش‌آموز به‌صورت خودکار اضافه شدند)` : '';
+      toast.success(`کلاس "${cls.name}" با موفقیت ثبت شد!${enrolledMsg} 🎉`);
       setShowModal(false);
       setFormData({ name: '', subject: '', grade: '', join_code: '', teacher_name: '' });
       if (launchLive) {
@@ -426,6 +430,40 @@ export default function ClassesPage() {
                       onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
                     />
                   </div>
+                </div>
+
+                {/* Auto-Enroll Same-Grade Students Option */}
+                <div
+                  style={{
+                    background: 'rgba(16, 185, 129, 0.08)',
+                    border: '1px solid rgba(16, 185, 129, 0.25)',
+                    borderRadius: 'var(--radius-xl)',
+                    padding: '12px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => setAutoEnrollGrade((prev) => !prev)}
+                >
+                  <input
+                    type="checkbox"
+                    id="autoEnrollGradeCheck"
+                    checked={autoEnrollGrade}
+                    onChange={(e) => {
+                      e.stopPropagation();
+                      setAutoEnrollGrade(e.target.checked);
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ width: '18px', height: '18px', accentColor: '#10b981', cursor: 'pointer' }}
+                  />
+                  <label
+                    htmlFor="autoEnrollGradeCheck"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer', userSelect: 'none' }}
+                  >
+                    ثبت‌نام خودکار دانش‌آموزان این پایه در مدرسه (نمایش فوری بدون نیاز به کد کلاس)
+                  </label>
                 </div>
 
                 {/* Instant Live Class Option */}

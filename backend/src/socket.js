@@ -7,6 +7,7 @@ const { setIO } = require('./utils/realtime');
 const { loadClassroomSnapshot, scheduleSave, clearSession } = require('./services/classroomPersistence');
 const { registerSchoolWebinarSocket } = require('./modules/schoolMeetings/webinar.socket');
 const { registerCallSocket } = require('./modules/messages/call.socket');
+const { isAllowedOrigin } = require('./utils/corsOrigins');
 
 // In-memory active live classrooms manager
 const activeClassrooms = new Map();
@@ -93,28 +94,10 @@ function getOrCreateClassroom(classId) {
 }
 
 function initSocket(server, config) {
-  const isAllowedSocketOrigin = (origin) => {
-    if (!origin) return true;
-    const allowedList = [
-      config?.frontendUrl,
-      process.env.FRONTEND_URL,
-      process.env.TUNNEL_URL,
-      ...(process.env.CORS_ALLOWED_ORIGINS ? process.env.CORS_ALLOWED_ORIGINS.split(',') : []),
-    ]
-      .filter(Boolean)
-      .map((u) => u.trim().replace(/\/+$/, ''));
-    const normalized = String(origin).trim().replace(/\/+$/, '');
-    if (allowedList.includes(normalized)) return true;
-    if (config?.nodeEnv !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)) {
-      return true;
-    }
-    return false;
-  };
-
   const io = new Server(server, {
     cors: {
       origin: (origin, callback) => {
-        if (isAllowedSocketOrigin(origin)) {
+        if (isAllowedOrigin(origin, config)) {
           return callback(null, true);
         }
         return callback(new Error('CORS origin not allowed'), false);
@@ -122,9 +105,9 @@ function initSocket(server, config) {
       methods: ['GET', 'POST'],
       credentials: true,
     },
-    transports: ['websocket', 'polling'],
+    transports: ['polling', 'websocket'],
     maxHttpBufferSize: 2 * 1024 * 1024,
-    pingTimeout: 35000,
+    pingTimeout: 45000,
     pingInterval: 15000,
   });
 

@@ -18,6 +18,7 @@ import {
 import { FaFilePdf } from 'react-icons/fa';
 import api, { getApiBaseUrl } from '@/lib/api';
 import { triggerReliableDownload } from '@/utils/mobileDownload';
+import AuthPdfCanvas from '@/components/AuthPdfCanvas';
 import styles from '@/app/dashboard/videos/videos.module.css';
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -406,10 +407,10 @@ export default function VideoPlayerModal({
 
                     {isPreviewing && (
                       <div className={styles.pdfViewerFrameWrap}>
-                        <iframe
-                          src={viewUrl}
-                          title={pdf.file_name}
-                          className={styles.pdfViewerFrame}
+                        <AuthPdfCanvas
+                          resolvedUrl={viewUrl}
+                          onDownload={() => handleDownloadPdf(pdf)}
+                          maxHeight="62vh"
                         />
                       </div>
                     )}

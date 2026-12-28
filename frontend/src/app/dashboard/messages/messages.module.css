@@ -632,6 +632,23 @@
   overflow: hidden;
 }
 
+.chatPartnerTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.chatPartnerName {
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 .mobileBackBtn {
   display: none;
   align-items: center;
@@ -745,6 +762,7 @@
   align-items: center;
   gap: 6px;
   max-width: 76%;
+  min-width: 0;
 }
 
 .outgoing .messageBubbleWrapper {
@@ -812,12 +830,14 @@
 
 .messageBubble {
   width: 100%;
+  min-width: 0;
   padding: 10px 16px;
   border-radius: var(--radius-xl);
   font-size: 0.9375rem;
   line-height: 1.5;
   position: relative;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .outgoing .messageBubble {
@@ -1009,6 +1029,7 @@
 
 .messageInput {
   flex: 1;
+  min-width: 0;
   padding: 10px 16px;
   border-radius: var(--radius-full);
   border: 1px solid var(--border-color);
@@ -1485,13 +1506,40 @@
 /* ── Mobile & Tablet Responsive Rules ── */
 @media (max-width: 992px) {
   .container {
-    height: calc(100dvh - var(--header-height, 64px) - 86px);
-    min-height: 480px;
+    height: calc(100dvh - 152px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    min-height: 0;
     gap: 0;
+    width: 100%;
+    max-width: 100%;
   }
 
   .privacyBanner {
     display: none;
+  }
+
+  .contactList,
+  .chatMessagesFeed {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .messageActions {
+    opacity: 0.85;
+    pointer-events: auto;
+    flex-shrink: 0;
+  }
+
+  .msgActionBtn {
+    width: 26px;
+    height: 26px;
+    font-size: 0.75rem;
+  }
+}
+
+@media (hover: none) {
+  .messageActions {
+    opacity: 0.85;
+    pointer-events: auto;
   }
 }
 
@@ -1550,7 +1598,24 @@
     height: 100%;
   }
 
-  .mobileBackBtn {
+  .chatPartnerTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.chatPartnerName {
+  font-size: 0.95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.mobileBackBtn {
     display: flex;
   }
 
@@ -1561,20 +1626,102 @@
 
 @media (max-width: 600px) {
   .container {
-    height: calc(100dvh - var(--header-height, 60px) - var(--bottom-nav-height, 60px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px);
+    height: calc(100dvh - 152px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     min-height: 0;
+  }
+
+  .schoolIdentityBar {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .soundToggleBtn {
+    width: 30px;
+    height: 30px;
+    font-size: 1rem;
+  }
+
+  .tabNav {
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .tabBtn {
+    font-size: 0.74rem;
+    padding: 7px 4px;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .searchBox {
+    padding: 8px 10px;
+  }
+
+  .chatFilterPills,
+  .directoryFilters,
+  .gradeSelectorRow {
+    padding: 6px 10px;
+  }
+
+  .groupHeaderAction {
+    padding: 8px 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .contactItem,
+  .groupItem,
+  .dirCard {
+    padding: 10px 12px;
   }
 
   .chatHeader {
     padding: 8px 10px;
     gap: 8px;
-    min-height: 52px;
+    min-height: 54px;
+  }
+
+  .groupChatHeader {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .groupChatHeader .chatPartnerInfo {
+    flex: 1 1 100%;
+  }
+
+  .groupChatHeader .headerCallingTools {
+    width: 100%;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding-top: 6px;
+    border-top: 1px solid var(--border-color-light);
+    gap: 8px;
+    scrollbar-width: none;
+  }
+
+  .groupChatHeader .headerCallingTools::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chatPartnerTitleRow {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .chatPartnerName {
+    font-size: 0.88rem;
+  }
+
+  .headerExtraMeta {
+    display: none !important;
   }
 
   .callToolBtn {
     width: 32px;
     height: 32px;
     font-size: 0.95rem;
+    flex-shrink: 0;
   }
 
   .chatMessagesFeed {
@@ -1590,26 +1737,127 @@
   }
 
   .messageBubbleWrapper {
-    max-width: 94%;
+    max-width: 92%;
+  }
+
+  .voicePlayerCard {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    padding: 8px 10px;
+  }
+
+  .voicePlayerHeader {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .mediaImageWrap {
+    max-width: min(260px, 100%);
+  }
+
+  .mediaVideoWrap {
+    max-width: min(300px, 100%);
+  }
+
+  .mediaCaptionRow span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
   }
 
   .inputBarContainer {
     padding: 6px 8px;
+    flex-shrink: 0;
+  }
+
+  .inputBar {
+    flex-wrap: wrap;
     gap: 6px;
   }
 
-  .attachBtn,
-  .micBtn,
+  .messageInput {
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+    width: 100%;
+    height: 40px;
+    padding: 8px 14px;
+    font-size: 16px;
+  }
+
   .sendBtn {
+    order: 2;
+    width: 40px;
+    height: 40px;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+  }
+
+  .composerMediaTools {
+    order: 3;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-top: 2px;
+  }
+
+  .attachBtn,
+  .micBtn {
     width: 34px;
     height: 34px;
     font-size: 1.05rem;
     flex-shrink: 0;
   }
 
-  .messageInput {
+  .recordingBar {
+    gap: 6px;
     padding: 6px 10px;
-    font-size: 0.875rem;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .recordingHint {
+    display: none;
+  }
+
+  .cancelRecordBtn,
+  .sendRecordBtn {
+    padding: 6px 10px;
+    font-size: 0.75rem;
+  }
+
+  .editingBanner {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .editingPreview {
+    max-width: 130px;
+  }
+
+  .modalContent {
+    padding: 16px;
+  }
+
+  .inviteLinkRow {
+    flex-wrap: wrap;
+  }
+
+  .copyLinkBtn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .lightboxBackdrop {
+    padding: 12px;
+  }
+
+  .lightboxBar {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
   }
 }
 

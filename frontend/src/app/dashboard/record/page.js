@@ -193,6 +193,7 @@ export default function SmartBoardPage() {
 
   // Canvas & media element refs
   const docRenderCanvasRef = useRef(null);
+  const pdfRenderTaskRef = useRef(null);
   const mainDrawCanvasRef = useRef(null);
   const notesDrawCanvasRef = useRef(null);
   const videoElRef = useRef(null);
@@ -473,16 +474,23 @@ export default function SmartBoardPage() {
 
     try {
       if (mediaObj.type === 'pdf' && pdfDocRef.current) {
+        if (pdfRenderTaskRef.current) {
+          try { pdfRenderTaskRef.current.cancel(); } catch {}
+          pdfRenderTaskRef.current = null;
+        }
         const page = await pdfDocRef.current.getPage(pageNum);
         const unscaled = page.getViewport({ scale: 1 });
         const scale = Math.min(1400 / unscaled.width, 1800 / unscaled.height, 2.2);
         const viewport = page.getViewport({ scale });
         canvas.width = Math.round(viewport.width);
         canvas.height = Math.round(viewport.height);
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { alpha: false });
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport }).promise;
+        const task = page.render({ canvasContext: ctx, viewport });
+        pdfRenderTaskRef.current = task;
+        await task.promise;
+        if (pdfRenderTaskRef.current === task) pdfRenderTaskRef.current = null;
       } else if (mediaObj.type === 'word' && wordDocRef.current) {
         await wordDocRef.current.renderPage(pageNum, canvas);
       } else if (mediaObj.type === 'pptx' && pptxDocRef.current) {
@@ -572,7 +580,13 @@ export default function SmartBoardPage() {
       if (kind === 'pdf') {
         const arrayBuffer = await file.arrayBuffer();
         const pdfjs = await getPdfJs();
-        const pdfDoc = await pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+        const pdfDoc = await pdfjs.getDocument({
+          data: new Uint8Array(arrayBuffer),
+          useSystemFonts: true,
+          disableFontFace: false,
+          isEvalSupported: false,
+          useWorkerFetch: false,
+        }).promise;
         pdfDocRef.current = pdfDoc;
         setActiveMedia({
           id: mediaId,
@@ -808,7 +822,7 @@ export default function SmartBoardPage() {
           if (ok) toast.success(`فایل «${filename}» دانلود شد 📥`);
           else toast.error('خطا در ذخیره فایل روی دستگاه');
         } else {
-          const res = await api.get(activeMedia.url, { responseType: 'blob', timeout: 5 * 60 * 1000 });
+          const res = await api.get(activeMedia.url, { responseType: 'blob', timeout: 15 * 60 * 1000 });
           const mime = res.data?.type || 'application/octet-stream';
           const ok = await triggerReliableDownload(res.data, filename, mime);
           if (ok) toast.success(`فایل «${filename}» دانلود شد 📥`);

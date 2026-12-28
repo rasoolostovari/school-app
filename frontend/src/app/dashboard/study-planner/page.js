@@ -444,7 +444,7 @@ export default function StudyPlannerPage() {
     }
     const toastId = toast.loading('در حال آماده‌سازی سند برای دانلود...');
     try {
-      const res = await api.get(fullUrl, { responseType: 'blob', timeout: 5 * 60 * 1000 });
+      const res = await api.get(fullUrl, { responseType: 'blob', timeout: 15 * 60 * 1000 });
       const blob = res.data;
       const mime = blob?.type || 'application/octet-stream';
       const fileName = doc?.original_name || doc?.file_name || doc?.title || 'document';

@@ -28,9 +28,10 @@ export function getSocket() {
     currentBackendUrl = backendUrl;
     socket = io(backendUrl, {
       transports: ['polling', 'websocket'],
-      reconnectionAttempts: 20,
-      reconnectionDelay: 1500,
-      timeout: 20000,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1200,
+      reconnectionDelayMax: 8000,
+      timeout: 35000,
       autoConnect: true,
       withCredentials: true,
       auth: (cb) => {

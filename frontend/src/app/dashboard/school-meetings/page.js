@@ -244,7 +244,7 @@ export default function SchoolMeetingsPage() {
     setUploadProgress(0);
     try {
       await api.post('/school-meetings/items', formData, {
-        timeout: 10 * 60 * 1000,
+        timeout: 15 * 60 * 1000,
         onUploadProgress: (evt) => {
           if (evt.total) setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
         },
@@ -279,7 +279,7 @@ export default function SchoolMeetingsPage() {
     try {
       const res = await api.get(`/school-meetings/items/${item.id}/download`, {
         responseType: 'blob',
-        timeout: 10 * 60 * 1000,
+        timeout: 15 * 60 * 1000,
       });
       const mime = item.mimetype || res.data?.type || 'application/octet-stream';
       const blob = new Blob([res.data], { type: mime });

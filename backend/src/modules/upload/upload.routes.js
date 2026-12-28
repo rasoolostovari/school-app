@@ -102,8 +102,8 @@ async function processImageOptimization(file) {
 }
 
 const TIERED_MAX_SIZE_BYTES = {
-  image: 15 * 1024 * 1024,      // 15 MB for images
-  document: 25 * 1024 * 1024,   // 25 MB for PDFs, Office docs, archives
+  image: 25 * 1024 * 1024,      // 25 MB for high-res phone camera images
+  document: 50 * 1024 * 1024,   // 50 MB for PDFs, Office docs, archives
   audio: 50 * 1024 * 1024,      // 50 MB for audio lessons/voice notes
   video: 250 * 1024 * 1024,     // 250 MB for educational videos
 };
@@ -167,8 +167,14 @@ function verifyAndScanUploadedFile(file) {
       throw err;
     }
 
-    // Reject embedded server-side / XSS active scripts inside non-video/archive files
-    if (/<\?php|<script[\s>]|#!/i.test(asciiSample.slice(0, 2048))) {
+    // Reject embedded server-side / XSS active scripts across all uploads.
+    // Only skip the 3-byte shebang ('#!/') check on verified binary media containers
+    // so compressed video/audio/image metadata cannot trigger false positives.
+    const isBinaryMedia =
+      (mime.startsWith('video/') || mime.startsWith('audio/') || (mime.startsWith('image/') && !mime.includes('svg'))) ||
+      ['.mp4', '.mov', '.mkv', '.webm', '.avi', '.3gp', '.m4v', '.mp3', '.m4a', '.wav', '.ogg', '.aac', '.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext);
+    const headerSlice = asciiSample.slice(0, 2048);
+    if (/<\?php|<script[\s>]/i.test(headerSlice) || (!isBinaryMedia && /#!/i.test(headerSlice))) {
       const err = new Error('محتوای اسکریپتی غیرمجاز در فایل بارگذاری‌شده شناسایی شد');
       err.statusCode = 400;
       throw err;

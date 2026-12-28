@@ -33,6 +33,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception ignored) {}
 
         registerPlugin(EduConnectOtaPlugin.class);
+        registerPlugin(EduConnectDownloadPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

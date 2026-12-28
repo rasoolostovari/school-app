@@ -38,11 +38,19 @@ function registerSchoolWebinarSocket(io, socket, authUser) {
 
   let joinedRoomKey = null;
 
-  socket.on('school_webinar_join', ({ sessionId } = {}) => {
+  socket.on('school_webinar_join', ({ sessionId, micOn = true, camOn = true } = {}) => {
     const room = getOrCreateRoom(schoolId);
     if (!room) return;
     const roomName = `school_webinar:${schoolId}`;
     joinedRoomKey = schoolId;
+
+    // Remove any stale socket entry for the same user (e.g. fast reconnect)
+    for (const [oldSid, existing] of Array.from(room.participants.entries())) {
+      if (oldSid !== socket.id && String(existing.userId) === String(authUser.id)) {
+        room.participants.delete(oldSid);
+        socket.to(roomName).emit('school_webinar_participant_left', { socketId: oldSid });
+      }
+    }
 
     socket.join(roomName);
 
@@ -52,8 +60,8 @@ function registerSchoolWebinarSocket(io, socket, authUser) {
       fullName: authUser.display_name || authUser.full_name || authUser.username || 'کاربر',
       role,
       isHost,
-      micOn: true,
-      camOn: true,
+      micOn: Boolean(micOn),
+      camOn: Boolean(camOn),
       screenSharing: false,
       handRaised: false,
       sessionId: sessionId || null,

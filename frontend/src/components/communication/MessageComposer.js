@@ -27,6 +27,7 @@ export default function MessageComposer({
   stopAndSendRecording,
   isUploadingVoice,
   uploadingFile,
+  uploadProgress = 0,
   startRecording,
   onUploadFiles,
   newMessageText,
@@ -142,7 +143,7 @@ export default function MessageComposer({
           <input
             type="file"
             ref={videoInputRef}
-            accept="video/*"
+            accept="video/*,.mp4,.mov,.mkv,.webm,.avi,.3gp,.3gpp,.m4v"
             style={{ display: 'none' }}
             onChange={handlePickerChange}
             data-testid="upload-video-input"
@@ -205,7 +206,9 @@ export default function MessageComposer({
             className={styles.messageInput}
             placeholder={
               uploadingFile
-                ? 'در حال بارگذاری رسانه...'
+                ? uploadProgress > 0
+                  ? `در حال بارگذاری رسانه... ${uploadProgress}%`
+                  : 'در حال بارگذاری رسانه...'
                 : editingMessage
                 ? 'ویرایش متن پیام...'
                 : placeholder

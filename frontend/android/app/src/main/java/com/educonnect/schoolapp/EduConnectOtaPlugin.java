@@ -36,8 +36,8 @@ public class EduConnectOtaPlugin extends Plugin {
     public static final String KEY_ROLLED_BACK = "rolled_back";
 
     private static final int MAX_REDIRECTS = 5;
-    private static final int CONNECT_TIMEOUT_MS = 20000;
-    private static final int READ_TIMEOUT_MS = 120000;
+    private static final int CONNECT_TIMEOUT_MS = 30000;
+    private static final int READ_TIMEOUT_MS = 10 * 60 * 1000;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 

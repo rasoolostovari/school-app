@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import useAuthStore from '../../../../../stores/authStore';
 import { getSocket } from '../../../../../lib/socket';
-import api, { getApiBaseUrl } from '../../../../../lib/api';
+import api, { getApiBaseUrl, UPLOAD_TIMEOUT_MS } from '../../../../../lib/api';
+import { triggerReliableDownload } from '../../../../../utils/mobileDownload';
 import {
   HiOutlinePencil,
   HiOutlinePaintBrush,
@@ -77,13 +78,14 @@ const BRUSH_SIZES = [
   { label: 'خیلی ضخیم', size: 18, dotSize: 16 },
 ];
 
-export default function LiveClassroomPage() {
+function LiveClassroomPageContent() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user } = useAuthStore();
-  const queryClassId =
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('classId') : null;
+  const queryClassId = searchParams?.get('classId') || null;
   const classId = queryClassId || params?.id;
+  const [socketStatus, setSocketStatus] = useState('connecting'); // 'connecting' | 'connected' | 'disconnected'
   const isTeacher = user?.role === 'teacher' || user?.role === 'admin' || user?.role === 'manager';
   const [hasWhiteboardAccess, setHasWhiteboardAccess] = useState(false);
   const [hasMicAccess, setHasMicAccess] = useState(false);
@@ -201,7 +203,13 @@ export default function LiveClassroomPage() {
   const mediaStreamRef = useRef(null);
 
   // ── Drawer & Interactions ──
-  const [activeTab, setActiveTab] = useState('chat'); // 'chat' | 'participants'
+  const [activeTab, setActiveTab] = useState(null); // open by default on desktop > 1024px below
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth > 1024) {
+      setActiveTab('chat');
+    }
+  }, []);
   const [participants, setParticipants] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
@@ -1048,11 +1056,33 @@ export default function LiveClassroomPage() {
     };
 
     const emitJoinClass = () => {
+      setSocketStatus(socket.connected ? 'connected' : 'connecting');
       socket.emit('join_class', { classId: String(classId), user: currentUserData });
     };
 
-    emitJoinClass();
+    const onDisconnect = () => {
+      setSocketStatus('disconnected');
+    };
+
+    const onConnectError = (err) => {
+      setSocketStatus('disconnected');
+      console.warn('Live classroom socket connect_error:', err?.message);
+    };
+
+    const onErrorMessage = (payload) => {
+      const msg = payload?.message || 'خطا در اتصال به کلاس آنلاین';
+      toast.error(msg, { id: 'live-socket-error', duration: 5000 });
+    };
+
+    if (socket.connected) {
+      emitJoinClass();
+    } else {
+      setSocketStatus('connecting');
+    }
     socket.on('connect', emitJoinClass);
+    socket.on('disconnect', onDisconnect);
+    socket.on('connect_error', onConnectError);
+    socket.on('error_message', onErrorMessage);
 
     // Initial state from server
     socket.on('init_class_state', (data) => {
@@ -1443,8 +1473,13 @@ export default function LiveClassroomPage() {
 
     // Attendance
     socket.on('participant_joined', (data) => {
+      if (!data?.participant) return;
       setParticipants((prev) => {
-        const filtered = prev.filter((p) => p.socketId !== data.participant.socketId);
+        const filtered = prev.filter(
+          (p) =>
+            p.socketId !== data.participant.socketId &&
+            !(data.participant.userId && p.userId === data.participant.userId)
+        );
         return [...filtered, data.participant];
       });
       toast(`${data.participant.name} وارد کلاس شد`, { icon: '👋', duration: 2500 });
@@ -1616,6 +1651,9 @@ export default function LiveClassroomPage() {
 
     return () => {
       socket.off('connect', emitJoinClass);
+      socket.off('disconnect', onDisconnect);
+      socket.off('connect_error', onConnectError);
+      socket.off('error_message', onErrorMessage);
       socket.off('init_class_state');
       socket.off('class_live_started');
       socket.off('class_live_ended');
@@ -2117,7 +2155,7 @@ export default function LiveClassroomPage() {
           const response = await api.post('/videos/convert-pptx', formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
             responseType: 'arraybuffer',
-            timeout: 90000,
+            timeout: 15 * 60 * 1000,
           });
 
           if (response && response.data && response.data.byteLength > 500) {
@@ -2635,99 +2673,9 @@ export default function LiveClassroomPage() {
     }
   };
 
+  // Reliable file download helper (uses native Android MediaStore.Downloads on APK v1.3.0+ and clean blob save on Desktop)
   const triggerLiveDownloadFile = async (data, filename, mimeType = 'application/octet-stream') => {
-    try {
-      let blob = null;
-      if (data instanceof Blob) {
-        blob = data;
-      } else if (typeof data === 'string' && (data.startsWith('data:') || data.startsWith('blob:'))) {
-        try {
-          const resp = await fetch(data);
-          blob = await resp.blob();
-        } catch (fetchErr) {
-          console.warn('Could not fetch URI into Blob:', fetchErr);
-        }
-      } else if (data !== undefined && data !== null) {
-        blob = new Blob([data], { type: mimeType });
-      }
-
-      if (!blob) return false;
-
-      const isCapacitorOrMobileWebView =
-        typeof window !== 'undefined' &&
-        Boolean(
-          window.Capacitor?.isNativePlatform?.() ||
-            /Android|wv|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
-        );
-
-      // 1. On Capacitor / Mobile WebView (or if direct blob anchor could be blocked),
-      // relay via authenticated backend one-time HTTPS download capability
-      if (isCapacitorOrMobileWebView) {
-        try {
-          const formData = new FormData();
-          const safeUploadName =
-            filename && filename.includes('.')
-              ? filename
-              : `${filename || 'class_file'}.${mimeType?.includes('pdf') ? 'pdf' : mimeType?.includes('webm') ? 'webm' : 'png'}`;
-          formData.append('file', blob, safeUploadName);
-          formData.append('filename', filename || safeUploadName);
-
-          const res = await api.post('/upload/temp-download', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-            timeout: 120000,
-          });
-
-          const downloadPath = res.data?.data?.downloadPath;
-          if (downloadPath) {
-            const rawApiBase = typeof getApiBaseUrl === 'function' ? getApiBaseUrl() : '';
-            const backendOrigin = rawApiBase
-              ? rawApiBase.replace(/\/api\/v1\/?$/, '')
-              : typeof window !== 'undefined'
-              ? window.location.origin
-              : '';
-            const fullDownloadUrl = `${backendOrigin}${downloadPath}`;
-
-            const opened = typeof window !== 'undefined' ? window.open(fullDownloadUrl, '_blank', 'noopener,noreferrer') : null;
-            if (!opened) {
-              const link = document.createElement('a');
-              link.href = fullDownloadUrl;
-              link.download = filename || safeUploadName;
-              link.target = '_blank';
-              link.rel = 'noopener noreferrer';
-              link.style.display = 'none';
-              document.body.appendChild(link);
-              link.click();
-              setTimeout(() => {
-                try { document.body.removeChild(link); } catch (_) {}
-              }, 2000);
-            }
-            return true;
-          }
-        } catch (relayErr) {
-          console.warn('Temp download HTTPS relay failed, falling back to browser download:', relayErr);
-        }
-      }
-
-      // 2. Desktop & fallback browser Blob URL download (with 60s lifetime)
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = filename || 'download';
-      a.rel = 'noopener noreferrer';
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => {
-        try {
-          if (a.parentNode) document.body.removeChild(a);
-          URL.revokeObjectURL(blobUrl);
-        } catch (_) {}
-      }, 60000);
-      return true;
-    } catch (err) {
-      console.error('triggerLiveDownloadFile error:', err);
-      return false;
-    }
+    return await triggerReliableDownload(data, filename, mimeType);
   };
 
   const stopRecordingSession = () => {
@@ -2805,17 +2753,19 @@ export default function LiveClassroomPage() {
   const handlePublishToArchive = async () => {
     if (!recordedBlob) return;
     setIsUploading(true);
+    const toastId = toast.loading('در حال ذخیره ویدیو در آرشیو کلاس...');
 
     try {
       const formData = new FormData();
-      const fileName = `${saveTitle || 'جلسه_آنلاین'}.webm`;
+      const safeTitle = String(saveTitle || 'جلسه_آنلاین').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'جلسه_آنلاین';
+      const fileName = `${safeTitle}.webm`;
       formData.append('file', recordedBlob, fileName);
       formData.append('title', saveTitle || 'جلسه آنلاین کلاس');
       formData.append(
         'description',
         `جلسه ضبط شده با تخته هوشمند و تدریس تعاملی در تاریخ ${new Date().toLocaleDateString('fa-IR')}`
       );
-      if (classId) {
+      if (classId && String(classId).trim()) {
         formData.append('class_id', String(classId));
         formData.append('class_ids', JSON.stringify([String(classId)]));
         formData.append('target_class_ids', JSON.stringify([String(classId)]));
@@ -2827,13 +2777,26 @@ export default function LiveClassroomPage() {
 
       await api.post('/videos', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: UPLOAD_TIMEOUT_MS,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent?.total) {
+            const pct = Math.min(99, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            toast.loading(`در حال آپلود ویدیو در آرشیو... ${pct}%`, { id: toastId });
+          }
+        },
       });
 
-      toast.success('ویدیو با موفقیت در بخش ویدیوهای کلاس ذخیره شد ☁️🎥');
+      toast.success('ویدیو با موفقیت در بخش ویدیوهای کلاس ذخیره شد ☁️🎥', { id: toastId });
       setShowSaveModal(false);
     } catch (err) {
       console.error('Publish error:', err);
-      toast.error(err?.response?.data?.message || 'خطا در ذخیره ویدیو در آرشیو');
+      let msg = err?.response?.data?.message || 'خطا در ذخیره ویدیو در آرشیو';
+      if (err?.response?.status === 413) {
+        msg = 'حجم ویدیو از سقف مجاز سرور یا تونل بیشتر است (در تونل کلودفلر حداکثر حدود ۱۰۰ مگابایت).';
+      } else if (err?.code === 'ECONNABORTED' || String(err?.message || '').toLowerCase().includes('timeout')) {
+        msg = 'زمان آپلود ویدیو به پایان رسید (مهلت ۱۵ دقیقه). لطفاً اتصال اینترنت را بررسی کنید.';
+      }
+      toast.error(msg, { id: toastId, duration: 6000 });
     } finally {
       setIsUploading(false);
     }
@@ -3310,9 +3273,31 @@ export default function LiveClassroomPage() {
             </div>
           )}
 
-          <div className={styles.intranetBadge} title="متصل به شبکه ملی اطلاعات">
+          <div
+            className={styles.intranetBadge}
+            title={
+              socketStatus === 'connected'
+                ? 'اتصال زنده به کلاس برقرار است'
+                : socketStatus === 'connecting'
+                ? 'در حال اتصال به کلاس آنلاین...'
+                : 'اتصال قطع شده — در حال تلاش مجدد'
+            }
+            style={
+              socketStatus === 'connected'
+                ? { background: 'rgba(16, 185, 129, 0.14)', borderColor: 'rgba(16, 185, 129, 0.35)', color: '#34d399' }
+                : socketStatus === 'connecting'
+                ? { background: 'rgba(245, 158, 11, 0.14)', borderColor: 'rgba(245, 158, 11, 0.35)', color: '#fbbf24' }
+                : { background: 'rgba(239, 68, 68, 0.14)', borderColor: 'rgba(239, 68, 68, 0.35)', color: '#f87171' }
+            }
+          >
             <HiOutlineShieldCheck />
-            <span>شبکه ملی پایدار</span>
+            <span>
+              {socketStatus === 'connected'
+                ? 'متصل'
+                : socketStatus === 'connecting'
+                ? 'در حال اتصال...'
+                : 'قطع ارتباط'}
+            </span>
           </div>
         </div>
 
@@ -4805,5 +4790,29 @@ export default function LiveClassroomPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function LiveClassroomPage() {
+  return (
+    <Suspense
+      fallback={
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '100dvh',
+            background: '#060912',
+            color: '#f8fafc',
+            fontWeight: 700,
+          }}
+        >
+          در حال بارگذاری کلاس آنلاین...
+        </div>
+      }
+    >
+      <LiveClassroomPageContent />
+    </Suspense>
   );
 }

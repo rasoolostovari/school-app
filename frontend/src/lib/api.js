@@ -1,6 +1,9 @@
 import axios from 'axios';
 
 export const DEFAULT_LOCAL_API = 'http://localhost:3000/api/v1';
+export const DEFAULT_API_TIMEOUT_MS = 45000;
+export const UPLOAD_TIMEOUT_MS = 15 * 60 * 1000;
+export const DOWNLOAD_TIMEOUT_MS = 15 * 60 * 1000;
 export const DEFAULT_TUNNEL_API = process.env.NEXT_PUBLIC_API_URL || 'https://arrested-notices-constantly-illustrated.trycloudflare.com/api/v1';
 
 // Explicit allow-list of permitted API origins (#29/A17)
@@ -121,7 +124,7 @@ export function resetToDefaultWifi() {
   return getApiBaseUrl();
 }
 
-export async function probeServer(url, timeoutMs = 4500) {
+export async function probeServer(url, timeoutMs = 10000) {
   const target = normalizeServerUrl(url || getApiBaseUrl());
   if (!target || typeof target !== 'string' || !isAllowedApiOrigin(target)) {
     return { success: false };
@@ -157,7 +160,7 @@ export async function autoDetectServer() {
   candidates.push('http://localhost:5000/api/v1', 'http://localhost:3000/api/v1');
 
   for (const candidate of candidates) {
-    const res = await probeServer(candidate, 3000);
+    const res = await probeServer(candidate, 6000);
     if (res && res.success) {
       setApiBaseUrl(res.url);
       return { success: true, url: res.url, data: res.data };
@@ -168,7 +171,7 @@ export async function autoDetectServer() {
 
 const api = axios.create({
   baseURL: getApiBaseUrl(),
-  timeout: 15000,
+  timeout: DEFAULT_API_TIMEOUT_MS,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -189,6 +192,9 @@ api.interceptors.request.use(
     }
 
     if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      if (!config.timeout || config.timeout < UPLOAD_TIMEOUT_MS) {
+        config.timeout = UPLOAD_TIMEOUT_MS;
+      }
       if (config.headers) {
         if (typeof config.headers.delete === 'function') {
           config.headers.delete('Content-Type');
@@ -223,7 +229,7 @@ api.interceptors.response.use(
         const { data } = await axios.post(
           `${currentBaseUrl}/auth/refresh`,
           refreshToken ? { refreshToken } : {},
-          { withCredentials: true }
+          { withCredentials: true, timeout: DEFAULT_API_TIMEOUT_MS }
         );
         if (typeof window !== 'undefined' && data?.data?.accessToken) {
           localStorage.setItem('accessToken', data.data.accessToken);

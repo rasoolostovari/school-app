@@ -44,7 +44,7 @@ export default function AutoUpdateChecker() {
 
       let res = null;
       try {
-        res = await api.get('/system/app-version', { timeout: 4000 });
+        res = await api.get('/system/app-version', { timeout: 10000 });
       } catch {
         const detected = await autoDetectServer();
         if (detected.success && detected.data) {

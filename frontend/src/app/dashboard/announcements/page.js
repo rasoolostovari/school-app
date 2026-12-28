@@ -227,6 +227,7 @@ export default function AnnouncementsPage() {
     if (activeTab === 'management') return isMgmtAnn(item);
     if (activeTab === 'parents') return item.target_audience === 'parents';
     if (activeTab === 'students') return item.target_audience === 'students';
+    if (activeTab === 'teachers') return item.target_audience === 'teachers';
     if (activeTab === 'unacknowledged' && !isTeacherOrAdmin) return !item.is_acknowledged;
     return true;
   });
@@ -350,6 +351,15 @@ export default function AnnouncementsPage() {
           >
             اولیاء
           </button>
+          {isTeacherOrAdmin && (
+            <button
+              type="button"
+              className={`${styles.tabBtn} ${activeTab === 'teachers' ? styles.activeTab : ''}`}
+              onClick={() => setActiveTab('teachers')}
+            >
+              معلمان
+            </button>
+          )}
           {!isTeacherOrAdmin && (
             <button
               type="button"
@@ -396,6 +406,7 @@ export default function AnnouncementsPage() {
                 all: 'دانش‌آموز و اولیاء',
                 students: 'فقط دانش‌آموزان',
                 parents: 'فقط اولیاء',
+                teachers: 'فقط معلمان',
               }[ann.target_audience] || 'دانش‌آموز و اولیاء';
 
             const classNames = Array.isArray(ann.target_class_names)
@@ -702,6 +713,21 @@ export default function AnnouncementsPage() {
                       نمایش همزمان برای هر دو گروه
                     </span>
                   </button>
+
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      data-testid="ann-audience-teachers"
+                      className={`${styles.audienceOptionCard} ${form.target_audience === 'teachers' ? styles.audienceSelected : ''}`}
+                      onClick={() => setForm({ ...form, target_audience: 'teachers' })}
+                    >
+                      <HiOutlineAcademicCap style={{ fontSize: '1.45rem' }} />
+                      <span>معلمان</span>
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
+                        ارسال مستقیم برای دبیران مدرسه
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -934,7 +960,7 @@ export default function AnnouncementsPage() {
                       <div>
                         <div style={{ fontWeight: 700, fontSize: '0.875rem' }}>{ack.user_name}</div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-                          نقش: {ack.user_role === 'parent' ? 'اولیاء' : 'دانش‌آموز'}
+                          نقش: {ack.user_role === 'parent' ? 'اولیاء' : ack.user_role === 'teacher' ? 'معلم' : 'دانش‌آموز'}
                           {ack.student_code ? ` · کد: ${ack.student_code}` : ''}
                         </div>
                       </div>

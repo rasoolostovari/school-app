@@ -165,6 +165,7 @@ export default function RecordingActionModal({
       return;
     }
 
+    const toastId = toast.loading('در حال آپلود ویدیو برای ارسال در پیام‌ها...');
     setSendingMessage(true);
     try {
       const safeFileName = `${(videoTitle || 'smartboard').replace(/[^a-zA-Z0-9_\u0600-\u06FF-]/g, '_')}.webm`;
@@ -172,6 +173,13 @@ export default function RecordingActionModal({
       formData.append('file', recordedBlob, safeFileName);
       const uploadRes = await api.post('/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 15 * 60 * 1000,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent?.total) {
+            const pct = Math.min(99, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            toast.loading(`در حال آپلود ویدیو... ${pct}%`, { id: toastId });
+          }
+        },
       });
 
       const uploaded = uploadRes.data?.data?.file || uploadRes.data?.data?.files?.[0];
@@ -200,10 +208,10 @@ export default function RecordingActionModal({
         });
       }
 
-      toast.success(`ویدیو با موفقیت برای «${selectedTarget.name}» در بخش پیام‌ها ارسال شد`);
+      toast.success(`ویدیو با موفقیت برای «${selectedTarget.name}» در بخش پیام‌ها ارسال شد`, { id: toastId });
       setSelectedTarget(null);
     } catch (err) {
-      toast.error(err?.response?.data?.message || err.message || 'خطا در ارسال ویدیو در پیام‌ها');
+      toast.error(err?.response?.data?.message || err.message || 'خطا در ارسال ویدیو در پیام‌ها', { id: toastId, duration: 5000 });
     } finally {
       setSendingMessage(false);
     }
@@ -222,6 +230,7 @@ export default function RecordingActionModal({
     }
 
     setPublishingVideo(true);
+    const toastId = toast.loading('در حال انتشار ویدیو در آرشیو ویدیوها...');
     try {
       if (creatingNewFolder) {
         await api.post('/videos/folders', { name: finalFolder, color: '#8b5cf6' }).catch(() => {});
@@ -240,6 +249,13 @@ export default function RecordingActionModal({
 
       const res = await api.post('/videos', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 15 * 60 * 1000,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent?.total) {
+            const pct = Math.min(99, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            toast.loading(`در حال آپلود در آرشیو ویدیوها... ${pct}%`, { id: toastId });
+          }
+        },
       });
 
       const savedVideo = res.data?.data?.video;
@@ -247,9 +263,15 @@ export default function RecordingActionModal({
         folder: finalFolder,
         title: savedVideo?.title || videoTitle.trim(),
       });
-      toast.success(`ویدیو در پوشه «${finalFolder}» منتشر شد و برای شما و دانش‌آموزانتان قابل مشاهده است`);
+      toast.success(`ویدیو در پوشه «${finalFolder}» منتشر شد و برای شما و دانش‌آموزانتان قابل مشاهده است`, { id: toastId });
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'خطا در انتشار ویدیو در بخش ویدیوها');
+      let msg = err?.response?.data?.message || 'خطا در انتشار ویدیو در بخش ویدیوها';
+      if (err?.response?.status === 413) {
+        msg = 'حجم ویدیو از سقف مجاز سرور یا تونل بیشتر است (در تونل کلودفلر حداکثر حدود ۱۰۰ مگابایت).';
+      } else if (err?.code === 'ECONNABORTED' || String(err?.message || '').toLowerCase().includes('timeout')) {
+        msg = 'زمان آپلود ویدیو به پایان رسید (مهلت ۱۵ دقیقه).';
+      }
+      toast.error(msg, { id: toastId, duration: 6000 });
     } finally {
       setPublishingVideo(false);
     }

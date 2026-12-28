@@ -17,7 +17,8 @@ import {
   HiOutlineArrowDownTray,
   HiOutlineCloudArrowUp,
 } from 'react-icons/hi2';
-import api, { getApiBaseUrl } from '@/lib/api';
+import api, { UPLOAD_TIMEOUT_MS } from '@/lib/api';
+import { triggerReliableDownload } from '@/utils/mobileDownload';
 import styles from '@/app/dashboard/school-meetings/schoolMeetings.module.css';
 
 const DEFAULT_ICE_SERVERS = [
@@ -93,6 +94,7 @@ export default function LiveWebinarRoom({
   const [screenSharing, setScreenSharing] = useState(false);
   const [handRaised, setHandRaised] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [socketStatus, setSocketStatus] = useState('connecting'); // 'connecting' | 'connected' | 'disconnected'
 
   // Recording state
   const [isRecording, setIsRecording] = useState(false);
@@ -142,12 +144,26 @@ export default function LiveWebinarRoom({
       peersRef.current.set(targetSocketId, pc);
 
       const activeStream = screenStreamRef.current || localStreamRef.current;
+      let hasAudio = false;
+      let hasVideo = false;
       if (activeStream) {
-        activeStream.getTracks().forEach((track) => pc.addTrack(track, activeStream));
+        activeStream.getTracks().forEach((track) => {
+          pc.addTrack(track, activeStream);
+          if (track.kind === 'audio') hasAudio = true;
+          if (track.kind === 'video') hasVideo = true;
+        });
+      }
+
+      // Ensure listen-only / camera-less participants can still receive remote audio & video
+      if (isInitiator) {
+        try {
+          if (!hasAudio) pc.addTransceiver('audio', { direction: 'recvonly' });
+          if (!hasVideo) pc.addTransceiver('video', { direction: 'recvonly' });
+        } catch {}
       }
 
       pc.ontrack = (event) => {
-        const [stream] = event.streams;
+        const stream = event.streams?.[0] || (event.track ? new MediaStream([event.track]) : null);
         if (stream) {
           setRemoteStreams((prev) => ({ ...prev, [targetSocketId]: stream }));
         }
@@ -163,7 +179,8 @@ export default function LiveWebinarRoom({
       };
 
       pc.onconnectionstatechange = () => {
-        if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) {
+        // Only tear down on terminal failure/closure (ignore transient 'disconnected' dips on VPN/mobile)
+        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
           cleanupPeer(targetSocketId);
         }
       };
@@ -188,8 +205,6 @@ export default function LiveWebinarRoom({
   // Initialize local media & Socket.IO WebRTC room
   useEffect(() => {
     let mounted = true;
-    const socketBaseUrl = getApiBaseUrl().replace(/\/api\/v1\/?$/, '');
-    const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : '';
 
     async function startRoom() {
       try {
@@ -201,6 +216,11 @@ export default function LiveWebinarRoom({
       } catch {
         // Fallback to public STUN list when offline or unconfigured
       }
+
+      if (!mounted) return;
+
+      let initialMicOn = true;
+      let initialCamOn = true;
 
       try {
         const media = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -216,29 +236,47 @@ export default function LiveWebinarRoom({
         // Fallback to audio-only or listen-only mode if camera/mic blocked
         try {
           const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true });
-          if (mounted) {
-            localStreamRef.current = audioOnly;
-            setCamOn(false);
+          if (!mounted) {
+            audioOnly.getTracks().forEach((t) => t.stop());
+            return;
           }
+          localStreamRef.current = audioOnly;
+          initialCamOn = false;
+          setCamOn(false);
         } catch {
-          if (mounted) {
-            setCamOn(false);
-            setMicOn(false);
-            toast('ورود در حالت شنونده (دسترسی میکروفون/دوربین غیرفعال است).');
-          }
+          if (!mounted) return;
+          initialCamOn = false;
+          initialMicOn = false;
+          setCamOn(false);
+          setMicOn(false);
+          toast('ورود در حالت شنونده (دسترسی میکروفون/دوربین غیرفعال است).');
         }
       }
+
+      if (!mounted) return;
 
       const socket = getSocket();
       socketRef.current = socket;
 
       const onConnect = () => {
-        socket.emit('school_webinar_join', { sessionId: session?.id });
+        setSocketStatus('connected');
+        socket.emit('school_webinar_join', {
+          sessionId: session?.id,
+          micOn: initialMicOn,
+          camOn: initialCamOn,
+        });
       };
+      const onDisconnect = () => setSocketStatus('disconnected');
+      const onConnectError = () => setSocketStatus('disconnected');
+
       if (socket.connected) {
         onConnect();
+      } else {
+        setSocketStatus('connecting');
       }
       socket.on('connect', onConnect);
+      socket.on('disconnect', onDisconnect);
+      socket.on('connect_error', onConnectError);
 
       const onInit = ({ participants: list = [], chat = [] }) => {
         setParticipants(list);
@@ -309,6 +347,8 @@ export default function LiveWebinarRoom({
       // Store cleanup callback on ref so singleton socket stays alive for global sync
       socket._webinarCleanup = () => {
         socket.off('connect', onConnect);
+        socket.off('disconnect', onDisconnect);
+        socket.off('connect_error', onConnectError);
         socket.off('school_webinar_init', onInit);
         socket.off('school_webinar_participant_joined', onJoined);
         socket.off('school_webinar_participant_updated', onUpdated);
@@ -521,6 +561,7 @@ export default function LiveWebinarRoom({
   const handleSaveRecordingToServer = async () => {
     if (!recordedBlob) return;
     setSavingRecording(true);
+    const toastId = toast.loading('در حال ذخیره ویدیوی ضبط‌شده...');
     try {
       const fileName = `webinar_${Date.now()}.webm`;
       const file = new File([recordedBlob], fileName, { type: 'video/webm' });
@@ -533,27 +574,43 @@ export default function LiveWebinarRoom({
       formData.append('is_recording', 'true');
       if (session?.id) formData.append('webinar_session_id', session.id);
 
-      await api.post('/school-meetings/items', formData, { timeout: 10 * 60 * 1000 });
-      toast.success('ویدیوی ضبط‌شده با موفقیت در بخش جلسات آنلاین ذخیره شد و برای مدیر و معلمان قابل مشاهده است.');
+      await api.post('/school-meetings/items', formData, {
+        timeout: UPLOAD_TIMEOUT_MS,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent?.total) {
+            const pct = Math.min(99, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            toast.loading(`در حال آپلود ویدیوی جلسه... ${pct}%`, { id: toastId });
+          }
+        },
+      });
+      toast.success('ویدیوی ضبط‌شده با موفقیت در بخش جلسات آنلاین ذخیره شد و برای مدیر و معلمان قابل مشاهده است.', { id: toastId });
       setShowSaveRecordingModal(false);
       setRecordedBlob(null);
       if (onRecordingSaved) onRecordingSaved();
       if (pendingCloseAfterSave) onLeave();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'خطا در ذخیره ویدیوی ضبط‌شده');
+      let msg = err.response?.data?.message || 'خطا در ذخیره ویدیوی ضبط‌شده';
+      if (err.response?.status === 413) {
+        msg = 'حجم ویدیو از سقف مجاز سرور یا تونل بیشتر است (در تونل کلودفلر حداکثر حدود ۱۰۰ مگابایت).';
+      } else if (err.code === 'ECONNABORTED' || String(err.message || '').toLowerCase().includes('timeout')) {
+        msg = 'زمان آپلود ویدیو به پایان رسید (مهلت ۱۵ دقیقه).';
+      }
+      toast.error(msg, { id: toastId, duration: 6000 });
     } finally {
       setSavingRecording(false);
     }
   };
 
-  const handleDownloadRecordingLocally = () => {
-    if (!recordedPreviewUrl) return;
-    const a = document.createElement('a');
-    a.href = recordedPreviewUrl;
-    a.download = `${(recordingTitle || 'webinar_recording').replace(/[<>:"/\\|?*]+/g, '_')}.webm`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+  const handleDownloadRecordingLocally = async () => {
+    if (!recordedBlob && !recordedPreviewUrl) return;
+    const fileName = `${(recordingTitle || 'webinar_recording').replace(/[<>:"/\\|?*]+/g, '_')}.webm`;
+    const toastId = toast.loading('در حال ذخیره ویدیو روی دستگاه...');
+    const ok = await triggerReliableDownload(recordedBlob || recordedPreviewUrl, fileName, 'video/webm');
+    if (ok) {
+      toast.success('ویدیوی ضبط‌شده در پوشه Downloads ذخیره شد 📥', { id: toastId });
+    } else {
+      toast.error('خطا در ذخیره ویدیو روی دستگاه؛ نسخه جدید APK (1.3.0) را نصب کنید.', { id: toastId });
+    }
   };
 
   const sendChat = (e) => {
@@ -576,6 +633,23 @@ export default function LiveWebinarRoom({
         </div>
 
         <div className={styles.webinarTopRight}>
+          <span
+            className={styles.participantCountChip}
+            style={{
+              color:
+                socketStatus === 'connected'
+                  ? '#34d399'
+                  : socketStatus === 'connecting'
+                  ? '#fbbf24'
+                  : '#f87171',
+            }}
+          >
+            {socketStatus === 'connected'
+              ? '● متصل'
+              : socketStatus === 'connecting'
+              ? '● در حال اتصال...'
+              : '● قطع ارتباط'}
+          </span>
           {isRecording && (
             <span className={styles.recordingIndicator}>
               ● در حال ضبط {formatDuration(recordingSec)}

@@ -39,6 +39,17 @@ const mimeToExtMap = {
   'video/mp4': '.mp4',
   'video/webm': '.webm',
   'video/quicktime': '.mov',
+  'video/x-matroska': '.mkv',
+  'video/avi': '.avi',
+  'video/x-msvideo': '.avi',
+  'video/x-m4v': '.m4v',
+  'video/3gpp': '.3gp',
+  'video/3gpp2': '.3gp',
+  'video/mp2t': '.ts',
+  'video/mpeg': '.mpeg',
+  'video/x-flv': '.flv',
+  'video/x-ms-wmv': '.wmv',
+  'video/ogg': '.ogv',
 };
 
 /**
@@ -94,7 +105,8 @@ const fileFilter = (req, file, cb) => {
     // Archives
     '.zip', '.rar', '.7z',
     // Audio & Video
-    '.mp3', '.wav', '.ogg', '.webm', '.mp4', '.m4a', '.aac', '.mov', '.m4v'
+    '.mp3', '.wav', '.ogg', '.webm', '.mp4', '.m4a', '.aac', '.mov', '.m4v',
+    '.mkv', '.avi', '.3gp', '.3gpp', '.flv', '.wmv', '.ts', '.mpg', '.mpeg', '.ogv'
   ];
 
   if ((ext && allowedExts.includes(ext)) || (file.mimetype && mimeToExtMap[file.mimetype])) {
@@ -108,7 +120,7 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: config.upload.maxFileSize || 50 * 1024 * 1024, // 50MB
+    fileSize: config.upload.maxFileSize || 250 * 1024 * 1024, // 250MB
     files: 30,
   },
 });

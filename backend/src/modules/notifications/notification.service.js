@@ -77,12 +77,19 @@ class NotificationService {
     }
 
     // Only school admins/managers may broadcast to the whole school ('all') or to teachers/parents (#14/A5)
-    if (!isSchoolAdmin(senderUser) && target_audience !== 'students') {
+    // Teachers are explicitly allowed to send reports strictly to their own school's admin/principal ('admin').
+    const isTeacherReportToAdmin =
+      !isSchoolAdmin(senderUser) &&
+      String(senderUser.role || '').toLowerCase() === 'teacher' &&
+      target_audience === 'admin';
+
+    if (!isSchoolAdmin(senderUser) && target_audience !== 'students' && !isTeacherReportToAdmin) {
       throw forbiddenError('ارسال اعلان سراسری فقط برای مدیران مدرسه مجاز است');
     }
 
     let targetRoles = ['student'];
-    if (target_audience === 'teachers') targetRoles = ['teacher'];
+    if (target_audience === 'admin') targetRoles = ['admin', 'manager', 'school_admin', 'principal', 'headmaster'];
+    else if (target_audience === 'teachers') targetRoles = ['teacher'];
     else if (target_audience === 'students') targetRoles = ['student'];
     else if (target_audience === 'parents') targetRoles = ['parent'];
     else if (target_audience === 'students_parents') targetRoles = ['student', 'parent'];
@@ -112,25 +119,27 @@ class NotificationService {
       : (sender_name || senderUser.display_name || 'دبیر');
 
     await db.transaction(async (trx) => {
-      try {
-        await trx('announcements').insert({
-          id: announcementId,
-          teacher_id: senderUser.id,
-          class_id: null,
-          title: `🏛️ ${title}`,
-          content: `${body}\n\n— ارسال شده توسط: ${authorLabel}`,
-          priority: priority === 'urgent' ? 'urgent' : (priority === 'high' ? 'important' : 'normal'),
-          is_pinned: Boolean(is_pinned || priority === 'urgent'),
-          is_mandatory: Boolean(is_mandatory),
-          target_audience: target_audience || 'all',
-          target_class_ids: JSON.stringify(['*']),
-          target_grades: JSON.stringify(normalizedGrades),
-          target_subjects: JSON.stringify(['*']),
-          attachments: JSON.stringify([]),
-          created_at: timestamp,
-        });
-      } catch (err) {
-        console.warn('Could not mirror broadcast to announcements table:', err.message);
+      if (!isTeacherReportToAdmin) {
+        try {
+          await trx('announcements').insert({
+            id: announcementId,
+            teacher_id: senderUser.id,
+            class_id: null,
+            title: `🏛️ ${title}`,
+            content: `${body}\n\n— ارسال شده توسط: ${authorLabel}`,
+            priority: priority === 'urgent' ? 'urgent' : (priority === 'high' ? 'important' : 'normal'),
+            is_pinned: Boolean(is_pinned || priority === 'urgent'),
+            is_mandatory: Boolean(is_mandatory),
+            target_audience: target_audience || 'all',
+            target_class_ids: JSON.stringify(['*']),
+            target_grades: JSON.stringify(normalizedGrades),
+            target_subjects: JSON.stringify(['*']),
+            attachments: JSON.stringify([]),
+            created_at: timestamp,
+          });
+        } catch (err) {
+          console.warn('Could not mirror broadcast to announcements table:', err.message);
+        }
       }
 
       if (targetUsers.length > 0) {

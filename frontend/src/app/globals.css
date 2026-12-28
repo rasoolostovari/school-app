@@ -379,6 +379,11 @@ a:hover {
     overflow-x: hidden !important;
     box-sizing: border-box !important;
   }
+
+  .content-inner.content-inner-messages {
+    padding: 8px 8px calc(82px + env(safe-area-inset-bottom, 0px)) 8px !important;
+    overflow: hidden !important;
+  }
 }
 
 @media (max-width: 768px) {
@@ -391,6 +396,11 @@ a:hover {
     padding: 16px 12px !important;
     padding-bottom: calc(var(--bottom-nav-height, 68px) + 60px + env(safe-area-inset-bottom, 0px)) !important;
     box-sizing: border-box !important;
+  }
+
+  .content-inner.content-inner-messages {
+    padding: 8px 8px calc(82px + env(safe-area-inset-bottom, 0px)) 8px !important;
+    overflow: hidden !important;
   }
 }
 

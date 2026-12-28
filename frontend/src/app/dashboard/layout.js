@@ -158,6 +158,7 @@ export default function DashboardLayout({ children }) {
   if (!isAuthenticated) return null;
 
   const isLiveRoom = pathname?.includes('/live');
+  const isMessagesPage = pathname?.startsWith('/dashboard/messages');
 
   return (
     <div className="app-layout">
@@ -276,7 +277,7 @@ export default function DashboardLayout({ children }) {
             isMobileMenuOpen={isMobileMenuOpen}
           />
         )}
-        <main className={isLiveRoom ? undefined : "content-inner"} style={isLiveRoom ? { padding: 0, margin: 0, width: '100vw', height: '100vh' } : undefined}>
+        <main className={isLiveRoom ? undefined : `content-inner${isMessagesPage ? ' content-inner-messages' : ''}`} style={isLiveRoom ? { padding: 0, margin: 0, width: '100vw', height: '100vh' } : undefined}>
           {children}
         </main>
       </div>

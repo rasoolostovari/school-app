@@ -3,8 +3,8 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { HiOutlineDocumentArrowDown } from 'react-icons/hi2';
-import api, { getApiBaseUrl } from '../../lib/api';
-import { triggerReliableDownload } from '../../utils/mobileDownload';
+import api, { getApiBaseUrl, DOWNLOAD_TIMEOUT_MS } from '../../lib/api';
+import { downloadServerFile } from '../../utils/mobileDownload';
 
 const SAFE_UPLOAD_URL_RE = /^(\/uploads\/[a-zA-Z0-9._-]+|blob:[^\s]+)$/;
 
@@ -29,30 +29,24 @@ export async function downloadAuthenticatedMedia(rawUrl, preferredName = 'attach
     toast.error('آدرس فایل معتبر نیست');
     return;
   }
-  const toastId = toast.loading('در حال آماده‌سازی فایل برای دانلود...');
+  const isNative = typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+  const toastId = toast.loading(isNative ? 'در حال شروع دانلود در پوشه Downloads گوشی...' : 'در حال آماده‌سازی فایل برای دانلود...');
   try {
-    const res = await api.get(fullUrl, { responseType: 'blob', timeout: 10 * 60 * 1000 });
-    const blob = res.data;
-    const detectedMime = mimeHint || blob?.type || 'application/octet-stream';
-    const extMatch = String(rawUrl || '').match(/\.([a-zA-Z0-9]+)(?:\?|#|$)/);
-    const mimeExt = detectedMime.includes('pdf')
-      ? '.pdf'
-      : detectedMime.includes('png')
-      ? '.png'
-      : detectedMime.includes('jpeg') || detectedMime.includes('jpg')
-      ? '.jpg'
-      : detectedMime.includes('webm')
-      ? '.webm'
-      : detectedMime.includes('mp4')
-      ? '.mp4'
-      : '';
-    const ext = extMatch ? `.${extMatch[1]}` : mimeExt;
-    const safeName = preferredName.includes('.') || !ext ? preferredName : `${preferredName}${ext}`;
-    const ok = await triggerReliableDownload(blob, safeName, detectedMime);
+    const ok = await downloadServerFile(rawUrl, preferredName, mimeHint);
     if (ok) {
-      toast.success('فایل با موفقیت دانلود شد 📥', { id: toastId });
+      toast.success(
+        isNative
+          ? 'دانلود آغاز شد و در پوشه Downloads گوشی ذخیره می‌شود 📥'
+          : 'فایل با موفقیت دانلود شد 📥',
+        { id: toastId }
+      );
     } else {
-      toast.error('خطا در ذخیره فایل روی دستگاه', { id: toastId });
+      toast.error(
+        isNative
+          ? 'ذخیره مستقیم در این نسخه از اپ ممکن نشد؛ لطفاً نسخه جدید APK (1.3.0) را نصب کنید یا فایل را در مرورگر باز کنید.'
+          : 'خطا در ذخیره فایل روی دستگاه',
+        { id: toastId, duration: 5000 }
+      );
     }
   } catch {
     toast.error('خطا در دانلود فایل', { id: toastId });
@@ -77,7 +71,7 @@ export function classifyAttachment(file) {
   if (/\.(png|jpe?g|gif|webp|bmp|avif)(\?|$|\s)/i.test(combined)) return 'image';
   if (/voice[_-]?/i.test(combined) && /\.webm(\?|$|\s)/i.test(combined)) return 'audio';
   if (/\.(mp3|ogg|wav|m4a|aac|opus)(\?|$|\s)/i.test(combined)) return 'audio';
-  if (/\.(mp4|mkv|mov|m4v|avi|webm)(\?|$|\s)/i.test(combined)) return 'video';
+  if (/\.(mp4|mkv|mov|m4v|avi|webm|3gp|3gpp|ogv)(\?|$|\s)/i.test(combined)) return 'video';
 
   return 'file';
 }
@@ -106,7 +100,7 @@ function useAuthedBlobUrl(rawUrl, enabled = true) {
     setLoading(true);
     setFailed(false);
     api
-      .get(resolved, { responseType: 'blob', timeout: 5 * 60 * 1000 })
+      .get(resolved, { responseType: 'blob', timeout: DOWNLOAD_TIMEOUT_MS })
       .then((res) => {
         if (!active) return;
         created = URL.createObjectURL(res.data);

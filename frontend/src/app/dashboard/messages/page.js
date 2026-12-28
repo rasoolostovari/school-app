@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import useAuthStore from '../../../stores/authStore';
-import api from '../../../lib/api';
+import api, { UPLOAD_TIMEOUT_MS } from '../../../lib/api';
 import toast from 'react-hot-toast';
 import {
   HiOutlineChatBubbleLeftRight,
@@ -192,6 +192,7 @@ function MessagesPageContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [attachedFiles, setAttachedFiles] = useState([]);
   const [uploadingFile, setUploadingFile] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
 
@@ -304,21 +305,21 @@ function MessagesPageContent() {
 
     const onDirectMessage = (incoming) => {
       if (!incoming || !incoming.id) return;
-      if (incoming.sender_id !== user.id && soundEnabledRef.current) {
+      if (String(incoming.sender_id) !== String(user.id) && soundEnabledRef.current) {
         playMessageChime();
       }
       const partner = activePartnerRef.current;
       if (
         partner &&
-        ((incoming.sender_id === partner.id && incoming.receiver_id === user.id) ||
-          (incoming.sender_id === user.id && incoming.receiver_id === partner.id))
+        ((String(incoming.sender_id) === String(partner.id) && String(incoming.receiver_id) === String(user.id)) ||
+          (String(incoming.sender_id) === String(user.id) && String(incoming.receiver_id) === String(partner.id)))
       ) {
         const normalized = {
           ...incoming,
           attachments: parseAttachments(incoming.attachments),
         };
         setMessages((prev) =>
-          prev.some((m) => m.id === normalized.id) ? prev : [...prev, normalized]
+          prev.some((m) => String(m.id) === String(normalized.id)) ? prev : [...prev, normalized]
         );
       }
       fetchConversations();
@@ -328,16 +329,16 @@ function MessagesPageContent() {
       const incoming = payload?.message || payload;
       const grpId = payload?.group_id || incoming?.group_id;
       if (!incoming || !incoming.id) return;
-      if (incoming.sender_id !== user.id && soundEnabledRef.current) {
+      if (String(incoming.sender_id) !== String(user.id) && soundEnabledRef.current) {
         playMessageChime();
       }
-      if (activeGroupRef.current?.id === grpId) {
+      if (activeGroupRef.current && String(activeGroupRef.current.id) === String(grpId)) {
         const normalized = {
           ...incoming,
           attachments: parseAttachments(incoming.attachments),
         };
         setGroupMessages((prev) =>
-          prev.some((m) => m.id === normalized.id) ? prev : [...prev, normalized]
+          prev.some((m) => String(m.id) === String(normalized.id)) ? prev : [...prev, normalized]
         );
       }
       fetchGroups();
@@ -345,29 +346,80 @@ function MessagesPageContent() {
 
     const onDirectEdited = (updated) => {
       if (!updated || !updated.id) return;
-      setMessages((prev) => prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
+      setMessages((prev) => prev.map((m) => (String(m.id) === String(updated.id) ? { ...m, ...updated } : m)));
       fetchConversations();
     };
 
     const onDirectDeleted = ({ id: deletedId } = {}) => {
       if (!deletedId) return;
-      setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+      setMessages((prev) => prev.filter((m) => String(m.id) !== String(deletedId)));
       fetchConversations();
     };
 
     const onGroupEdited = (updated) => {
       if (!updated || !updated.id) return;
       if (activeGroupRef.current && String(activeGroupRef.current.id) === String(updated.group_id)) {
-        setGroupMessages((prev) => prev.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
+        setGroupMessages((prev) => prev.map((m) => (String(m.id) === String(updated.id) ? { ...m, ...updated } : m)));
       }
     };
 
     const onGroupDeleted = ({ id: deletedId, group_id: deletedGroupId } = {}) => {
       if (!deletedId) return;
       if (!deletedGroupId || (activeGroupRef.current && String(activeGroupRef.current.id) === String(deletedGroupId))) {
-        setGroupMessages((prev) => prev.filter((m) => m.id !== deletedId));
+        setGroupMessages((prev) => prev.filter((m) => String(m.id) !== String(deletedId)));
       }
     };
+
+    const refreshActiveThread = async () => {
+      const partner = activePartnerRef.current;
+      const grp = activeGroupRef.current;
+      if (grp?.id) {
+        try {
+          const res = await api.get(`/messages/groups/${grp.id}/messages`);
+          const serverMsgs = res.data?.data?.messages || [];
+          setGroupMessages((prev) => {
+            if (prev.length === serverMsgs.length && prev[prev.length - 1]?.id === serverMsgs[serverMsgs.length - 1]?.id) {
+              return prev;
+            }
+            return serverMsgs;
+          });
+        } catch (_e) {}
+      } else if (partner?.id) {
+        try {
+          const res = await api.get(`/messages/conversations/${partner.id}`);
+          const serverMsgs = res.data?.data?.messages || [];
+          setMessages((prev) => {
+            if (prev.length === serverMsgs.length && prev[prev.length - 1]?.id === serverMsgs[serverMsgs.length - 1]?.id) {
+              return prev;
+            }
+            return serverMsgs;
+          });
+        } catch (_e) {}
+      }
+    };
+
+    const onSyncEvent = (ev) => {
+      if (ev?.detail?.event === 'socket:reconnected') {
+        fetchConversations();
+        fetchGroups();
+        refreshActiveThread();
+        if (activeGroupRef.current?.id) {
+          try {
+            socket.emit('join_message_group', { groupId: activeGroupRef.current.id });
+          } catch (_e) {}
+        }
+      }
+    };
+
+    // Lightweight fallback poll ONLY while Socket.IO is temporarily disconnected and tab is visible
+    const fallbackTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (!socket.connected) {
+        fetchConversations();
+        fetchGroups();
+        refreshActiveThread();
+      }
+    }, 4000);
 
     socket.on('message:new', onDirectMessage);
     socket.on('message:edited', onDirectEdited);
@@ -375,14 +427,21 @@ function MessagesPageContent() {
     socket.on('group:message:new', onGroupMessage);
     socket.on('group:message:edited', onGroupEdited);
     socket.on('group:message:deleted', onGroupDeleted);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('educonnect:sync', onSyncEvent);
+    }
 
     return () => {
+      clearInterval(fallbackTimer);
       socket.off('message:new', onDirectMessage);
       socket.off('message:edited', onDirectEdited);
       socket.off('message:deleted', onDirectDeleted);
       socket.off('group:message:new', onGroupMessage);
       socket.off('group:message:edited', onGroupEdited);
       socket.off('group:message:deleted', onGroupDeleted);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('educonnect:sync', onSyncEvent);
+      }
     };
   }, [user?.id]);
 
@@ -470,7 +529,7 @@ function MessagesPageContent() {
         if (found) selectConversation(found);
       }
     } else if (conversations.length > 0 && !activePartner && !activeGroup) {
-      if (typeof window !== 'undefined' && window.innerWidth > 900 && conversations[0]?.user) {
+      if (typeof window !== 'undefined' && window.innerWidth > 992 && conversations[0]?.user) {
         selectConversation(conversations[0].user);
       }
     }
@@ -582,6 +641,8 @@ function MessagesPageContent() {
 
   const selectConversation = async (partnerUser) => {
     if (!partnerUser) return;
+    activeGroupRef.current = null;
+    activePartnerRef.current = partnerUser;
     setActiveGroup(null);
     setActivePartner(partnerUser);
 
@@ -597,6 +658,8 @@ function MessagesPageContent() {
 
   const selectGroup = async (group) => {
     if (!group) return;
+    activePartnerRef.current = null;
+    activeGroupRef.current = group;
     setActivePartner(null);
     setActiveGroup(group);
     try {
@@ -766,22 +829,39 @@ function MessagesPageContent() {
     if (!files || files.length === 0) return;
 
     setUploadingFile(true);
+    setUploadProgress(0);
     const formData = new FormData();
     for (let i = 0; i < files.length; i++) {
       formData.append('files', files[i]);
     }
 
+    const toastId = toast.loading('در حال بارگذاری فایل...');
     try {
       const res = await api.post('/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: UPLOAD_TIMEOUT_MS,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent?.total) {
+            const pct = Math.min(99, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            setUploadProgress(pct);
+            toast.loading(`در حال بارگذاری فایل... ${pct}%`, { id: toastId });
+          }
+        },
       });
       const uploaded = res.data.data.files || [res.data.data.file];
       setAttachedFiles((prev) => [...prev, ...uploaded]);
-      toast.success(`${uploaded.length} فایل پیوست شد`);
+      toast.success(`${uploaded.length} فایل پیوست شد`, { id: toastId });
     } catch (err) {
-      toast.error('خطا در بارگذاری فایل');
+      let msg = err.response?.data?.message || 'خطا در بارگذاری فایل';
+      if (err.response?.status === 413) {
+        msg = 'حجم فایل از سقف مجاز سرور یا تونل بیشتر است (در تونل کلودفلر حداکثر حدود ۱۰۰ مگابایت).';
+      } else if (err.code === 'ECONNABORTED' || String(err.message || '').toLowerCase().includes('timeout')) {
+        msg = 'زمان بارگذاری فایل به پایان رسید (مهلت ۱۵ دقیقه). لطفاً اتصال اینترنت را بررسی کنید.';
+      }
+      toast.error(msg, { id: toastId, duration: 5000 });
     } finally {
       setUploadingFile(false);
+      setUploadProgress(0);
     }
   };
 
@@ -889,6 +969,7 @@ function MessagesPageContent() {
 
         const uploadRes = await api.post('/upload', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: UPLOAD_TIMEOUT_MS,
         });
 
         const uploadedFile = uploadRes.data.data.file || uploadRes.data.data.files[0];
@@ -2030,7 +2111,7 @@ function MessagesPageContent() {
           {activeGroup ? (
             /* GROUP CHAT VIEW */
             <>
-              <div className={styles.chatHeader}>
+              <div className={`${styles.chatHeader} ${styles.groupChatHeader}`}>
                 <div className={styles.chatPartnerInfo}>
                   <button
                     type="button"
@@ -2046,14 +2127,14 @@ function MessagesPageContent() {
                   <div className={styles.groupAvatar} style={{ width: '40px', height: '40px', minWidth: '40px', fontSize: '1.2rem' }}>
                     {activeGroup.category === 'council' ? '🏛️' : activeGroup.category === 'parents' ? '🤝' : '🏆'}
                   </div>
-                  <div style={{ minWidth: 0, overflow: 'hidden' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <h3 style={{ fontSize: '0.95rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
+                    <div className={styles.chatPartnerTitleRow}>
+                      <h3 className={styles.chatPartnerName}>
                         {activeGroup.name}
                       </h3>
                       {activeGroup.group_handle && (
                         <span
-                          className={styles.groupHandleBadge}
+                          className={`${styles.groupHandleBadge} ${styles.headerExtraMeta}`}
                           title="آیدی قابل جستجوی گروه (کلیک جهت کپی)"
                           onClick={() => handleCopyGroupHandle(activeGroup.group_handle)}
                         >
@@ -2236,6 +2317,7 @@ function MessagesPageContent() {
                 stopAndSendRecording={stopAndSendRecording}
                 isUploadingVoice={isUploadingVoice}
                 uploadingFile={uploadingFile}
+                uploadProgress={uploadProgress}
                 startRecording={startRecording}
                 onUploadFiles={handleFileUpload}
                 newMessageText={newMessageText}
@@ -2285,15 +2367,15 @@ function MessagesPageContent() {
                         >
                           {activePartner.display_name?.charAt(0)}
                         </div>
-                        <div style={{ minWidth: 0, overflow: 'hidden' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <h3 style={{ fontSize: '0.95rem', fontWeight: 800 }}>{activePartner.display_name}</h3>
+                        <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
+                          <div className={styles.chatPartnerTitleRow}>
+                            <h3 className={styles.chatPartnerName}>{activePartner.display_name}</h3>
                             <span className={badge.className}>
                               {badge.icon} {badge.label}
                             </span>
                             {activePartner.username && (
                               <span
-                                className={styles.usernameBadge}
+                                className={`${styles.usernameBadge} ${styles.headerExtraMeta}`}
                                 title="آیدی اختصاصی شخص (کلیک جهت کپی)"
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -2305,25 +2387,25 @@ function MessagesPageContent() {
                               </span>
                             )}
                             {activePartner.role === 'teacher' && activePartner.subject && (
-                              <span className={styles.teacherSubjectBadge}>
+                              <span className={`${styles.teacherSubjectBadge} ${styles.headerExtraMeta}`}>
                                 دبیر {activePartner.subject}
                               </span>
                             )}
                             {activePartner.role === 'student' && activePartner.grade && (
-                              <span className={styles.studentGradeBadge}>
+                              <span className={`${styles.studentGradeBadge} ${styles.headerExtraMeta}`}>
                                 {activePartner.grade}
                               </span>
                             )}
                             {activePartner.role === 'student' && activePartner.class_name && (
-                              <span className={styles.contactCodePill}>
+                              <span className={`${styles.contactCodePill} ${styles.headerExtraMeta}`}>
                                 {activePartner.class_name}
                               </span>
                             )}
                             {activePartner.personnel_code && (
-                              <span className={styles.contactCodePill}>کد پرسنلی: {activePartner.personnel_code}</span>
+                              <span className={`${styles.contactCodePill} ${styles.headerExtraMeta}`}>کد پرسنلی: {activePartner.personnel_code}</span>
                             )}
                             {activePartner.student_code && (
-                              <span className={styles.contactCodePill}>کد دانش‌آموزی: {activePartner.student_code}</span>
+                              <span className={`${styles.contactCodePill} ${styles.headerExtraMeta}`}>کد دانش‌آموزی: {activePartner.student_code}</span>
                             )}
                           </div>
                           <span
@@ -2483,6 +2565,7 @@ function MessagesPageContent() {
                 stopAndSendRecording={stopAndSendRecording}
                 isUploadingVoice={isUploadingVoice}
                 uploadingFile={uploadingFile}
+                uploadProgress={uploadProgress}
                 startRecording={startRecording}
                 onUploadFiles={handleFileUpload}
                 newMessageText={newMessageText}

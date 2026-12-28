@@ -43,7 +43,15 @@ class ClassService {
     return code;
   }
 
-  async createClass(actorOrId, { name, subject, grade, major, school_id, teacher_name }) {
+  normalizeGradeLabel(rawGrade) {
+    return String(rawGrade || '')
+      .replace(/پایه/g, '')
+      .replace(/[\u200c\s]+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  async createClass(actorOrId, { name, subject, grade, major, school_id, teacher_name, auto_enroll_grade = false }) {
     const actor = typeof actorOrId === 'object' && actorOrId !== null
       ? actorOrId
       : await db('users').where({ id: actorOrId }).first();
@@ -93,11 +101,110 @@ class ClassService {
       cls.teacher_username = teacherRecord.username || '';
     }
 
+    // Auto-enroll matching students strictly inside the same school:
+    // 1) Students explicitly linked to this teacher in student_teacher_links (matching grade, or all if class grade is general)
+    // 2) If caller explicitly sets auto_enroll_grade=true, also enroll students of the same school whose grade matches
+    const enrolledStudentIds = new Set();
+    if (effectiveSchoolId) {
+      const normClassGrade = this.normalizeGradeLabel(cls.grade);
+      const isGeneralGrade = !normClassGrade || normClassGrade === 'عمومی';
+
+      try {
+        const hasLinksTable = await db.schema.hasTable('student_teacher_links');
+        if (hasLinksTable && validTeacherId) {
+          const linkedRows = await db('student_teacher_links as stl')
+            .join('users as u', 'u.id', 'stl.student_user_id')
+            .where({
+              'stl.teacher_user_id': validTeacherId,
+              'u.school_id': effectiveSchoolId,
+              'u.role': 'student',
+            })
+            .select('stl.student_user_id', 'stl.grade', 'u.department');
+
+          for (const row of linkedRows) {
+            const rowGrade = this.normalizeGradeLabel(row.grade || row.department);
+            if (isGeneralGrade || !rowGrade || rowGrade === normClassGrade || rowGrade.includes(normClassGrade) || normClassGrade.includes(rowGrade)) {
+              enrolledStudentIds.add(row.student_user_id);
+            }
+          }
+        }
+      } catch (_e) {}
+
+      if (auto_enroll_grade === true) {
+        try {
+          const hasStudentsTable = await db.schema.hasTable('students');
+          let schoolStudents = [];
+          if (hasStudentsTable) {
+            schoolStudents = await db('users as u')
+              .leftJoin('students as st', 'st.user_id', 'u.id')
+              .where({ 'u.school_id': effectiveSchoolId, 'u.role': 'student' })
+              .where(function () {
+                this.where('u.is_active', true).orWhere('u.is_active', 1).orWhereNull('u.is_active');
+              })
+              .select('u.id', 'u.department', 'st.grade as student_grade');
+          } else {
+            schoolStudents = await db('users as u')
+              .where({ 'u.school_id': effectiveSchoolId, 'u.role': 'student' })
+              .select('u.id', 'u.department');
+          }
+
+          for (const st of schoolStudents) {
+            const stGrade = this.normalizeGradeLabel(st.student_grade || st.department);
+            if (isGeneralGrade || (stGrade && (stGrade === normClassGrade || stGrade.includes(normClassGrade) || normClassGrade.includes(stGrade)))) {
+              enrolledStudentIds.add(st.id);
+            }
+          }
+        } catch (_e) {}
+      }
+
+      if (enrolledStudentIds.size > 0) {
+        const joinedAt = new Date().toISOString();
+        const studentIdList = Array.from(enrolledStudentIds);
+        const existingMemberIds = new Set(
+          await db('class_members').where({ class_id: cls.id }).pluck('user_id')
+        );
+        const toInsert = studentIdList
+          .filter((sid) => !existingMemberIds.has(sid))
+          .map((sid) => ({
+            id: generateId(),
+            class_id: cls.id,
+            user_id: sid,
+            role: 'student',
+            joined_at: joinedAt,
+          }));
+        if (toInsert.length > 0) {
+          await db('class_members').insert(toInsert);
+          try {
+            const notifRows = toInsert.map((m) => ({
+              id: generateId(),
+              user_id: m.user_id,
+              title: `🏫 کلاس جدید: ${cls.name}`,
+              body: `${teacherRecord?.display_name || 'معلم'} شما را به کلاس «${cls.name}» اضافه کرد.`,
+              type: 'class_enroll',
+              data: JSON.stringify({ class_id: cls.id }),
+              is_read: false,
+              created_at: joinedAt,
+            }));
+            await db('notifications').insert(notifRows);
+            emitNotifications(notifRows);
+          } catch (_e) {}
+        }
+      }
+    }
+
+    cls.students_count = enrolledStudentIds.size;
+    cls.enrolled_count = enrolledStudentIds.size;
+
     await this.syncClassRosterGroup(cls.id);
     try {
-      await refreshUserRooms([validTeacherId, actor.id]);
+      const targetUserIds = Array.from(new Set([validTeacherId, actor.id, ...enrolledStudentIds]));
+      await refreshUserRooms(targetUserIds);
       const payload = { class_id: cls.id, name: cls.name, teacher_id: validTeacherId };
-      emitToUsers([validTeacherId, actor.id], 'class:updated', payload);
+      emitToUsers(targetUserIds, 'class:updated', payload);
+      if (enrolledStudentIds.size > 0) {
+        emitToUsers(Array.from(enrolledStudentIds), 'class:member_added', payload);
+        emitToClassFeed(cls.id, 'class:roster_updated', payload);
+      }
       if (effectiveSchoolId) emitToSchoolAdmins(effectiveSchoolId, 'class:updated', payload);
     } catch (_e) {}
     return sanitizeClassSecrets(cls);

@@ -60,7 +60,7 @@ router.post(
         return res.status(400).json({ success: false, message: 'فایل پاورپوینت ارسال نشده است' });
       }
 
-      const outputPdfFilename = `${path.parse(file.originalname || file.filename).name}.pdf`;
+      const outputPdfFilename = `${path.parse(decodeOriginalName(file.originalname || file.filename, 'document')).name}.pdf`;
 
       const cacheDir = path.join(os.tmpdir(), 'educonnect_pptx_cache');
       if (!fs.existsSync(cacheDir)) {
@@ -196,6 +196,20 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 }
 
 const genId = () => (crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString('hex'));
+
+// Busboy/Multer decodes multipart Content-Disposition filenames as latin1 by default;
+// convert back to UTF-8 so Persian/Arabic filenames are preserved cleanly.
+function decodeOriginalName(rawName, fallback = 'file') {
+  const input = String(rawName || '').trim();
+  if (!input) return fallback;
+  try {
+    const decoded = Buffer.from(input, 'latin1').toString('utf8');
+    if (decoded && !decoded.includes('\uFFFD')) {
+      return decoded.trim() || fallback;
+    }
+  } catch (_e) {}
+  return input;
+}
 
 // Multer storage for video, thumbnail, and multiple PDFs
 const storage = multer.diskStorage({
@@ -1175,7 +1189,8 @@ router.post('/', authorize('teacher', 'admin', 'manager', 'school_admin'), uploa
       return res.status(400).json({ success: false, message: 'انتخاب فایل ویدیو الزامی است.' });
     }
 
-    const title = String(req.body.title || path.basename(mainFile.originalname, path.extname(mainFile.originalname))).trim();
+    const cleanMainName = decodeOriginalName(mainFile.originalname, 'video');
+    const title = String(req.body.title || path.basename(cleanMainName, path.extname(cleanMainName))).trim();
     const description = String(req.body.description || '').trim();
     const category = String(req.body.category || 'آموزشی').trim();
     const targetAudience = normalizeVideoAudience(req.body.target_audience || 'students');
@@ -1219,7 +1234,7 @@ router.post('/', authorize('teacher', 'admin', 'manager', 'school_admin'), uploa
     ];
     const primaryPdf = uploadedPdfs[0] || null;
     const primaryPdfUrl = primaryPdf ? `/uploads/${primaryPdf.filename}` : req.body.pdf_url || null;
-    const primaryPdfName = primaryPdf ? primaryPdf.originalname : req.body.pdf_name || null;
+    const primaryPdfName = primaryPdf ? decodeOriginalName(primaryPdf.originalname, 'فایل پیوست.pdf') : req.body.pdf_name || null;
 
     const videoId = genId();
 
@@ -1300,7 +1315,7 @@ router.post('/', authorize('teacher', 'admin', 'manager', 'school_admin'), uploa
           id: genId(),
           video_id: videoId,
           file_url: `/uploads/${pdfFile.filename}`,
-          file_name: pdfFile.originalname || 'فایل پیوست.pdf',
+          file_name: decodeOriginalName(pdfFile.originalname, 'فایل پیوست.pdf'),
           file_size: pdfFile.size || 0,
         });
       }
@@ -1575,18 +1590,19 @@ router.post('/:id/pdf', authorize('teacher', 'admin', 'manager', 'school_admin')
     await db.transaction(async (trx) => {
       if (uploadedPdfs.length > 0) {
         for (const f of uploadedPdfs) {
+          const cleanPdfName = decodeOriginalName(f.originalname, 'فایل پیوست.pdf');
           await trx('video_pdfs').insert({
             id: genId(),
             video_id: video.id,
             file_url: `/uploads/${f.filename}`,
-            file_name: f.originalname || 'فایل پیوست.pdf',
+            file_name: cleanPdfName,
             file_size: f.size || 0,
           });
         }
         if (!video.pdf_url) {
           await trx('videos').where({ id: video.id }).update({
             pdf_url: `/uploads/${uploadedPdfs[0].filename}`,
-            pdf_name: uploadedPdfs[0].originalname || 'فایل پیوست.pdf',
+            pdf_name: decodeOriginalName(uploadedPdfs[0].originalname, 'فایل پیوست.pdf'),
           });
         }
       } else if (req.body.pdf_url) {

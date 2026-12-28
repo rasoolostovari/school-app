@@ -85,21 +85,31 @@
 .headerActions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.headerActions::-webkit-scrollbar {
+  display: none;
 }
 
 .headerBtn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
+  padding: 8px 12px;
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: #e2e8f0;
   border-radius: 10px;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.2s ease;
 }
 
@@ -1879,24 +1889,66 @@
    MOBILE & TABLET RESPONSIVE DESIGN (phones, tablets, touch)
 ══════════════════════════════════════════════════════════════ */
 
+@media (max-width: 1280px) {
+  .topBar {
+    padding: 8px 14px;
+    gap: 10px;
+  }
+
+  .headerBtn {
+    padding: 7px 10px;
+    font-size: 0.78rem;
+  }
+
+  .className {
+    max-width: 160px;
+    font-size: 0.98rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 @media (max-width: 1024px) {
   .topBar {
     padding: 8px 14px;
     height: 58px;
   }
+  .classInfo {
+    min-width: 0;
+    flex-shrink: 0;
+  }
   .className {
-    max-width: 180px;
-    font-size: 1rem;
+    max-width: 140px;
+    font-size: 0.95rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .headerBtn > span:not([class*="liveDot"]):not([class*="recDot"]):not([class*="countBadge"]) {
+    display: none;
+  }
+  .headerBtn {
+    padding: 7px 9px;
+    min-width: 36px;
+    min-height: 36px;
+    justify-content: center;
   }
   .sideDrawer {
     width: 300px;
   }
   .floatingWebcam {
-    width: 180px;
-    height: 120px;
+    width: 160px;
+    height: 110px;
+  }
+  .floatingToolbar {
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+  .floatingToolbar::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -2071,6 +2123,19 @@
     box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75) !important;
     z-index: 100 !important;
     background: rgba(15, 23, 42, 0.96) !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    justify-content: flex-start !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+  }
+
+  .floatingToolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .floatingToolbar > * {
+    flex-shrink: 0;
   }
 
   .toolBtn {

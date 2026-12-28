@@ -540,21 +540,35 @@ export default function AssignmentsPage() {
       formData.append('files', files[i]);
     }
 
+    const toastId = toast.loading('در حال بارگذاری فایل پیوست...');
     try {
-      const res = await api.post('/upload', formData);
+      const res = await api.post('/upload', formData, {
+        timeout: 15 * 60 * 1000,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent?.total) {
+            const pct = Math.min(99, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            toast.loading(`در حال بارگذاری فایل پیوست... ${pct}%`, { id: toastId });
+          }
+        },
+      });
       const uploaded = res.data?.data?.files || (res.data?.data?.file ? [res.data.data.file] : []);
       if (uploaded.length > 0) {
         setCreateForm((prev) => ({
           ...prev,
           attachments: [...prev.attachments, ...uploaded],
         }));
-        toast.success(`${uploaded.length} فایل با موفقیت پیوست شد`);
+        toast.success(`${uploaded.length} فایل با موفقیت پیوست شد`, { id: toastId });
       } else {
-        toast.error('هیچ فایلی ذخیره نشد');
+        toast.error('هیچ فایلی ذخیره نشد', { id: toastId });
       }
     } catch (err) {
-      const msg = err.response?.data?.message || err.message || 'خطا در بارگذاری فایل پیوست';
-      toast.error(msg);
+      let msg = err.response?.data?.message || err.message || 'خطا در بارگذاری فایل پیوست';
+      if (err.response?.status === 413) {
+        msg = 'حجم فایل بیش از سقف مجاز سرور یا تونل است.';
+      } else if (err.code === 'ECONNABORTED' || String(err.message || '').toLowerCase().includes('timeout')) {
+        msg = 'زمان بارگذاری فایل به پایان رسید (مهلت ۱۵ دقیقه).';
+      }
+      toast.error(msg, { id: toastId, duration: 5000 });
       console.error('Teacher upload error:', err);
     } finally {
       setTeacherUploading(false);
@@ -710,18 +724,27 @@ export default function AssignmentsPage() {
       formData.append('files', files[i]);
     }
 
+    const toastId = toast.loading('در حال بارگذاری فایل پاسخ...');
     try {
-      const res = await api.post('/upload', formData);
+      const res = await api.post('/upload', formData, {
+        timeout: 15 * 60 * 1000,
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent?.total) {
+            const pct = Math.min(99, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            toast.loading(`در حال بارگذاری فایل پاسخ... ${pct}%`, { id: toastId });
+          }
+        },
+      });
       const uploaded = res.data?.data?.files || (res.data?.data?.file ? [res.data.data.file] : []);
       if (uploaded.length > 0) {
         setStudentFiles((prev) => [...prev, ...uploaded]);
-        toast.success(`${uploaded.length} فایل پاسخ بارگذاری شد`);
+        toast.success(`${uploaded.length} فایل پاسخ بارگذاری شد`, { id: toastId });
       } else {
-        toast.error('هیچ فایلی ذخیره نشد');
+        toast.error('هیچ فایلی ذخیره نشد', { id: toastId });
       }
     } catch (err) {
       const msg = err.response?.data?.message || err.message || 'خطا در بارگذاری فایل پاسخ';
-      toast.error(msg);
+      toast.error(msg, { id: toastId, duration: 5000 });
       console.error('Student upload error:', err);
     } finally {
       setStudentUploading(false);
