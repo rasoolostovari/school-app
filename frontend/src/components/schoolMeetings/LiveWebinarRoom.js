@@ -18,7 +18,12 @@ import {
   HiOutlineCloudArrowUp,
 } from 'react-icons/hi2';
 import api, { UPLOAD_TIMEOUT_MS } from '@/lib/api';
-import { triggerReliableDownload } from '@/utils/mobileDownload';
+import {
+  triggerReliableDownload,
+  downloadVideoAsMp4,
+  pickPreferredVideoMimeType,
+  getVideoExtensionFromMime,
+} from '@/utils/mobileDownload';
 import styles from '@/app/dashboard/school-meetings/schoolMeetings.module.css';
 
 const DEFAULT_ICE_SERVERS = [
@@ -723,11 +728,7 @@ export default function LiveWebinarRoom({
       recordStreamRef.current = captureStream;
       recordedChunksRef.current = [];
 
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-        ? 'video/webm;codecs=vp9,opus'
-        : MediaRecorder.isTypeSupported('video/webm')
-        ? 'video/webm'
-        : '';
+      const mimeType = pickPreferredVideoMimeType();
 
       const recorder = mimeType
         ? new MediaRecorder(captureStream, { mimeType })
@@ -740,7 +741,8 @@ export default function LiveWebinarRoom({
       };
 
       recorder.onstop = () => {
-        const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
+        const resolvedMime = recorder.mimeType || mimeType || 'video/webm';
+        const blob = new Blob(recordedChunksRef.current, { type: resolvedMime });
         setRecordedBlob(blob);
         const url = URL.createObjectURL(blob);
         setRecordedPreviewUrl(url);
@@ -801,8 +803,9 @@ export default function LiveWebinarRoom({
     setSavingRecording(true);
     const toastId = toast.loading('در حال ذخیره ویدیوی ضبط‌شده...');
     try {
-      const fileName = `webinar_${Date.now()}.webm`;
-      const file = new File([recordedBlob], fileName, { type: 'video/webm' });
+      const ext = getVideoExtensionFromMime(recordedBlob?.type || 'video/webm');
+      const fileName = `webinar_${Date.now()}.${ext}`;
+      const file = new File([recordedBlob], fileName, { type: recordedBlob?.type || `video/${ext}` });
       const formData = new FormData();
       formData.append('file', file);
       formData.append('media_type', 'video');
@@ -841,13 +844,17 @@ export default function LiveWebinarRoom({
 
   const handleDownloadRecordingLocally = async () => {
     if (!recordedBlob && !recordedPreviewUrl) return;
-    const fileName = `${(recordingTitle || 'webinar_recording').replace(/[<>:"/\\|?*]+/g, '_')}.webm`;
-    const toastId = toast.loading('در حال ذخیره ویدیو روی دستگاه...');
-    const ok = await triggerReliableDownload(recordedBlob || recordedPreviewUrl, fileName, 'video/webm');
-    if (ok) {
-      toast.success('ویدیوی ضبط‌شده در پوشه Downloads ذخیره شد 📥', { id: toastId });
+    const baseName = (recordingTitle || 'webinar_recording').replace(/[<>:"/\\|?*]+/g, '_');
+    const toastId = toast.loading('در حال آماده‌سازی ویدیو با فرمت MP4...');
+    const result = await downloadVideoAsMp4(recordedBlob || recordedPreviewUrl, baseName, recordedBlob?.type || '');
+    if (result.ok) {
+      if (result.format === 'mp4') {
+        toast.success('ویدیوی ضبط‌شده با فرمت MP4 در پوشه Downloads ذخیره شد 📥', { id: toastId });
+      } else {
+        toast('ویدیو ذخیره شد (به علت نبود ffmpeg روی سرور، با فرمت اصلی webm ذخیره شد).', { id: toastId, duration: 6000 });
+      }
     } else {
-      toast.error('خطا در ذخیره ویدیو روی دستگاه؛ نسخه جدید APK (1.3.0) را نصب کنید.', { id: toastId });
+      toast.error('خطا در ذخیره ویدیو روی دستگاه؛ نسخه جدید APK (1.4.0) را نصب کنید.', { id: toastId });
     }
   };
 

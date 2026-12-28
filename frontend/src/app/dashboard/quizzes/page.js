@@ -181,11 +181,16 @@ function AuthImage({ src, alt, className, style, onClick, title }) {
   );
 }
 
-function AuthPdfFrame({ src, style, onDownload }) {
+function AuthPdfFrame({ src, filename, style, onDownload }) {
   const resolved = resolveQuizFileUrl(src);
   return (
     <div style={{ width: '100%', padding: '8px', background: style?.background || '#fff' }}>
-      <AuthPdfCanvas resolvedUrl={resolved} onDownload={onDownload} maxHeight={style?.height || '480px'} />
+      <AuthPdfCanvas
+        resolvedUrl={resolved}
+        filename={filename || 'document.pdf'}
+        onDownload={onDownload}
+        maxHeight={style?.height || '480px'}
+      />
     </div>
   );
 }
@@ -1239,10 +1244,12 @@ ${url}`;
                         background: quiz.attempt ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
                         padding: '10px 14px',
                         borderRadius: 'var(--radius-lg)',
-                        fontSize: '0.875rem',
+                        fontSize: '0.84rem',
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '6px',
                         border: quiz.attempt ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.3)',
                       }}
                     >
@@ -1296,11 +1303,11 @@ ${url}`;
                               <button
                                 type="button"
                                 className="btn btn-secondary btn-sm"
-                                style={{ fontSize: '0.72rem', padding: '4px 8px' }}
+                                style={{ fontSize: '0.72rem', padding: '5px 9px', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'normal', wordBreak: 'break-word', textAlign: 'right' }}
                                 onClick={() => handleDownloadQuizFile(sf.url, sfName, sf.mimetype)}
                               >
-                                <HiOutlineDocumentArrowDown />
-                                <span>پاسخنامه: {sfName}</span>
+                                <HiOutlineDocumentArrowDown style={{ flexShrink: 0 }} />
+                                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>پاسخنامه: {sfName}</span>
                               </button>
                             </div>
                           );
@@ -1322,6 +1329,8 @@ ${url}`;
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '6px',
                       }}
                     >
                       <span>وضعیت شما:</span>
@@ -1343,11 +1352,11 @@ ${url}`;
                               key={si}
                               type="button"
                               className="btn btn-secondary btn-sm"
-                              style={{ fontSize: '0.72rem', padding: '4px 8px' }}
+                              style={{ fontSize: '0.72rem', padding: '5px 9px', maxWidth: '100%', whiteSpace: 'normal', wordBreak: 'break-word', textAlign: 'right', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                               onClick={() => handleDownloadQuizFile(sf.url, sfName, sf.mimetype)}
                             >
-                              <HiOutlineDocumentArrowDown />
-                              <span>دانلود پاسخنامه: {sfName}</span>
+                              <HiOutlineDocumentArrowDown style={{ flexShrink: 0 }} />
+                              <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>دانلود پاسخنامه: {sfName}</span>
                             </button>
                           );
                         })}

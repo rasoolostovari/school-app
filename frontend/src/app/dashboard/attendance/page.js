@@ -79,8 +79,23 @@ export default function AttendancePage() {
   const [historySessions, setHistorySessions] = useState([]);
   const [viewingHistoryId, setViewingHistoryId] = useState(null);
 
+  const fetchSharedReports = async () => {
+    if (!isAdmin && !isTeacher) return;
+    try {
+      const res = await api.get('/attendance-reports');
+      if (res.data?.success && Array.isArray(res.data?.data?.reports)) {
+        setSharedReports(res.data.data.reports);
+      }
+    } catch (err) {
+      console.error('Error loading shared attendance reports:', err);
+    }
+  };
+
   useEffect(() => {
     fetchClasses();
+    if (isAdmin || isTeacher) {
+      fetchSharedReports();
+    }
   }, []);
 
   useEffect(() => {
@@ -100,16 +115,16 @@ export default function AttendancePage() {
       const currentTeacherCode = user?.personnel_code || '';
       const selClass = classes.find((c) => c.id === selectedClassId);
 
-      const newReport = {
-        id: `rep-${Date.now()}`,
+      const payload = {
+        class_id: selectedClassId || null,
+        session_id: report?.session?.id || activeSession?.id || null,
         teacher_name: currentTeacherName,
         teacher_code: currentTeacherCode,
         subject: selClass?.subject || 'عمومی',
         class_name: selClass?.name || 'کلاس انتخابی',
-        grade: selClass?.grade || 'پایه دهم',
+        grade: selClass?.grade || '',
         date: new Date().toLocaleDateString('fa-IR'),
         time: new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }),
-        created_at: new Date().toISOString(),
         present_count: report?.present_students?.length || 0,
         absent_count: report?.absent_students?.length || 0,
         late_count: report?.summary?.late || 0,
@@ -127,22 +142,14 @@ export default function AttendancePage() {
           status: s.status,
         })),
         teacher_note: shareNote.trim() || 'گزارش رسمی حضور و غیاب توسط دبیر تایید و برای مدیریت ارسال شد.',
-        status: 'submitted',
       };
 
-      // Broadcast notification to school management via backend API
-      await api.post('/notifications/broadcast', {
-        title: `📋 گزارش جدید حضور و غیاب: ${newReport.class_name}`,
-        body: `دبیر محترم ${newReport.teacher_name} نتیجه حضور و غیاب کلاس ${newReport.class_name} را با ${newReport.present_count} حاضر و ${newReport.absent_count} غایب برای مدیریت ارسال فرمودند.`,
-        category: 'administrative',
-        priority: 'normal',
-        target_audience: 'admin',
-        is_mandatory: false,
-      });
+      const res = await api.post('/attendance-reports', payload);
+      const savedReport = res.data?.data?.report || { ...payload, id: `rep-${Date.now()}`, status: 'submitted', created_at: new Date().toISOString() };
 
-      setSharedReports((prev) => [newReport, ...prev]);
+      setSharedReports((prev) => [savedReport, ...prev.filter((r) => r.id !== savedReport.id)]);
 
-      toast.success(`نتیجه حضور و غیاب کلاس «${newReport.class_name}» با موفقیت برای مدیریت مجتمع ارسال شد 🚀`, { duration: 5000 });
+      toast.success(`نتیجه حضور و غیاب کلاس «${savedReport.class_name}» با موفقیت برای مدیریت مدرسه ارسال و ثبت شد 🚀`, { duration: 5000 });
       setIsShareModalOpen(false);
       setShareNote('');
     } catch (err) {
@@ -152,9 +159,17 @@ export default function AttendancePage() {
     }
   };
 
-  const handleAcknowledgeReport = (reportId) => {
-    setSharedReports((prev) => prev.map((r) => (r.id === reportId ? { ...r, status: 'acknowledged' } : r)));
-    toast.success('گزارش دبیر مورد تایید مدیریت قرار گرفت و ثبت شد ✓');
+  const handleAcknowledgeReport = async (reportId) => {
+    try {
+      const res = await api.put(`/attendance-reports/${reportId}/acknowledge`);
+      const updated = res.data?.data?.report;
+      setSharedReports((prev) =>
+        prev.map((r) => (r.id === reportId ? updated || { ...r, status: 'acknowledged' } : r))
+      );
+      toast.success('گزارش دبیر مورد تایید مدیریت قرار گرفت و در سرور ثبت شد ✓');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'خطا در تایید گزارش');
+    }
   };
 
   // Live countdown timer hook
@@ -206,8 +221,21 @@ export default function AttendancePage() {
         const histRes = await api.get(`/classes/${selectedClassId}/attendance/history`);
         const sessions = histRes.data?.data?.sessions || [];
         setHistorySessions(sessions);
-        setActiveSession(sessions.find((s) => s.status === 'active') || null);
-        setReport(null);
+        const currentActive = sessions.find((s) => s.status === 'active') || null;
+        setActiveSession(currentActive);
+        const targetSession = currentActive || sessions[0] || null;
+        if (targetSession) {
+          try {
+            const repRes = await api.get(
+              `/classes/${selectedClassId}/attendance/sessions/${targetSession.id}/report`
+            );
+            setReport(repRes.data?.data || null);
+          } catch {
+            setReport(null);
+          }
+        } else {
+          setReport(null);
+        }
         setStudentRecord(null);
         return;
       }
@@ -248,8 +276,9 @@ export default function AttendancePage() {
   };
 
   useRealtimeSync(
-    ['attendance:session_started', 'attendance:updated', 'attendance:session_closed', 'socket:reconnected'],
+    ['attendance:session_started', 'attendance:updated', 'attendance:session_closed', 'attendance:report_shared', 'attendance:report_updated', 'socket:reconnected'],
     () => {
+      if (isAdmin || isTeacher) fetchSharedReports();
       if (selectedClassId) loadSessionData();
       else fetchClasses();
     },
@@ -1543,54 +1572,223 @@ export default function AttendancePage() {
         </div>
       ) : isParent ? (
         /* ══════════════════════════════════════════════════════════════════
-           PARENT READ-ONLY VIEW (نمای اولیا: سابقه حضور و غیاب فرزند)
+           PARENT VIEW (نمای اولیا: گزارش کامل حضور و غیاب فرزند مشابه پنل معلم)
            ══════════════════════════════════════════════════════════════════ */
-        <div className={styles.studentViewBox}>
-          <div style={{ fontSize: '2.75rem' }}>👨‍👩‍👧</div>
-          <h2 style={{ fontSize: '1.45rem', fontWeight: 800 }}>گزارش حضور و غیاب فرزند</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
-            کلاس: <strong>{selectedClass?.name || 'کلاسی انتخاب نشده'}</strong>
-          </p>
-          {historySessions.length === 0 ? (
-            <div className={styles.emptyStateBox} style={{ width: '100%' }}>
-              <HiOutlineClock style={{ fontSize: '2.2rem', opacity: 0.6 }} />
-              <p style={{ fontWeight: 600 }}>هنوز جلسه حضور و غیابی برای این کلاس ثبت نشده است.</p>
-            </div>
-          ) : (
-            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
-              {historySessions.map((sess) => {
-                const st = sess.student_status || 'absent';
-                const label = st === 'present' ? 'حاضر' : st === 'late' ? 'با تاخیر' : st === 'excused' ? 'موجه' : 'غایب';
-                const badgeClass = st === 'present' ? 'badge-success' : st === 'late' || st === 'excused' ? 'badge-warning' : 'badge-danger';
-                return (
-                  <div
-                    key={sess.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      padding: '12px 16px',
-                      borderRadius: '14px',
-                      background: 'var(--bg-card)',
-                      border: '1px solid var(--border-color)',
-                    }}
-                  >
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
-                        {new Date(sess.opens_at || sess.created_at).toLocaleDateString('fa-IR')}
+        (() => {
+          const totalSessions = historySessions.length;
+          const presentTotal = historySessions.filter((s) => s.student_status === 'present').length;
+          const lateTotal = historySessions.filter((s) => s.student_status === 'late').length;
+          const excusedTotal = historySessions.filter((s) => s.student_status === 'excused').length;
+          const absentTotal = historySessions.filter((s) => (s.student_status || 'absent') === 'absent').length;
+          const attendRate = totalSessions > 0 ? Math.round(((presentTotal + lateTotal + excusedTotal) / totalSessions) * 100) : 0;
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {/* KPI Stats Grid matching Teacher / Admin Panel */}
+              <div className={styles.statsGrid}>
+                <div className={styles.statCard}>
+                  <div className={styles.statIcon} style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399' }}>
+                    <HiOutlineCheckCircle />
+                  </div>
+                  <div>
+                    <div className={styles.statVal}>{presentTotal} جلسه</div>
+                    <div className={styles.statLabel}>حضور به موقع</div>
+                  </div>
+                </div>
+                <div className={styles.statCard}>
+                  <div className={styles.statIcon} style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24' }}>
+                    <HiOutlineClock />
+                  </div>
+                  <div>
+                    <div className={styles.statVal}>{lateTotal + excusedTotal} جلسه</div>
+                    <div className={styles.statLabel}>تاخیر / موجه</div>
+                  </div>
+                </div>
+                <div className={styles.statCard}>
+                  <div className={styles.statIcon} style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#f87171' }}>
+                    <HiOutlineXCircle />
+                  </div>
+                  <div>
+                    <div className={styles.statVal}>{absentTotal} جلسه</div>
+                    <div className={styles.statLabel}>غیبت ثبت‌شده</div>
+                  </div>
+                </div>
+                <div className={styles.statCard}>
+                  <div className={styles.statIcon} style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8' }}>
+                    <HiOutlineDocumentCheck />
+                  </div>
+                  <div>
+                    <div className={styles.statVal}>{attendRate}%</div>
+                    <div className={styles.statLabel}>درصد حضور فرزند</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Selected Session Detailed Report (same layout as Teacher Panel) */}
+              {report && (
+                <div className={styles.twoListsContainer}>
+                  <div className={styles.presentListBox}>
+                    <div className={styles.listHeader}>
+                      <div className={styles.listHeaderTitle}>
+                        <span style={{ color: '#10b981', fontSize: '1.3rem' }}>✓</span>
+                        <span style={{ color: '#34d399' }}>وضعیت حاضر فرزند در جلسه انتخاب‌شده</span>
+                        <span className={styles.countBadgePresent}>
+                          {report.present_students?.length || 0} نفر
+                        </span>
                       </div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
-                        {sess.status === 'active' ? 'جلسه در حال برگزاری' : 'جلسه پایان‌یافته'}
+                      <span style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
+                        {new Date(report.session?.opens_at || report.session?.created_at || Date.now()).toLocaleDateString('fa-IR')}
+                      </span>
+                    </div>
+                    {(report.present_students || []).length === 0 ? (
+                      <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-tertiary)' }}>
+                        فرزند شما در لیست حاضرین این جلسه ثبت نشده است.
+                      </div>
+                    ) : (
+                      <div className={styles.studentCardList}>
+                        {report.present_students.map((st, idx) => (
+                          <div key={st.student_id || idx} className={`${styles.studentCard} ${styles.studentCardPresent}`}>
+                            <div className={styles.studentMainInfo}>
+                              <div className="avatar" style={{ background: '#059669', color: 'white' }}>
+                                {st.display_name?.charAt(0) || idx + 1}
+                              </div>
+                              <div>
+                                <div className={styles.studentName}>{st.display_name}</div>
+                                <div className={styles.presentMeta}>
+                                  <span>
+                                    وضعیت:{' '}
+                                    {st.status === 'late' ? 'حاضر با تاخیر' : st.status === 'excused' ? 'موجه' : 'حاضر به موقع ✓'}
+                                  </span>
+                                  {st.recorded_at && (
+                                    <span> | ساعت ثبت: {formatClockTime(st.recorded_at)}</span>
+                                  )}
+                                  {st.elapsed_minutes !== null && st.elapsed_minutes !== undefined && (
+                                    <span> | دقیقه {st.elapsed_minutes}</span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className={styles.absentListBox}>
+                    <div className={styles.listHeader}>
+                      <div className={styles.listHeaderTitle}>
+                        <span style={{ color: '#ef4444', fontSize: '1.3rem' }}>✕</span>
+                        <span style={{ color: '#f87171' }}>وضعیت غیبت فرزند در جلسه انتخاب‌شده</span>
+                        <span className={styles.countBadgeAbsent}>
+                          {report.absent_students?.length || 0} نفر
+                        </span>
                       </div>
                     </div>
-                    <span className={`badge ${badgeClass}`}>{label}</span>
+                    {(report.absent_students || []).length === 0 ? (
+                      <div style={{ textAlign: 'center', padding: '24px 0', color: '#34d399', fontWeight: 600 }}>
+                        ✅ فرزند شما در این جلسه حاضر ثبت شده است.
+                      </div>
+                    ) : (
+                      <div className={styles.studentCardList}>
+                        {report.absent_students.map((st, idx) => (
+                          <div key={st.student_id || idx} className={`${styles.studentCard} ${styles.studentCardAbsent}`}>
+                            <div className={styles.studentMainInfo}>
+                              <div className="avatar" style={{ background: '#dc2626', color: 'white' }}>
+                                {st.display_name?.charAt(0) || idx + 1}
+                              </div>
+                              <div>
+                                <div className={styles.studentName}>{st.display_name}</div>
+                                <div className={styles.absentNotice}>
+                                  {st.status === 'unrecorded'
+                                    ? '⏳ جلسه در حال برگزاری است و هنوز حضور ثبت نشده'
+                                    : '⚠️ غایب (عدم ثبت حضور در مهلت کلاس)'}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                );
-              })}
+                </div>
+              )}
+
+              {/* Clickable Session History Table */}
+              <div
+                style={{
+                  background: 'var(--bg-card)',
+                  borderRadius: 'var(--radius-2xl)',
+                  border: '1px solid var(--border-color)',
+                  padding: '20px',
+                }}
+              >
+                <h3 style={{ fontWeight: 800, fontSize: '1.05rem', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <HiOutlineClock />
+                  <span>تاریخچه کامل جلسات حضور و غیاب کلاس {selectedClass?.name || ''}</span>
+                </h3>
+                {historySessions.length === 0 ? (
+                  <div className={styles.emptyStateBox} style={{ width: '100%' }}>
+                    <HiOutlineClock style={{ fontSize: '2.2rem', opacity: 0.6 }} />
+                    <p style={{ fontWeight: 600 }}>هنوز جلسه حضور و غیابی برای این کلاس ثبت نشده است.</p>
+                  </div>
+                ) : (
+                  <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {historySessions.map((sess, idx) => {
+                      const st = sess.student_status || 'absent';
+                      const label = st === 'present' ? 'حاضر به موقع ✓' : st === 'late' ? 'حاضر با تاخیر' : st === 'excused' ? 'موجه' : 'غایب ✕';
+                      const badgeClass = st === 'present' ? 'badge-success' : st === 'late' || st === 'excused' ? 'badge-warning' : 'badge-danger';
+                      const isSelected = report?.session?.id === sess.id;
+                      return (
+                        <button
+                          key={sess.id}
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const rep = await api.get(
+                                `/classes/${selectedClassId}/attendance/sessions/${sess.id}/report`
+                              );
+                              setReport(rep.data?.data || null);
+                              toast.success('جزئیات جلسه بارگذاری شد');
+                            } catch {
+                              toast.error('خطا در دریافت جزئیات این جلسه');
+                            }
+                          }}
+                          style={{
+                            width: '100%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            flexWrap: 'wrap',
+                            gap: '10px',
+                            padding: '12px 16px',
+                            borderRadius: '14px',
+                            background: isSelected ? 'rgba(99, 102, 241, 0.12)' : 'var(--bg-subtle)',
+                            border: isSelected ? '1.5px solid #6366f1' : '1px solid var(--border-color)',
+                            cursor: 'pointer',
+                            textAlign: 'right',
+                            fontFamily: 'inherit',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
+                              جلسه {historySessions.length - idx} — {new Date(sess.opens_at || sess.created_at).toLocaleDateString('fa-IR')}
+                            </div>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                              {sess.status === 'active' ? '🟢 جلسه در حال برگزاری' : 'جلسه پایان‌یافته'}
+                              {sess.recorded_at ? ` • ساعت ثبت: ${formatClockTime(sess.recorded_at)}` : ''}
+                            </div>
+                          </div>
+                          <span className={`badge ${badgeClass}`}>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
-          )}
-        </div>
+          );
+        })()
       ) : activeModeTab === 'management_overview' ? (
         /* ══════════════════════════════════════════════════════════════════
            MANAGEMENT OVERVIEW (نمای مدیریت: حضور و غیاب کل به تفکیک معلمان)

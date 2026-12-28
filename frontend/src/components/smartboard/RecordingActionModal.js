@@ -3,6 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import {
+  downloadVideoAsMp4,
+  getVideoExtensionFromMime,
+} from '@/utils/mobileDownload';
+import {
   HiOutlineXMark,
   HiOutlineArrowDownTray,
   HiOutlinePaperAirplane,
@@ -94,67 +98,23 @@ export default function RecordingActionModal({
 
   if (!isOpen || !recordedUrl) return null;
 
-  const handleDownloadToDevice = () => {
+  const handleDownloadToDevice = async () => {
+    const toastId = toast.loading('در حال آماده‌سازی ویدیو با فرمت MP4...');
     try {
       const safeName = (videoTitle || 'smartboard-recording').replace(/[\\/:*?"<>|]/g, '_');
-      const filename = `${safeName}.webm`;
-
-      if (recordedBlob) {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          try {
-            const dataUrl = reader.result;
-            const a = document.createElement('a');
-            a.href = dataUrl;
-            a.download = filename;
-            a.target = '_blank';
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(() => {
-              try { document.body.removeChild(a); } catch (_e) {}
-            }, 1000);
-            toast.success('ویدیو ضبط‌شده با موفقیت روی دستگاه ذخیره شد 📥');
-          } catch (_e) {
-            const a = document.createElement('a');
-            a.href = recordedUrl;
-            a.download = filename;
-            a.target = '_blank';
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(() => {
-              try { document.body.removeChild(a); } catch (_err) {}
-            }, 1000);
-            toast.success('ویدیو ضبط‌شده با موفقیت روی دستگاه ذخیره شد 📥');
-          }
-        };
-        reader.onerror = () => {
-          const a = document.createElement('a');
-          a.href = recordedUrl;
-          a.download = filename;
-          a.target = '_blank';
-          document.body.appendChild(a);
-          a.click();
-          setTimeout(() => {
-            try { document.body.removeChild(a); } catch (_err) {}
-          }, 1000);
-          toast.success('ویدیو ضبط‌شده با موفقیت روی دستگاه ذخیره شد 📥');
-        };
-        reader.readAsDataURL(recordedBlob);
+      const result = await downloadVideoAsMp4(recordedBlob || recordedUrl, safeName, recordedBlob?.type || '');
+      if (result.ok) {
+        if (result.format === 'mp4') {
+          toast.success('ویدیو با فرمت MP4 در پوشه Downloads ذخیره شد 📥', { id: toastId });
+        } else {
+          toast('ویدیو ذخیره شد (به علت نبود ffmpeg روی سرور، با فرمت اصلی webm ذخیره شد).', { id: toastId, duration: 6000 });
+        }
       } else {
-        const a = document.createElement('a');
-        a.href = recordedUrl;
-        a.download = filename;
-        a.target = '_blank';
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => {
-          try { document.body.removeChild(a); } catch (_err) {}
-        }, 1000);
-        toast.success('ویدیو ضبط‌شده با موفقیت روی دستگاه ذخیره شد 📥');
+        toast.error('خطا در ذخیره ویدیو روی دستگاه', { id: toastId });
       }
     } catch (err) {
       console.error(err);
-      toast.error('خطا در ذخیره ویدیو');
+      toast.error('خطا در ذخیره ویدیو', { id: toastId });
     }
   };
 
@@ -168,7 +128,8 @@ export default function RecordingActionModal({
     const toastId = toast.loading('در حال آپلود ویدیو برای ارسال در پیام‌ها...');
     setSendingMessage(true);
     try {
-      const safeFileName = `${(videoTitle || 'smartboard').replace(/[^a-zA-Z0-9_\u0600-\u06FF-]/g, '_')}.webm`;
+      const ext = getVideoExtensionFromMime(recordedBlob?.type || 'video/webm');
+      const safeFileName = `${(videoTitle || 'smartboard').replace(/[^a-zA-Z0-9_\u0600-\u06FF-]/g, '_')}.${ext}`;
       const formData = new FormData();
       formData.append('file', recordedBlob, safeFileName);
       const uploadRes = await api.post('/upload', formData, {
@@ -236,7 +197,8 @@ export default function RecordingActionModal({
         await api.post('/videos/folders', { name: finalFolder, color: '#8b5cf6' }).catch(() => {});
       }
 
-      const safeFileName = `smartboard_${Date.now()}.webm`;
+      const ext = getVideoExtensionFromMime(recordedBlob?.type || 'video/webm');
+      const safeFileName = `smartboard_${Date.now()}.${ext}`;
       const formData = new FormData();
       formData.append('file', recordedBlob, safeFileName);
       formData.append('title', videoTitle.trim());

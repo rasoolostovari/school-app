@@ -360,8 +360,111 @@ async function validateAndResolveDbClasses(user, requestedClassIds) {
 }
 
 /**
- * Optional background transcoding into 720p / 480p / 360p MP4 variants if ffmpeg is installed.
- * Never blocks the upload response.
+ * Optional synchronous transcode helper (used by /convert-to-mp4).
+ * Resolves to outputPath on success, or null if ffmpeg is unavailable or fails.
+ */
+function transcodeFileToMp4(sourceFilePath, outputFilePath, timeoutMs = 10 * 60 * 1000) {
+  return new Promise((resolve) => {
+    if (!sourceFilePath || !fs.existsSync(sourceFilePath)) {
+      resolve(null);
+      return;
+    }
+    execFile('ffmpeg', ['-version'], { timeout: 3000 }, (checkErr) => {
+      if (checkErr) {
+        resolve(null);
+        return;
+      }
+      execFile(
+        'ffmpeg',
+        [
+          '-y',
+          '-i',
+          sourceFilePath,
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-crf',
+          '23',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:a',
+          'aac',
+          '-b:a',
+          '128k',
+          '-movflags',
+          '+faststart',
+          outputFilePath,
+        ],
+        { timeout: timeoutMs },
+        (err) => {
+          if (!err && fs.existsSync(outputFilePath) && fs.statSync(outputFilePath).size > 0) {
+            resolve(outputFilePath);
+          } else {
+            resolve(null);
+          }
+        }
+      );
+    });
+  });
+}
+
+/**
+ * POST /api/v1/videos/convert-to-mp4 — Converts an uploaded WebM/video recording into a real H.264/AAC MP4 file.
+ * Returns HTTP 501 honestly if ffmpeg is not installed on the server.
+ */
+router.post(
+  '/convert-to-mp4',
+  authenticate,
+  upload.single('file'),
+  async (req, res) => {
+    const src = req.file;
+    if (!src || !src.path) {
+      return res.status(400).json({ success: false, message: 'فایل ویدیو ارسال نشده است.' });
+    }
+    const baseName = path.basename(decodeOriginalName(src.originalname, 'video'), path.extname(src.originalname || 'video'));
+    const safeAscii = (baseName.replace(/[^\x20-\x7E]/g, '_') || 'recording').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const outPath = path.join(path.dirname(src.path), `mp4conv_${Date.now()}_${safeAscii}.mp4`);
+
+    const cleanup = () => {
+      try { if (fs.existsSync(src.path)) fs.unlinkSync(src.path); } catch {}
+      try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch {}
+    };
+
+    try {
+      const converted = await transcodeFileToMp4(src.path, outPath);
+      if (!converted) {
+        cleanup();
+        return res.status(501).json({
+          success: false,
+          code: 'FFMPEG_UNAVAILABLE',
+          message: 'مبدل ffmpeg روی سرور در دسترس نیست؛ ویدیو با فرمت اصلی ذخیره می‌شود.',
+        });
+      }
+      const dlName = `${baseName || 'recording'}.mp4`;
+      const asciiDl = `${safeAscii}.mp4`;
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${asciiDl}"; filename*=UTF-8''${encodeURIComponent(dlName)}`
+      );
+      const stream = fs.createReadStream(outPath);
+      stream.on('close', cleanup);
+      stream.on('error', () => {
+        cleanup();
+        if (!res.headersSent) res.status(500).end();
+      });
+      return stream.pipe(res);
+    } catch (_e) {
+      cleanup();
+      return res.status(500).json({ success: false, message: 'خطا در تبدیل ویدیو به MP4' });
+    }
+  }
+);
+
+/**
+ * Optional background transcoding into a primary H.264 MP4 (when uploaded as WebM/MKV/etc.)
+ * plus 720p / 480p / 360p MP4 variants if ffmpeg is installed. Never blocks the upload response.
  */
 function triggerBackgroundQualityTranscode(videoId, sourceFilePath) {
   if (!sourceFilePath || !fs.existsSync(sourceFilePath)) return;
@@ -369,8 +472,33 @@ function triggerBackgroundQualityTranscode(videoId, sourceFilePath) {
   const videoExts = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v']);
   if (!videoExts.has(ext)) return;
 
-  execFile('ffmpeg', ['-version'], { timeout: 3000 }, (checkErr) => {
+  execFile('ffmpeg', ['-version'], { timeout: 3000 }, async (checkErr) => {
     if (checkErr) return; // ffmpeg not available on host — gracefully stick to original stream
+
+    const baseName = path.basename(sourceFilePath, ext);
+    let activeSource = sourceFilePath;
+
+    // If uploaded as non-MP4 (e.g. .webm from MediaRecorder), produce a universal MP4 and promote it as primary file_url!
+    if (ext !== '.mp4') {
+      const primaryMp4Name = `${baseName}_universal.mp4`;
+      const primaryMp4Path = path.join(UPLOADS_DIR, primaryMp4Name);
+      const converted = await transcodeFileToMp4(sourceFilePath, primaryMp4Path);
+      if (converted && fs.existsSync(primaryMp4Path)) {
+        const mp4Stat = fs.statSync(primaryMp4Path);
+        const mp4Url = `/uploads/${primaryMp4Name}`;
+        try {
+          await db('videos')
+            .where({ id: videoId })
+            .update({
+              file_url: mp4Url,
+              video_url: mp4Url,
+              mimetype: 'video/mp4',
+              file_size: mp4Stat.size,
+            });
+          activeSource = primaryMp4Path;
+        } catch {}
+      }
+    }
 
     const presets = [
       { label: '720p', height: 720, crf: '24' },
@@ -378,7 +506,6 @@ function triggerBackgroundQualityTranscode(videoId, sourceFilePath) {
       { label: '360p', height: 360, crf: '28' },
     ];
 
-    const baseName = path.basename(sourceFilePath, ext);
     const variants = [];
 
     const runNext = async (idx) => {
@@ -404,7 +531,7 @@ function triggerBackgroundQualityTranscode(videoId, sourceFilePath) {
         [
           '-y',
           '-i',
-          sourceFilePath,
+          activeSource,
           '-vf',
           `scale=-2:'min(${preset.height},ih)'`,
           '-c:v',

@@ -14,6 +14,178 @@ const hasNativeDownloadPlugin = () => {
   }
 };
 
+/**
+ * Picks the best MediaRecorder MIME type supported by this browser/WebView,
+ * strictly preferring MP4 (H.264/AAC) over WebM so recorded videos play natively everywhere.
+ */
+export function pickPreferredVideoMimeType() {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return '';
+  }
+  const candidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+  ];
+  return candidates.find((m) => {
+    try {
+      return MediaRecorder.isTypeSupported(m);
+    } catch {
+      return false;
+    }
+  }) || '';
+}
+
+export function getVideoExtensionFromMime(mimeType = '') {
+  const m = String(mimeType || '').toLowerCase();
+  if (m.includes('mp4')) return 'mp4';
+  if (m.includes('quicktime')) return 'mov';
+  if (m.includes('matroska')) return 'mkv';
+  return 'webm';
+}
+
+/**
+ * Saves a recorded video Blob to device storage as a genuine .mp4 file.
+ * - If the recording is already MP4, saves directly with zero upload.
+ * - If the WebView only produced WebM, asks the server (/videos/convert-to-mp4) to transcode via ffmpeg
+ *   to genuine H.264/AAC MP4. If ffmpeg isn't available or offline, honestly falls back to saving .webm.
+ */
+export async function downloadVideoAsMp4(data, baseName = 'recording', sourceMime = '') {
+  try {
+    const blob = await toDownloadBlob(data, sourceMime || 'video/webm');
+    if (!blob) return { ok: false, format: null };
+    const cleanBase = String(baseName || 'recording')
+      .replace(/\.(webm|mp4|mov|mkv)$/i, '')
+      .replace(/[\\/:*?"<>|]+/g, '_')
+      .trim() || 'recording';
+    const effectiveMime = String(blob.type || sourceMime || '').toLowerCase();
+
+    if (effectiveMime.includes('mp4')) {
+      const ok = await triggerReliableDownload(blob, `${cleanBase}.mp4`, 'video/mp4');
+      return { ok, format: 'mp4', converted: false };
+    }
+
+    // Attempt real server-side WebM -> MP4 transcoding via ffmpeg
+    try {
+      const formData = new FormData();
+      formData.append('file', blob, `${cleanBase}.webm`);
+      const res = await api.post('/videos/convert-to-mp4', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        responseType: 'blob',
+        timeout: UPLOAD_TIMEOUT_MS,
+      });
+      if (res?.data && res.data.size > 0 && String(res.data.type || '').includes('mp4')) {
+        const ok = await triggerReliableDownload(res.data, `${cleanBase}.mp4`, 'video/mp4');
+        return { ok, format: 'mp4', converted: true };
+      }
+    } catch (_convErr) {
+      // Fall through to honest original-format save
+    }
+
+    const fallbackExt = getVideoExtensionFromMime(effectiveMime);
+    const ok = await triggerReliableDownload(blob, `${cleanBase}.${fallbackExt}`, effectiveMime || 'video/webm');
+    return { ok, format: fallbackExt, converted: false, ffmpegUnavailable: true };
+  } catch (err) {
+    console.error('downloadVideoAsMp4 error:', err);
+    return { ok: false, format: null };
+  }
+}
+
+/**
+ * Opens a PDF natively without canvas re-rendering (prevents garbled Persian PDF.js fonts!).
+ * - On Android APK v1.4.0+: downloads into app cache and launches the system PDF viewer via Intent.ACTION_VIEW.
+ * - On older Android APK: opens authenticated URL externally.
+ * - On Desktop: opens in a new browser tab (native browser PDF engine).
+ */
+export async function openNativePdfViewer(rawUrl, filename = 'document.pdf') {
+  try {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    const rawApiBase = typeof getApiBaseUrl === 'function' ? getApiBaseUrl() : '';
+    const backendOrigin = rawApiBase
+      ? rawApiBase.replace(/\/api\/v1\/?$/, '')
+      : typeof window !== 'undefined'
+      ? window.location.origin
+      : '';
+    const trimmed = rawUrl.trim();
+    const fullUrl = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `${backendOrigin}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+    const token =
+      typeof window !== 'undefined'
+        ? localStorage.getItem('accessToken') || localStorage.getItem('access_token') || ''
+        : '';
+    const safeFilename = ensureExtension(filename, 'application/pdf', fullUrl);
+
+    if (EduConnectDownload && hasNativeDownloadPlugin()) {
+      const targetUrl =
+        token && !fullUrl.includes('token=')
+          ? `${fullUrl}${fullUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+          : fullUrl;
+      if (typeof EduConnectDownload.openPdfUrl === 'function') {
+        try {
+          const result = await EduConnectDownload.openPdfUrl({
+            url: targetUrl,
+            filename: safeFilename,
+            authToken: token,
+          });
+          if (result?.ok) return true;
+        } catch (_pluginErr) {
+          // Older APK (v1.3.0) doesn't have openPdfUrl yet — fall through gracefully
+        }
+      }
+      window.open(targetUrl, '_system');
+      return true;
+    }
+
+    if (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.()) {
+      const targetUrl =
+        token && !fullUrl.includes('token=')
+          ? `${fullUrl}${fullUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+          : fullUrl;
+      window.open(targetUrl, '_system');
+      return true;
+    }
+
+    // Desktop browser: fetch authenticated blob & open native PDF viewer tab
+    const res = await api.get(fullUrl, { responseType: 'blob', baseURL: '', timeout: DOWNLOAD_TIMEOUT_MS });
+    const pdfBlob = new Blob([res.data], { type: 'application/pdf' });
+    const blobUrl = URL.createObjectURL(pdfBlob);
+    const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 5 * 60 * 1000);
+    return Boolean(opened);
+  } catch (err) {
+    console.error('openNativePdfViewer error:', err);
+    return false;
+  }
+}
+
+export async function openNativePdfBlob(data, filename = 'document.pdf') {
+  try {
+    const blob = await toDownloadBlob(data, 'application/pdf');
+    const safeFilename = ensureExtension(filename, 'application/pdf');
+    if (EduConnectDownload && hasNativeDownloadPlugin() && typeof EduConnectDownload.openPdfBase64 === 'function') {
+      try {
+        const base64 = await blobToBase64(blob);
+        const result = await EduConnectDownload.openPdfBase64({ base64, filename: safeFilename });
+        if (result?.ok) return true;
+      } catch (_pluginErr) {}
+    }
+    if (typeof window !== 'undefined' && !window.Capacitor?.isNativePlatform?.()) {
+      const blobUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+      const opened = window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5 * 60 * 1000);
+      if (opened) return true;
+    }
+    return await triggerReliableDownload(blob, safeFilename, 'application/pdf');
+  } catch (err) {
+    console.error('openNativePdfBlob error:', err);
+    return false;
+  }
+}
+
 const EduConnectDownload =
   typeof window !== 'undefined' && Capacitor.isNativePlatform()
     ? registerPlugin('EduConnectDownload')

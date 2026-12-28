@@ -6,7 +6,13 @@ import toast from 'react-hot-toast';
 import useAuthStore from '../../../../../stores/authStore';
 import { getSocket } from '../../../../../lib/socket';
 import api, { getApiBaseUrl, UPLOAD_TIMEOUT_MS } from '../../../../../lib/api';
-import { triggerReliableDownload } from '../../../../../utils/mobileDownload';
+import {
+  triggerReliableDownload,
+  downloadVideoAsMp4,
+  pickPreferredVideoMimeType,
+  getVideoExtensionFromMime,
+  openNativePdfBlob,
+} from '../../../../../utils/mobileDownload';
 import {
   HiOutlinePencil,
   HiOutlinePaintBrush,
@@ -2552,6 +2558,9 @@ function LiveClassroomPageContent() {
         const pdfjs = await getPdfJs();
         const loadingTask = pdfjs.getDocument({
           data: new Uint8Array(arrayBuffer),
+          cMapUrl: '/pdfjs/cmaps/',
+          cMapPacked: true,
+          standardFontDataUrl: '/pdfjs/standard_fonts/',
           useSystemFonts: true,
           useWorkerFetch: false,
         });
@@ -2954,20 +2963,15 @@ function LiveClassroomPageContent() {
       }
       const combinedStream = new MediaStream(tracks);
 
-      let mimeType = 'video/webm;codecs=vp9,opus';
-      if (!MediaRecorder.isTypeSupported(mimeType)) {
-        mimeType = 'video/webm;codecs=vp8,opus';
-        if (!MediaRecorder.isTypeSupported(mimeType)) {
-          mimeType = 'video/webm';
-        }
-      }
+      const mimeType = pickPreferredVideoMimeType();
 
       recordedChunksRef.current = [];
-      const mediaRecorder = new MediaRecorder(combinedStream, {
-        mimeType,
+      const recorderOpts = {
         audioBitsPerSecond: 128000,
         videoBitsPerSecond: 2500000,
-      });
+      };
+      if (mimeType) recorderOpts.mimeType = mimeType;
+      const mediaRecorder = new MediaRecorder(combinedStream, recorderOpts);
 
       mediaRecorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
@@ -3046,58 +3050,44 @@ function LiveClassroomPageContent() {
     }
   };
 
-  // Download recorded video directly (Desktop, Mobile & Android WebView compatible)
+  // Download recorded video directly as real MP4 (native DownloadManager / MediaStore / server ffmpeg fallback)
   const handleDownloadVideo = async () => {
     const cleanName = (saveTitle || 'کلاس_آنلاین')
       .replace(/[/\\?%*:|"<>]/g, '-')
       .replace(/\s+/g, '_')
       .trim();
     const dateStr = new Date().toLocaleDateString('fa-IR').replace(/\//g, '-');
-    const fileName = `${cleanName}_${dateStr}.webm`;
+    const baseName = `${cleanName}_${dateStr}`;
 
-    const loadingToast = toast.loading('در حال آماده‌سازی ویدیوی کلاس...');
+    const loadingToast = toast.loading('در حال آماده‌سازی ویدیوی کلاس با فرمت MP4...');
 
     try {
-      if (recordedBlob && recordedBlob.size > 0) {
-        const ok = await triggerLiveDownloadFile(recordedBlob, fileName, 'video/webm');
+      const source =
+        (recordedBlob && recordedBlob.size > 0 && recordedBlob) ||
+        recordedVideoUrl ||
+        (recordedChunksRef.current?.length > 0
+          ? new Blob(recordedChunksRef.current, { type: mediaRecorderRef.current?.mimeType || 'video/webm' })
+          : null);
+
+      if (!source) {
         toast.dismiss(loadingToast);
-        if (ok) {
-          toast.success('ویدیو با موفقیت دانلود شد 📥');
-        } else {
-          toast.error('خطا در دانلود ویدیو');
-        }
+        toast.error('فایل ویدیوی کلاس هنوز آماده نشده است.');
         return;
       }
 
-      if (recordedVideoUrl) {
-        const ok = await triggerLiveDownloadFile(recordedVideoUrl, fileName, 'video/webm');
-        toast.dismiss(loadingToast);
-        if (ok) {
-          toast.success('ویدیو با موفقیت دانلود شد 📥');
+      const result = await downloadVideoAsMp4(source, baseName, recordedBlob?.type || mediaRecorderRef.current?.mimeType || '');
+      if (result.ok) {
+        if (result.format === 'mp4') {
+          toast.success('ویدیو با فرمت MP4 در پوشه Downloads ذخیره شد 📥', { id: loadingToast });
         } else {
-          toast.error('خطا در دانلود ویدیو');
+          toast('ویدیو ذخیره شد (به علت نبود ffmpeg روی سرور، با فرمت اصلی webm ذخیره شد).', { id: loadingToast, duration: 6000 });
         }
-        return;
+      } else {
+        toast.error('خطا در دانلود ویدیو', { id: loadingToast });
       }
-
-      if (recordedChunksRef.current && recordedChunksRef.current.length > 0) {
-        const mime = mediaRecorderRef.current?.mimeType || 'video/webm';
-        const fallbackBlob = new Blob(recordedChunksRef.current, { type: mime });
-        setRecordedBlob(fallbackBlob);
-        const ok = await triggerLiveDownloadFile(fallbackBlob, fileName, mime);
-        toast.dismiss(loadingToast);
-        if (ok) {
-          toast.success('ویدیو با موفقیت دانلود شد 📥');
-          return;
-        }
-      }
-
-      toast.dismiss(loadingToast);
-      toast.error('فایل ویدیوی کلاس هنوز آماده نشده است.');
     } catch (err) {
       console.error('handleDownloadVideo error:', err);
-      toast.dismiss(loadingToast);
-      toast.error('خطا در دانلود فایل ویدیو');
+      toast.error('خطا در دانلود فایل ویدیو', { id: loadingToast });
     }
   };
 
@@ -3110,7 +3100,8 @@ function LiveClassroomPageContent() {
     try {
       const formData = new FormData();
       const safeTitle = String(saveTitle || 'جلسه_آنلاین').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'جلسه_آنلاین';
-      const fileName = `${safeTitle}.webm`;
+      const ext = getVideoExtensionFromMime(recordedBlob?.type || 'video/webm');
+      const fileName = `${safeTitle}.${ext}`;
       formData.append('file', recordedBlob, fileName);
       formData.append('title', saveTitle || 'جلسه آنلاین کلاس');
       formData.append(
@@ -4199,6 +4190,18 @@ function LiveClassroomPageContent() {
                 >
                   <HiOutlineMagnifyingGlassMinus />
                 </button>
+                {docType === 'pdf' && activeBoardFileRef.current?.blob && (
+                  <button
+                    type="button"
+                    className={styles.docDownloadBtn}
+                    style={{ background: 'rgba(239, 68, 68, 0.2)', borderColor: 'rgba(248, 113, 113, 0.45)', color: '#fca5a5' }}
+                    onClick={() => openNativePdfBlob(activeBoardFileRef.current.blob, pdfFileName || 'handout.pdf')}
+                    title="باز کردن فایل اصلی PDF بدون تغییر فونت"
+                  >
+                    <FaFilePdf size={14} />
+                    <span>PDF اصلی</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className={styles.docDownloadBtn}

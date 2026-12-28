@@ -850,8 +850,22 @@
 
   .tabList {
     width: 100%;
+    flex-wrap: nowrap;
     overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
     padding-bottom: 4px;
+  }
+
+  .tabList::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tabBtn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 7px 12px;
+    font-size: 0.81rem;
   }
 
   .selectClass {
@@ -866,7 +880,42 @@
   .card {
     padding: 14px;
     min-width: 0;
+    max-width: 100%;
     width: 100%;
+  }
+
+  .card :global(.btn) {
+    max-width: 100%;
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  .cardFooter {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cardFooter > * {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .attachmentLink {
+    max-width: 100%;
+    width: 100%;
+    justify-content: flex-start;
+    box-sizing: border-box;
+  }
+
+  .attachmentLink span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .deadlineBox {
+    padding: 9px 10px;
   }
 
   .cardTop {

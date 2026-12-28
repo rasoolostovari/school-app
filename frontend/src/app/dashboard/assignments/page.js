@@ -149,9 +149,9 @@ function AuthAssignmentImage({ src, alt, className, style, onClick, title }) {
   );
 }
 
-function AuthAssignmentPdfViewer({ src }) {
+function AuthAssignmentPdfViewer({ src, filename, onDownload }) {
   const resolved = resolveAssignmentFileUrl(src);
-  return <AuthPdfCanvas resolvedUrl={resolved} maxHeight="60vh" />;
+  return <AuthPdfCanvas resolvedUrl={resolved} filename={filename} onDownload={onDownload} maxHeight="60vh" />;
 }
 
 export default function AssignmentsPage() {
@@ -1121,10 +1121,12 @@ export default function AssignmentsPage() {
                         background: assignment.submission ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
                         padding: '10px 14px',
                         borderRadius: 'var(--radius-lg)',
-                        fontSize: '0.875rem',
+                        fontSize: '0.84rem',
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '6px',
                         border: assignment.submission ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.3)',
                       }}
                     >
@@ -1202,6 +1204,8 @@ export default function AssignmentsPage() {
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '6px',
                       }}
                     >
                       <span>وضعیت پاسخ شما:</span>
@@ -2128,7 +2132,11 @@ export default function AssignmentsPage() {
               </button>
             </div>
             {isPdfAttachmentFile(lightboxFile) ? (
-              <AuthAssignmentPdfViewer src={lightboxFile.url} />
+              <AuthAssignmentPdfViewer
+                src={lightboxFile.url}
+                filename={lightboxFile.name || 'document.pdf'}
+                onDownload={() => handleDownloadAssignmentFile(lightboxFile.url, lightboxFile.name || 'file.pdf', lightboxFile.mimetype)}
+              />
             ) : (
               <AuthAssignmentImage
                 src={lightboxFile.url}

@@ -5,6 +5,7 @@ import android.app.DownloadManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -13,6 +14,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.MimeTypeMap;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -20,7 +22,10 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -232,6 +237,119 @@ public class EduConnectDownloadPlugin extends Plugin {
                 call.resolve(ret);
             } catch (Exception e) {
                 call.reject("خطا در ذخیره فایل روی گوشی: " + e.getMessage());
+            }
+        });
+    }
+
+    private void launchNativePdfIntent(Context ctx, File pdfFile, PluginCall call) {
+        try {
+            Uri contentUri = FileProvider.getUriForFile(
+                ctx,
+                ctx.getPackageName() + ".fileprovider",
+                pdfFile
+            );
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(contentUri, "application/pdf");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            Intent chooser = Intent.createChooser(intent, "نمایش فایل PDF");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(chooser);
+
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            ret.put("filename", pdfFile.getName());
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("اپلیکیشن نمایش PDF روی گوشی یافت نشد: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void openPdfUrl(PluginCall call) {
+        final String rawUrl = call.getString("url", "").trim();
+        final String rawName = call.getString("filename", "document.pdf");
+        final String authToken = call.getString("authToken", "").trim();
+
+        if (rawUrl.isEmpty() || (!rawUrl.startsWith("https://") && !rawUrl.startsWith("http://"))) {
+            call.reject("آدرس فایل PDF نامعتبر است.");
+            return;
+        }
+
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                Context ctx = getContext();
+                String safeFilename = sanitizeFilename(rawName, "application/pdf");
+                if (!safeFilename.toLowerCase().endsWith(".pdf")) {
+                    safeFilename = safeFilename + ".pdf";
+                }
+                File pdfDir = new File(ctx.getCacheDir(), "shared_pdfs");
+                if (!pdfDir.exists()) pdfDir.mkdirs();
+                File outFile = new File(pdfDir, safeFilename);
+
+                URL url = new URL(rawUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(30000);
+                conn.setReadTimeout(120000);
+                if (!authToken.isEmpty()) {
+                    conn.setRequestProperty("Authorization", "Bearer " + authToken);
+                }
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    call.reject("خطای سرور هنگام دریافت فایل PDF (کد " + code + ")");
+                    return;
+                }
+
+                try (InputStream in = conn.getInputStream();
+                     FileOutputStream fos = new FileOutputStream(outFile)) {
+                    byte[] buf = new byte[16384];
+                    int read;
+                    while ((read = in.read(buf)) != -1) {
+                        fos.write(buf, 0, read);
+                    }
+                    fos.flush();
+                }
+
+                launchNativePdfIntent(ctx, outFile, call);
+            } catch (Exception e) {
+                call.reject("خطا در باز کردن PDF: " + e.getMessage());
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
+    }
+
+    @PluginMethod
+    public void openPdfBase64(PluginCall call) {
+        final String rawBase64 = call.getString("base64", "");
+        final String rawName = call.getString("filename", "document.pdf");
+        if (rawBase64 == null || rawBase64.isEmpty()) {
+            call.reject("محتوای PDF خالی است.");
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                String cleanBase64 = rawBase64;
+                int commaIdx = cleanBase64.indexOf(',');
+                if (cleanBase64.startsWith("data:") && commaIdx >= 0) {
+                    cleanBase64 = cleanBase64.substring(commaIdx + 1);
+                }
+                byte[] bytes = Base64.decode(cleanBase64, Base64.DEFAULT);
+                Context ctx = getContext();
+                String safeFilename = sanitizeFilename(rawName, "application/pdf");
+                if (!safeFilename.toLowerCase().endsWith(".pdf")) {
+                    safeFilename = safeFilename + ".pdf";
+                }
+                File pdfDir = new File(ctx.getCacheDir(), "shared_pdfs");
+                if (!pdfDir.exists()) pdfDir.mkdirs();
+                File outFile = new File(pdfDir, safeFilename);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+                launchNativePdfIntent(ctx, outFile, call);
+            } catch (Exception e) {
+                call.reject("خطا در باز کردن PDF: " + e.getMessage());
             }
         });
     }

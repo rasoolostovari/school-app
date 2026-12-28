@@ -3,6 +3,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import {
+  pickPreferredVideoMimeType,
+  getVideoExtensionFromMime,
+  downloadVideoAsMp4,
+  openNativePdfBlob,
+} from '@/utils/mobileDownload';
+import {
   HiOutlineChevronRight,
   HiOutlineChevronLeft,
   HiOutlineXMark,
@@ -582,6 +588,9 @@ export default function SmartBoardPage() {
         const pdfjs = await getPdfJs();
         const pdfDoc = await pdfjs.getDocument({
           data: new Uint8Array(arrayBuffer),
+          cMapUrl: '/pdfjs/cmaps/',
+          cMapPacked: true,
+          standardFontDataUrl: '/pdfjs/standard_fonts/',
           useSystemFonts: true,
           disableFontFace: false,
           isEvalSupported: false,
@@ -941,8 +950,7 @@ export default function SmartBoardPage() {
       recStreamsRef.current = activeStreams;
       const combinedStream = new MediaStream(tracks);
 
-      const preferredTypes = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-      const mimeType = preferredTypes.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+      const mimeType = pickPreferredVideoMimeType();
 
       const recorder = mimeType ? new MediaRecorder(combinedStream, { mimeType }) : new MediaRecorder(combinedStream);
       recChunksRef.current = [];
@@ -953,7 +961,8 @@ export default function SmartBoardPage() {
 
       recorder.onstop = () => {
         stopRecCleanup();
-        const blob = new Blob(recChunksRef.current, { type: mimeType || 'video/webm' });
+        const resolvedMime = recorder.mimeType || mimeType || 'video/webm';
+        const blob = new Blob(recChunksRef.current, { type: resolvedMime });
         if (recordedUrl) URL.revokeObjectURL(recordedUrl);
         const url = URL.createObjectURL(blob);
         setRecordedBlob(blob);
