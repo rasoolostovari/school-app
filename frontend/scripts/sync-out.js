@@ -73,6 +73,14 @@ try {
     exportAppHtml(nextAppDir);
     console.log('✅ [EduConnect] Static export directory (frontend/out) synchronized for Capacitor & Web.');
   }
+
+  const backendDir = path.resolve(rootDir, '..', 'backend');
+  const backendPublicDir = path.join(backendDir, 'public');
+  if (fs.existsSync(backendDir) && fs.existsSync(outDir)) {
+    fs.rmSync(backendPublicDir, { recursive: true, force: true });
+    copyRecursive(outDir, backendPublicDir);
+    console.log('✅ [EduConnect] Synced static export to backend/public for Express & OTA.');
+  }
 } catch (err) {
   console.warn('⚠️ [EduConnect] sync-out warning:', err.message);
 }

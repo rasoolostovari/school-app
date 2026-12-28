@@ -12,8 +12,8 @@ WORKDIR /app
 # Copy package descriptors
 COPY package*.json ./
 
-# Install production dependencies
-RUN npm ci --omit=dev
+# Install production dependencies (supports standalone backend/ build without local lockfile)
+RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev --no-audit --no-fund; fi
 
 # Copy application source code
 COPY . .

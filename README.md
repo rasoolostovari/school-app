@@ -109,7 +109,7 @@ npm run dev
 
 ### ۳. بیلد وب، OTA و APK اندروید
 ```bash
-# بیلد استاتیک Next.js
+# بیلد استاتیک Next.js (خروجی به‌صورت خودکار در frontend/out و backend/public همگام می‌شود)
 cd frontend
 npm run build
 
