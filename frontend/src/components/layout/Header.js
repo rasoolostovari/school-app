@@ -294,6 +294,24 @@ export default function Header({ onToggleMobileMenu }) {
     }
   };
 
+  // Lock background page scroll and support Escape key while the AI modal is open
+  useEffect(() => {
+    if (!showAiModal || typeof document === 'undefined') return undefined;
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowAiModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showAiModal]);
+
   const handleSelectNavResult = (href) => {
     setSearchOpen(false);
     setSearchQuery('');
@@ -513,85 +531,104 @@ export default function Header({ onToggleMobileMenu }) {
       {showAiModal && (
         <div
           className={styles.aiModalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-label="دستیار هوشمند آموزشی ادوکانکت"
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(7, 10, 18, 0.68)',
-            backdropFilter: 'blur(10px)',
-            WebkitBackdropFilter: 'blur(10px)',
+            background: 'rgba(7, 10, 18, 0.72)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: 99999,
-            padding: '16px',
-            animation: 'fadeIn 0.2s ease',
+            paddingTop: 'max(14px, env(safe-area-inset-top))',
+            paddingBottom: 'max(14px, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(12px, env(safe-area-inset-left))',
+            paddingRight: 'max(12px, env(safe-area-inset-right))',
+            boxSizing: 'border-box',
+            overflow: 'hidden',
+            animation: 'fadeIn 0.18s ease',
           }}
           onClick={() => setShowAiModal(false)}
         >
           <div
             className={styles.aiModalCard}
+            dir="rtl"
             style={{
               background: 'var(--bg-card)',
               width: '100%',
-              maxWidth: '610px',
-              borderRadius: '24px',
-              border: '1px solid var(--gold-border)',
-              boxShadow: '0 28px 70px -16px rgba(7, 10, 18, 0.52), 0 0 0 1px rgba(99, 102, 241, 0.12)',
+              maxWidth: '600px',
+              maxHeight: 'min(88dvh, 760px)',
+              display: 'flex',
+              flexDirection: 'column',
+              borderRadius: '22px',
+              border: '1px solid rgba(99, 102, 241, 0.25)',
+              boxShadow: '0 24px 60px -12px rgba(7, 10, 18, 0.55)',
               overflow: 'hidden',
+              boxSizing: 'border-box',
             }}
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Fixed Header (never scrolls off-screen) */}
             <div
               style={{
-                background: 'linear-gradient(135deg, #1e1b4b 0%, #1d2257 60%, #2b1d4e 100%)',
-                padding: '20px 24px',
+                flexShrink: 0,
+                background: 'linear-gradient(135deg, #1e1b4b 0%, #242a6b 58%, #3b1d60 100%)',
+                padding: '14px 16px',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                borderBottom: '1px solid rgba(99, 102, 241, 0.28)',
+                gap: '10px',
+                borderBottom: '1px solid rgba(165, 180, 252, 0.2)',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                 <div
                   style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '13px',
-                    background: 'rgba(165, 180, 252, 0.14)',
-                    border: '1px solid rgba(165, 180, 252, 0.38)',
+                    flexShrink: 0,
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '12px',
+                    background: 'rgba(165, 180, 252, 0.16)',
+                    border: '1px solid rgba(165, 180, 252, 0.4)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: '#e0e7ff',
-                    fontSize: '1.25rem',
+                    fontSize: '1.15rem',
                   }}
                 >
                   <HiOutlineSparkles />
                 </div>
-                <div>
-                  <h3 style={{ fontSize: '1.08rem', fontWeight: 800, color: '#ffffff', margin: 0 }}>
-                    دستیار هوشمند آموزشی ادوکانکت
+                <div style={{ minWidth: 0 }}>
+                  <h3 style={{ fontSize: '0.96rem', fontWeight: 800, color: '#ffffff', margin: 0, lineHeight: 1.35 }}>
+                    دستیار هوشمند ادوکانکت
                   </h3>
-                  <span style={{ fontSize: '0.75rem', color: 'rgba(226, 232, 240, 0.78)' }}>
-                    تولید خودکار سوالات آزمون، متن اطلاعیه و تکالیف هوشمند
+                  <span style={{ fontSize: '0.71rem', color: 'rgba(226, 232, 240, 0.8)', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    متصل به Gemini · سوال تستی، اطلاعیه و تمرین
                   </span>
                 </div>
               </div>
               <button
                 type="button"
-                aria-label="بستن"
+                aria-label="بستن دستیار هوشمند"
                 style={{
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(255, 255, 255, 0.14)',
-                  borderRadius: '10px',
-                  width: '34px',
-                  height: '34px',
+                  flexShrink: 0,
+                  background: 'rgba(255, 255, 255, 0.14)',
+                  border: '1px solid rgba(255, 255, 255, 0.28)',
+                  borderRadius: '12px',
+                  width: '40px',
+                  height: '40px',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#e2e8f0',
+                  color: '#ffffff',
                   cursor: 'pointer',
-                  fontSize: '1.15rem',
+                  fontSize: '1.3rem',
+                  touchAction: 'manipulation',
                 }}
                 onClick={() => setShowAiModal(false)}
               >
@@ -599,46 +636,75 @@ export default function Header({ onToggleMobileMenu }) {
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '22px 24px' }}>
+            {/* Smoothly Scrollable Body */}
+            <div
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: 'auto',
+                WebkitOverflowScrolling: 'touch',
+                overscrollBehavior: 'contain',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px',
+                padding: '16px',
+                boxSizing: 'border-box',
+              }}
+            >
               <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 700, display: 'block', marginBottom: '8px', color: 'var(--text-secondary)' }}>
+                <label style={{ fontSize: '0.78rem', fontWeight: 700, display: 'block', marginBottom: '8px', color: 'var(--text-secondary)' }}>
                   نوع محتوای مورد نیاز:
                 </label>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${aiType === 'quiz' ? 'btn-primary' : 'btn-secondary'}`}
-                    onClick={() => setAiType('quiz')}
-                  >
-                    طراحی سوالات تستی
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${aiType === 'announcement' ? 'btn-primary' : 'btn-secondary'}`}
-                    onClick={() => setAiType('announcement')}
-                  >
-                    نگارش اطلاعیه کلاسی
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${aiType === 'homework' ? 'btn-primary' : 'btn-secondary'}`}
-                    onClick={() => setAiType('homework')}
-                  >
-                    پیشنهاد تمارین تکمیلی
-                  </button>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(112px, 1fr))',
+                    gap: '8px',
+                  }}
+                >
+                  {[
+                    { id: 'quiz', label: 'سوالات تستی' },
+                    { id: 'announcement', label: 'اطلاعیه کلاسی' },
+                    { id: 'homework', label: 'تمارین تکمیلی' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`btn btn-sm ${aiType === opt.id ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => setAiType(opt.id)}
+                      style={{
+                        width: '100%',
+                        justifyContent: 'center',
+                        padding: '9px 10px',
+                        fontSize: '0.8rem',
+                        whiteSpace: 'nowrap',
+                        touchAction: 'manipulation',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
               <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 700, display: 'block', marginBottom: '8px', color: 'var(--text-secondary)' }}>
+                <label style={{ fontSize: '0.78rem', fontWeight: 700, display: 'block', marginBottom: '8px', color: 'var(--text-secondary)' }}>
                   مبحث درسی یا موضوع مورد نظر:
                 </label>
                 <input
                   type="text"
                   className="input"
+                  dir="rtl"
                   placeholder="مثلاً: مشتق توابع مثلثاتی، قوانین نیوتن، آرایه‌های ادبی..."
                   value={aiTopic}
                   onChange={(e) => setAiTopic(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !generatingAi) {
+                      e.preventDefault();
+                      handleGenerateAi();
+                    }
+                  }}
+                  style={{ width: '100%', boxSizing: 'border-box', fontSize: '0.9rem' }}
                 />
               </div>
 
@@ -647,48 +713,119 @@ export default function Header({ onToggleMobileMenu }) {
                 className="btn btn-gold"
                 onClick={handleGenerateAi}
                 disabled={generatingAi}
-                style={{ padding: '12px 20px', fontSize: '0.92rem' }}
+                style={{
+                  width: '100%',
+                  justifyContent: 'center',
+                  padding: '12px 18px',
+                  fontSize: '0.9rem',
+                  fontWeight: 700,
+                  flexShrink: 0,
+                  touchAction: 'manipulation',
+                }}
               >
                 <HiOutlineSparkles />
-                <span>{generatingAi ? 'در حال پردازش هوش مصنوعی...' : 'تولید محتوا با هوش مصنوعی'}</span>
+                <span>{generatingAi ? 'در حال تولید پاسخ...' : 'تولید محتوا با هوش مصنوعی'}</span>
               </button>
 
               {aiResult && (
                 <div
+                  dir="rtl"
                   style={{
                     background: 'var(--bg-subtle)',
                     borderRadius: '16px',
-                    padding: '16px',
+                    padding: '14px',
                     border: '1px solid var(--gold-border)',
-                    position: 'relative',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                    minWidth: 0,
+                    boxSizing: 'border-box',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--gold-600)' }}>✨ پاسخ دستیار هوشمند:</span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                      paddingBottom: '8px',
+                      borderBottom: '1px solid var(--border-color)',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--gold-600)' }}>
+                      ✨ پاسخ دستیار هوشمند
+                    </span>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={handleCopyAiResult}
                       title="کپی در حافظه"
-                      style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                      style={{ padding: '5px 10px', fontSize: '0.75rem', touchAction: 'manipulation' }}
                     >
                       <HiOutlineDocumentDuplicate />
                       <span>کپی متن</span>
                     </button>
                   </div>
-                  <pre
+                  <div
                     style={{
                       fontFamily: 'inherit',
-                      whiteSpace: 'pre-line',
-                      fontSize: '0.86rem',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                      overflowWrap: 'anywhere',
+                      textAlign: 'right',
+                      fontSize: '0.88rem',
                       color: 'var(--text-primary)',
-                      lineHeight: 1.75,
+                      lineHeight: 1.85,
+                      userSelect: 'text',
                     }}
                   >
                     {aiResult}
-                  </pre>
+                  </div>
                 </div>
               )}
+            </div>
+
+            {/* Fixed Footer (always reachable with one thumb on mobile) */}
+            <div
+              style={{
+                flexShrink: 0,
+                padding: '10px 16px',
+                borderTop: '1px solid var(--border-color)',
+                background: 'var(--bg-card)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '10px',
+              }}
+            >
+              {aiResult ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setAiResult('')}
+                  style={{ fontSize: '0.8rem', padding: '8px 14px', touchAction: 'manipulation' }}
+                >
+                  پاک کردن پاسخ
+                </button>
+              ) : (
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+                  برای خروج روی «بستن» یا بیرون کادر بزنید
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowAiModal(false)}
+                style={{
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                  padding: '8px 18px',
+                  touchAction: 'manipulation',
+                }}
+              >
+                بستن
+              </button>
             </div>
           </div>
         </div>
