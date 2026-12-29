@@ -74,6 +74,8 @@ function MessagesPageContent() {
 
   // Active view tab: 'chats' | 'groups' | 'directory'
   const [activeTab, setActiveTab] = useState('chats');
+  const [showSearchBar, setShowSearchBar] = useState(false);
+  const sidebarSearchRef = useRef(null);
 
   // Chat Sub-Filter: 'all' | 'students' | 'parents' | 'staff'
   const [chatRoleFilter, setChatRoleFilter] = useState('all');
@@ -1467,9 +1469,10 @@ function MessagesPageContent() {
       <div className={styles.chatWrapper}>
         {/* Contacts Sidebar */}
         <div className={`${styles.contactSidebar} ${isChatSelected ? styles.sidebarHiddenMobile : ''}`}>
-          {/* Top 3 Tabs */}
+          {/* Top 3 Tabs + Compact Search Toggle */}
           <div className={styles.tabNav}>
             <button
+              type="button"
               className={`${styles.tabBtn} ${activeTab === 'chats' ? styles.tabBtnActive : ''}`}
               onClick={() => setActiveTab('chats')}
             >
@@ -1477,6 +1480,7 @@ function MessagesPageContent() {
               <span>گفتگوها</span>
             </button>
             <button
+              type="button"
               className={`${styles.tabBtn} ${activeTab === 'groups' ? styles.tabBtnActive : ''}`}
               onClick={() => setActiveTab('groups')}
             >
@@ -1484,39 +1488,85 @@ function MessagesPageContent() {
               <span>گروه‌ها ({groups.length})</span>
             </button>
             <button
+              type="button"
               className={`${styles.tabBtn} ${activeTab === 'directory' ? styles.tabBtnActive : ''}`}
               onClick={() => setActiveTab('directory')}
             >
               <HiOutlineIdentification />
               <span>لیست مخاطبین</span>
             </button>
+            <button
+              type="button"
+              className={`${styles.searchToggleTabBtn} ${(showSearchBar || searchQuery.trim() || groupSearchQuery.trim() || dirSearchQuery.trim()) ? styles.searchToggleTabBtnActive : ''}`}
+              onClick={() => {
+                setShowSearchBar((prev) => {
+                  const next = !prev;
+                  if (next) {
+                    setTimeout(() => sidebarSearchRef.current?.focus(), 60);
+                  } else {
+                    if (activeTab === 'chats') setSearchQuery('');
+                    if (activeTab === 'groups') setGroupSearchQuery('');
+                    if (activeTab === 'directory') setDirSearchQuery('');
+                  }
+                  return next;
+                });
+              }}
+              title={showSearchBar ? 'بستن جستجو' : 'جستجو'}
+              aria-label={showSearchBar ? 'بستن جستجو' : 'جستجو'}
+            >
+              {showSearchBar ? <HiOutlineXMark /> : <HiOutlineMagnifyingGlass />}
+            </button>
           </div>
 
           {/* TAB 1: 1-on-1 Chats & Live @username Search */}
           {activeTab === 'chats' && (
             <>
-              <div className={styles.searchBox}>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type="text"
-                    className="input"
-                    style={{ paddingRight: '36px', fontSize: '0.875rem' }}
-                    placeholder="جستجو با @نام‌کاربری یا نام فرد..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    data-testid="chat-user-search-input"
-                  />
-                  <HiOutlineMagnifyingGlass
-                    style={{
-                      position: 'absolute',
-                      right: '12px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      color: 'var(--text-tertiary)',
-                    }}
-                  />
+              {(showSearchBar || searchQuery.trim().length > 0) && (
+                <div className={styles.searchBox}>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      ref={sidebarSearchRef}
+                      type="text"
+                      className="input"
+                      style={{ paddingRight: '34px', paddingLeft: '32px', paddingTop: '7px', paddingBottom: '7px', fontSize: '0.82rem' }}
+                      placeholder="جستجو با @نام‌کاربری یا نام..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      data-testid="chat-user-search-input"
+                    />
+                    <HiOutlineMagnifyingGlass
+                      style={{
+                        position: 'absolute',
+                        right: '11px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: 'var(--text-tertiary)',
+                      }}
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="پاک کردن جستجو"
+                        style={{
+                          position: 'absolute',
+                          left: '8px',
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'var(--text-tertiary)',
+                          cursor: 'pointer',
+                          padding: '2px',
+                          display: 'flex',
+                        }}
+                      >
+                        <HiOutlineXMark />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Live Backend @username Search Results */}
               {searchQuery.trim().length >= 2 && (
@@ -1598,7 +1648,7 @@ function MessagesPageContent() {
                   }}
                 >
                   <span>🎓 دانش‌آموزان</span>
-                  <span className={styles.chatPillCount} style={{ background: 'rgba(16, 185, 129, 0.3)', color: '#6ee7b7' }}>
+                  <span className={`${styles.chatPillCount} ${styles.chatPillCountStudent}`}>
                     {studentConversations.length}
                   </span>
                 </button>
@@ -1613,7 +1663,7 @@ function MessagesPageContent() {
                   }}
                 >
                   <span>👨‍👩‍👧 اولیا</span>
-                  <span className={styles.chatPillCount} style={{ background: 'rgba(245, 158, 11, 0.3)', color: '#fcd34d' }}>
+                  <span className={`${styles.chatPillCount} ${styles.chatPillCountParent}`}>
                     {parentConversations.length}
                   </span>
                 </button>
@@ -1630,27 +1680,15 @@ function MessagesPageContent() {
                   </div>
                 ) : chatRoleFilter === 'all' ? (
                   <>
-                    {staffConversations.length > 0 && (
-                      <>
-                        <div className={styles.categorySectionHeader} style={{ color: '#a5b4fc' }}>
-                          <div className={styles.categorySectionTitle}>
-                            <span>🏫 مدیر و معلمان مدرسه (مخاطبین پیش‌فرض)</span>
-                          </div>
-                          <span className={styles.categorySectionBadge} style={{ background: 'rgba(99, 102, 241, 0.2)', color: '#a5b4fc' }}>
-                            {staffConversations.length} نفر
-                          </span>
-                        </div>
-                        {staffConversations.map(renderConversationItem)}
-                      </>
-                    )}
+                    {staffConversations.length > 0 && staffConversations.map(renderConversationItem)}
 
                     {studentConversations.length > 0 && (
                       <>
-                        <div className={styles.categorySectionHeader} style={{ color: '#34d399' }}>
+                        <div className={`${styles.categorySectionHeader} ${styles.catHeaderStudent}`}>
                           <div className={styles.categorySectionTitle}>
                             <span>🎓 گفتگوهای دانش‌آموزان</span>
                           </div>
-                          <span className={styles.categorySectionBadge} style={{ background: 'rgba(16, 185, 129, 0.2)', color: '#34d399' }}>
+                          <span className={`${styles.categorySectionBadge} ${styles.catBadgeStudent}`}>
                             {studentConversations.length} گفتگو
                           </span>
                         </div>
@@ -1660,7 +1698,7 @@ function MessagesPageContent() {
 
                     {parentConversations.length > 0 && (
                       <>
-                        <div className={styles.categorySectionHeader} style={{ color: '#fbbf24' }}>
+                        <div className={`${styles.categorySectionHeader} ${styles.catHeaderParent}`}>
                           <div className={styles.categorySectionTitle}>
                             <span>👨‍👩‍👧 گفتگوهای اولیا و والدین</span>
                           </div>
@@ -1716,28 +1754,31 @@ function MessagesPageContent() {
               </div>
 
               {/* Group Search by @handle / Invite Link / Code / Name */}
-              <div className={styles.searchBox}>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type="text"
-                    className="input"
-                    style={{ paddingRight: '36px', fontSize: '0.8125rem' }}
-                    placeholder="جستجوی گروه با @آیدی، لینک، کد یا نام..."
-                    value={groupSearchQuery}
-                    onChange={(e) => setGroupSearchQuery(e.target.value)}
-                    data-testid="group-search-input"
-                  />
-                  <HiOutlineMagnifyingGlass
-                    style={{
-                      position: 'absolute',
-                      right: '12px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      color: 'var(--text-tertiary)',
-                    }}
-                  />
+              {(showSearchBar || groupSearchQuery.trim().length > 0) && (
+                <div className={styles.searchBox}>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      ref={sidebarSearchRef}
+                      type="text"
+                      className="input"
+                      style={{ paddingRight: '34px', paddingLeft: '32px', paddingTop: '7px', paddingBottom: '7px', fontSize: '0.8125rem' }}
+                      placeholder="جستجوی گروه با @آیدی، لینک، کد یا نام..."
+                      value={groupSearchQuery}
+                      onChange={(e) => setGroupSearchQuery(e.target.value)}
+                      data-testid="group-search-input"
+                    />
+                    <HiOutlineMagnifyingGlass
+                      style={{
+                        position: 'absolute',
+                        right: '11px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: 'var(--text-tertiary)',
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {groupSearchQuery.trim().length >= 2 && (
                 <div className={styles.liveSearchSection} data-testid="group-search-results">
@@ -1837,27 +1878,30 @@ function MessagesPageContent() {
           {/* TAB 3: School Contacts Directory */}
           {activeTab === 'directory' && (
             <>
-              <div className={styles.searchBox}>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type="text"
-                    className="input"
-                    style={{ paddingRight: '36px', fontSize: '0.8125rem' }}
-                    placeholder="جستجو با @نام‌کاربری، نام یا کد..."
-                    value={dirSearchQuery}
-                    onChange={(e) => setDirSearchQuery(e.target.value)}
-                  />
-                  <HiOutlineMagnifyingGlass
-                    style={{
-                      position: 'absolute',
-                      right: '12px',
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      color: 'var(--text-tertiary)',
-                    }}
-                  />
+              {(showSearchBar || dirSearchQuery.trim().length > 0) && (
+                <div className={styles.searchBox}>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      ref={sidebarSearchRef}
+                      type="text"
+                      className="input"
+                      style={{ paddingRight: '34px', paddingLeft: '32px', paddingTop: '7px', paddingBottom: '7px', fontSize: '0.8125rem' }}
+                      placeholder="جستجو با @نام‌کاربری، نام یا کد..."
+                      value={dirSearchQuery}
+                      onChange={(e) => setDirSearchQuery(e.target.value)}
+                    />
+                    <HiOutlineMagnifyingGlass
+                      style={{
+                        position: 'absolute',
+                        right: '11px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: 'var(--text-tertiary)',
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className={styles.directoryFilters}>
                 <button
