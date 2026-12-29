@@ -124,24 +124,54 @@ export default function AutoUpdateChecker() {
     );
 
     try {
-      if (isNative && remoteInfo.ota_ready && remoteInfo.ota_bundle_url) {
+      if (isNative && remoteInfo.ota_ready) {
         const currentBase = getApiBaseUrl() || '';
         const cleanOrigin = currentBase.replace(/\/api\/v1\/?$/, '');
-        const bundleUrl = remoteInfo.ota_bundle_url.startsWith('http')
-          ? remoteInfo.ota_bundle_url
-          : `${cleanOrigin}${remoteInfo.ota_bundle_url}`;
+        const absUrl = (u) => (u && u.startsWith('http') ? u : `${cleanOrigin}${u || ''}`);
 
-        await EduConnectOta.downloadAndApply({
-          url: bundleUrl,
-          build: remoteInfo.build,
-          sha256: remoteInfo.sha256 || '',
-        });
+        // Prefer lightweight Delta OTA (only downloads changed files); fall back cleanly to full zip on older APKs
+        let appliedDelta = false;
+        if (remoteInfo.delta_ready && remoteInfo.ota_manifest_url && remoteInfo.ota_delta_url) {
+          try {
+            const result = await EduConnectOta.deltaUpdate({
+              manifestUrl: absUrl(remoteInfo.ota_manifest_url),
+              deltaUrl: absUrl(remoteInfo.ota_delta_url),
+              build: remoteInfo.build,
+            });
+            appliedDelta = true;
+            localStorage.setItem('educonnect_active_build', remoteInfo.build);
+            const kb = Math.max(1, Math.round((result?.downloadedBytes || 0) / 1024));
+            const sizeText = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+            toast.success(
+              result?.downloadedFiles > 0
+                ? `آپدیت هوشمند اعمال شد! (${sizeText} دانلود، ${result.reusedFiles || 0} فایل از حافظه)`
+                : 'تمام فایل‌ها با نسخه سرور یکی بودند و به‌روز شدند ✅',
+              { id: 'ota-update', duration: 5000 }
+            );
+            setUpdateAvailable(false);
+            setIsUpdating(false);
+            return;
+          } catch (deltaErr) {
+            const msg = String(deltaErr?.message || '');
+            // Older APK without deltaUpdate plugin method, or transient delta error → try full zip fallback
+            if (!remoteInfo.ota_bundle_url) throw deltaErr;
+            console.warn('Delta OTA fallback to full bundle:', msg);
+          }
+        }
 
-        localStorage.setItem('educonnect_active_build', remoteInfo.build);
-        toast.success('بسته OTA با موفقیت نصب شد! در حال بازنشانی...', { id: 'ota-update' });
-        setUpdateAvailable(false);
-        setIsUpdating(false);
-        return;
+        if (!appliedDelta && remoteInfo.ota_bundle_url) {
+          await EduConnectOta.downloadAndApply({
+            url: absUrl(remoteInfo.ota_bundle_url),
+            build: remoteInfo.build,
+            sha256: remoteInfo.sha256 || '',
+          });
+
+          localStorage.setItem('educonnect_active_build', remoteInfo.build);
+          toast.success('بسته OTA با موفقیت نصب شد! در حال بازنشانی...', { id: 'ota-update' });
+          setUpdateAvailable(false);
+          setIsUpdating(false);
+          return;
+        }
       }
 
       if (isNative && !remoteInfo.ota_ready) {
@@ -239,7 +269,11 @@ export default function AutoUpdateChecker() {
           </h4>
           <span style={{ fontSize: '0.75rem', color: '#cbd5e1' }}>
             نسخه {remoteInfo?.build?.substring(0, 7) || 'جدید'}
-            {remoteInfo?.size ? ` • ${(remoteInfo.size / (1024 * 1024)).toFixed(1)} MB` : ''}
+            {remoteInfo?.delta_ready
+              ? ' • آپدیت هوشمند (فقط تغییرات)'
+              : remoteInfo?.size
+                ? ` • ${(remoteInfo.size / (1024 * 1024)).toFixed(1)} MB`
+                : ''}
           </span>
         </div>
       </div>

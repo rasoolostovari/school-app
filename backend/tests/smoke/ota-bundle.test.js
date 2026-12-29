@@ -55,9 +55,12 @@ describe('OTA bundle manifest & zip distribution endpoints', () => {
     const res = await get(baseUrl, '/api/v1/system/app-version');
     assert.equal(res.status, 200);
     assert.equal(res.body.success, true);
-    assert.equal(res.body.ota_mode, 'native_zip_ota');
+    assert.equal(res.body.ota_mode, 'native_delta_ota');
     assert.equal(res.body.ota_ready, true);
+    assert.equal(res.body.delta_ready, true);
     assert.equal(res.body.ota_bundle_url, '/api/v1/system/ota-bundle.zip');
+    assert.equal(res.body.ota_manifest_url, '/api/v1/system/ota-manifest');
+    assert.equal(res.body.ota_delta_url, '/api/v1/system/ota-delta.zip');
     assert.match(String(res.body.sha256), /^[a-f0-9]{64}$/);
     assert.equal(res.body.build, res.body.sha256.slice(0, 12));
     assert.ok(res.body.size > 1000);
@@ -80,5 +83,44 @@ describe('OTA bundle manifest & zip distribution endpoints', () => {
 
     const zip = await JSZip.loadAsync(buf);
     assert.ok(zip.file('index.html'), 'OTA bundle must contain index.html at root');
+  });
+
+  it('serves per-file SHA-256 manifest and builds minimal delta zip while blocking traversal', async () => {
+    const manifestRes = await get(baseUrl, '/api/v1/system/ota-manifest');
+    assert.equal(manifestRes.status, 200);
+    assert.equal(manifestRes.body.success, true);
+    assert.ok(manifestRes.body.files['index.html']);
+    assert.match(manifestRes.body.files['index.html'].sha256, /^[a-f0-9]{64}$/);
+
+    const badRes = await fetch(`${baseUrl}/api/v1/system/ota-delta.zip`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: ['../package.json'] }),
+    });
+    assert.equal(badRes.status, 400);
+
+    const deltaRes = await fetch(`${baseUrl}/api/v1/system/ota-delta.zip`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files: ['index.html'] }),
+    });
+    assert.equal(deltaRes.status, 200);
+    assert.equal(deltaRes.headers.get('content-type'), 'application/zip');
+    assert.equal(deltaRes.headers.get('x-ota-files-count'), '1');
+
+    const deltaBuf = Buffer.from(await deltaRes.arrayBuffer());
+    assert.equal(
+      crypto.createHash('sha256').update(deltaBuf).digest('hex'),
+      deltaRes.headers.get('x-ota-sha256')
+    );
+
+    const zip = await JSZip.loadAsync(deltaBuf);
+    const entry = zip.file('index.html');
+    assert.ok(entry);
+    const entryBuf = await entry.async('nodebuffer');
+    assert.equal(
+      crypto.createHash('sha256').update(entryBuf).digest('hex'),
+      manifestRes.body.files['index.html'].sha256
+    );
   });
 });

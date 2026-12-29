@@ -311,11 +311,62 @@ const appUpdateHandler = async (_req, res) => {
     last_sync: syncData?.last_sync || new Date().toISOString(),
     live_url: config.frontendUrl || 'http://localhost:3000',
     tunnel_url: getActiveTunnelUrl(),
-    ota_mode: 'native_zip_ota',
+    ota_mode: 'native_delta_ota',
     ota_ready: Boolean(manifest?.sha256),
+    delta_ready: Boolean(manifest?.sha256),
     ota_bundle_url: manifest?.sha256 ? '/api/v1/system/ota-bundle.zip' : null,
+    ota_manifest_url: manifest?.sha256 ? '/api/v1/system/ota-manifest' : null,
+    ota_delta_url: manifest?.sha256 ? '/api/v1/system/ota-delta.zip' : null,
     apk_download_url: '/api/v1/system/download-apk',
   });
+};
+
+const otaFilesManifestHandler = async (_req, res) => {
+  try {
+    const { ensureOtaBundle } = require('./utils/otaBundle');
+    const result = await ensureOtaBundle();
+    if (!result?.filesManifest) {
+      return res.status(404).json({
+        success: false,
+        message: 'مانیفست فایل‌های OTA روی سرور آماده نیست',
+      });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-OTA-Build', result.filesManifest.build);
+    return res.json({
+      success: true,
+      ...result.filesManifest,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: 'خطا در آماده‌سازی مانیفست Delta OTA: ' + err.message,
+    });
+  }
+};
+
+const otaDeltaZipHandler = async (req, res) => {
+  try {
+    const { buildDeltaZip } = require('./utils/otaBundle');
+    const files = req.body?.files;
+    const result = await buildDeltaZip(files);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-OTA-Build', result.build);
+    res.setHeader('X-OTA-SHA256', result.sha256);
+    res.setHeader('X-OTA-Files-Count', String(result.filesCount));
+    res.setHeader('Content-Length', String(result.buffer.length));
+    res.setHeader('Content-Disposition', `attachment; filename="educonnect-delta-${result.build}.zip"`);
+    return res.end(result.buffer);
+  } catch (err) {
+    const status = err.statusCode || 500;
+    return res.status(status).json({
+      success: false,
+      message: err.message || 'خطا در ساخت بسته Delta OTA',
+    });
+  }
 };
 
 const otaBundleHandler = async (_req, res) => {
@@ -348,6 +399,10 @@ app.get('/api/v1/system/app-version', appUpdateHandler);
 app.get('/api/app-version', appUpdateHandler);
 app.get('/api/v1/system/ota-bundle.zip', otaBundleHandler);
 app.get('/api/ota-bundle.zip', otaBundleHandler);
+app.get('/api/v1/system/ota-manifest', otaFilesManifestHandler);
+app.get('/api/ota-manifest', otaFilesManifestHandler);
+app.post('/api/v1/system/ota-delta.zip', otaDeltaZipHandler);
+app.post('/api/ota-delta.zip', otaDeltaZipHandler);
 
 app.get('/api/v1/system/download-apk', (_req, res) => {
   const apkPath = path.join(__dirname, '..', '..', 'EduConnect.apk');
