@@ -303,13 +303,61 @@ router.post('/validate-sheba', async (req, res, next) => {
 
 /**
  * POST /api/v1/finance/create-ledger
- * Creates or retrieves a tuition ledger + 3 standard installments for a student in the same school
+ * Creates (or optionally updates if completely unpaid) a tuition ledger with discounts,
+ * optional down payment, flexible installment count (1..12), and custom due date.
  */
 router.post('/create-ledger', authorize('admin', 'manager', 'financial_officer', 'accountant'), async (req, res, next) => {
   try {
-    const { student_id, total_amount = 450000000, academic_year = '1403-1404' } = req.body;
+    const {
+      student_id,
+      total_amount = 450000000,
+      academic_year = '1404-1405',
+      discount_type = 'none',
+      discount_value = 0,
+      discount_amount: rawDiscountAmount,
+      discount_reason = '',
+      installment_count = 3,
+      down_payment_amount = 0,
+      first_due_date = '1404/07/15',
+      replace_if_unpaid = false,
+      notes = '',
+    } = req.body || {};
+
     if (!student_id) {
       return res.status(400).json({ success: false, message: 'شناسه دانش‌آموز الزامی است' });
+    }
+
+    const totalRial = Math.round(Number(total_amount));
+    if (!Number.isFinite(totalRial) || totalRial <= 0) {
+      return res.status(400).json({ success: false, message: 'مبلغ شهریه مصوب باید عددی مثبت باشد' });
+    }
+
+    let discountRial = 0;
+    if (discount_type === 'percent') {
+      const pct = Number(discount_value);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+        return res.status(400).json({ success: false, message: 'درصد تخفیف باید بین ۰ تا ۱۰۰ باشد' });
+      }
+      discountRial = Math.round((totalRial * pct) / 100);
+    } else if (discount_type === 'fixed') {
+      const fixed = Math.round(Number(discount_value));
+      if (!Number.isFinite(fixed) || fixed < 0 || fixed > totalRial) {
+        return res.status(400).json({ success: false, message: 'مبلغ تخفیف باید بین ۰ تا کل شهریه باشد' });
+      }
+      discountRial = fixed;
+    } else if (rawDiscountAmount !== undefined && Number(rawDiscountAmount) > 0) {
+      const direct = Math.round(Number(rawDiscountAmount));
+      if (!Number.isFinite(direct) || direct < 0 || direct > totalRial) {
+        return res.status(400).json({ success: false, message: 'مبلغ تخفیف نامعتبر است' });
+      }
+      discountRial = direct;
+    }
+
+    const netRial = Math.max(0, totalRial - discountRial);
+    const count = Math.min(12, Math.max(1, Math.round(Number(installment_count) || 3)));
+    const downPayment = Math.round(Number(down_payment_amount) || 0);
+    if (downPayment < 0 || downPayment > netRial) {
+      return res.status(400).json({ success: false, message: 'مبلغ پیش‌پرداخت نمی‌تواند بیشتر از مبلغ خالص شهریه باشد' });
     }
 
     const student = await db('users')
@@ -320,60 +368,160 @@ router.post('/create-ledger', authorize('admin', 'manager', 'financial_officer',
     }
     assertSameSchool(req.user, student);
 
+    // Build due date helper (increments Shamsi month smoothly from first_due_date)
+    const addShamsiMonths = (baseDateStr, offsetMonths) => {
+      const clean = String(baseDateStr || '1404/07/15').trim().replace(/-/g, '/');
+      const m = clean.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+      if (!m) return clean || '1404/07/15';
+      let y = Number(m[1]);
+      let mo = Number(m[2]) + offsetMonths;
+      const d = Math.min(Number(m[3]), 29);
+      while (mo > 12) { mo -= 12; y += 1; }
+      return `${y}/${String(mo).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
+    };
+
+    const buildInstallments = (ledgerId) => {
+      if (netRial === 0) {
+        return [{
+          id: generateId(),
+          ledger_id: ledgerId,
+          installment_number: 1,
+          title: notes ? `بورسیه کامل — ${notes}` : 'بورسیه کامل / تخفیف ۱۰۰ درصدی',
+          amount: 0,
+          due_date: addShamsiMonths(first_due_date, 0),
+          status: 'verified',
+          paid_at: new Date().toLocaleDateString('fa-IR'),
+          verified_by: req.user.id,
+        }];
+      }
+
+      if (count === 1) {
+        return [{
+          id: generateId(),
+          ledger_id: ledgerId,
+          installment_number: 1,
+          title: notes ? `پرداخت نقدی یکجا — ${notes}` : 'پرداخت نقدی یکجای شهریه سال تحصیلی',
+          amount: netRial,
+          due_date: addShamsiMonths(first_due_date, 0),
+          status: 'pending',
+        }];
+      }
+
+      const monthStep = count <= 3 ? 2 : 1;
+      const list = [];
+      let remaining = netRial;
+      let startIdx = 1;
+      let restCount = count;
+
+      if (downPayment > 0 && downPayment < netRial) {
+        list.push({
+          id: generateId(),
+          ledger_id: ledgerId,
+          installment_number: 1,
+          title: notes ? `پیش‌پرداخت ثبت‌نام — ${notes}` : 'پیش‌پرداخت ثبت‌نام و خدمات آموزشی',
+          amount: downPayment,
+          due_date: addShamsiMonths(first_due_date, 0),
+          status: 'pending',
+        });
+        remaining -= downPayment;
+        startIdx = 2;
+        restCount = count - 1;
+      }
+
+      const perInstallment = Math.floor(remaining / restCount);
+      for (let i = 0; i < restCount; i++) {
+        const instNum = startIdx + i;
+        const isLast = i === restCount - 1;
+        const amt = isLast ? remaining - perInstallment * (restCount - 1) : perInstallment;
+        list.push({
+          id: generateId(),
+          ledger_id: ledgerId,
+          installment_number: instNum,
+          title: isLast
+            ? (notes ? `قسط ${instNum} و تسویه نهایی — ${notes}` : `قسط ${instNum} و تسویه نهایی سال تحصیلی`)
+            : (notes ? `قسط ${instNum} — ${notes}` : `قسط ${instNum} شهریه و خدمات آموزشی`),
+          amount: amt,
+          due_date: addShamsiMonths(first_due_date, (instNum - 1) * monthStep),
+          status: 'pending',
+        });
+      }
+      return list;
+    };
+
     let ledger = await db('tuition_ledgers').where({ student_id: student.id }).first();
-    if (!ledger) {
+    let updatedExisting = false;
+
+    if (ledger && replace_if_unpaid) {
+      const hasVerified = await db('tuition_installments')
+        .where({ ledger_id: ledger.id, status: 'verified' })
+        .first();
+      if (Number(ledger.paid_amount || 0) > 0 || hasVerified) {
+        return res.status(409).json({
+          success: false,
+          message: 'این دفترچه دارای پرداخت تاییدشده است و نمی‌توان آن را بازنویسی کرد',
+        });
+      }
+
+      await db.transaction(async (trx) => {
+        await trx('tuition_installments').where({ ledger_id: ledger.id }).del();
+        await trx('tuition_ledgers').where({ id: ledger.id }).update({
+          academic_year,
+          total_amount: totalRial,
+          paid_amount: 0,
+          discount_amount: discountRial,
+          discount_reason: discountRial > 0 ? String(discount_reason || 'تخفیف شهریه').slice(0, 200) : null,
+          balance: netRial,
+          status: netRial === 0 ? 'settled' : 'unpaid',
+        });
+        await trx('tuition_installments').insert(buildInstallments(ledger.id));
+        ledger = await trx('tuition_ledgers').where({ id: ledger.id }).first();
+      });
+      updatedExisting = true;
+    } else if (!ledger) {
       await db.transaction(async (trx) => {
         const ledgerId = generateId();
-        const totalRial = Number(total_amount) || 450000000;
         await trx('tuition_ledgers').insert({
           id: ledgerId,
           student_id: student.id,
           academic_year,
           total_amount: totalRial,
           paid_amount: 0,
-          discount_amount: 0,
-          balance: totalRial,
-          status: 'unpaid',
+          discount_amount: discountRial,
+          discount_reason: discountRial > 0 ? String(discount_reason || 'تخفیف شهریه').slice(0, 200) : null,
+          balance: netRial,
+          status: netRial === 0 ? 'settled' : 'unpaid',
         });
+        await trx('tuition_installments').insert(buildInstallments(ledgerId));
         ledger = await trx('tuition_ledgers').where({ id: ledgerId }).first();
-
-        const perInstallment = Math.floor(totalRial / 3);
-        const installmentsToInsert = [
-          {
-            id: generateId(),
-            ledger_id: ledgerId,
-            installment_number: 1,
-            title: 'پیش‌پرداخت ثبت‌نام و خدمات آموزشی نوبت اول',
-            amount: perInstallment,
-            due_date: '1403/07/15',
-            status: 'pending',
-          },
-          {
-            id: generateId(),
-            ledger_id: ledgerId,
-            installment_number: 2,
-            title: 'قسط دوم شهریه و کلاس‌های فوق‌برنامه',
-            amount: perInstallment,
-            due_date: '1403/10/15',
-            status: 'pending',
-          },
-          {
-            id: generateId(),
-            ledger_id: ledgerId,
-            installment_number: 3,
-            title: 'قسط سوم و تسویه نهایی سال تحصیلی',
-            amount: totalRial - perInstallment * 2,
-            due_date: '1403/12/15',
-            status: 'pending',
-          },
-        ];
-        await trx('tuition_installments').insert(installmentsToInsert);
+      });
+    } else {
+      return res.status(409).json({
+        success: false,
+        message: 'برای این دانش‌آموز قبلاً دفترچه شهریه صادر شده است. برای اعمال تخفیف یا تغییر اقساط، گزینه‌ی «به‌روزرسانی دفترچه پرداخت‌نشده» را فعال کنید.',
       });
     }
 
     const installments = await db('tuition_installments')
       .where({ ledger_id: ledger.id })
       .orderBy('installment_number', 'asc');
+
+    logAudit({
+      userId: req.user.id,
+      userName: req.user.display_name,
+      userRole: req.user.role,
+      action: updatedExisting ? 'UPDATE_TUITION_LEDGER' : 'CREATE_TUITION_LEDGER',
+      module: 'FINANCE',
+      targetId: ledger.id,
+      details: {
+        student_id: student.id,
+        total_amount: totalRial,
+        discount_amount: discountRial,
+        discount_reason: discountRial > 0 ? discount_reason : null,
+        net_amount: netRial,
+        installment_count: count,
+      },
+      ip: req.ip,
+    });
 
     try {
       const { allParentIds: parentIds } = await getStudentParentIds([student.id], req.user.school_id);
@@ -383,8 +531,8 @@ router.post('/create-ledger', authorize('admin', 'manager', 'financial_officer',
         id: generateId(),
         user_id: uid,
         type: 'finance',
-        title: 'صدور دفترچه اقساط شهریه',
-        body: `دفترچه شهریه سال تحصیلی ${academic_year} برای ${student.display_name || 'دانش‌آموز'} صادر شد`,
+        title: updatedExisting ? 'به‌روزرسانی دفترچه اقساط شهریه' : 'صدور دفترچه اقساط شهریه',
+        body: `دفترچه شهریه سال تحصیلی ${academic_year}${discountRial > 0 ? ` با تخفیف ${discountRial.toLocaleString('fa-IR')} ریال` : ''} (${installments.length} قسط) برای ${student.display_name || 'دانش‌آموز'} ${updatedExisting ? 'به‌روزرسانی' : 'صادر'} شد`,
         data: JSON.stringify({ ledger_id: ledger.id, student_id: student.id }),
         is_read: false,
         created_at: nowIso,
@@ -394,9 +542,11 @@ router.post('/create-ledger', authorize('admin', 'manager', 'financial_officer',
       emitToUsers(notifyIds, 'finance:updated', { ledger_id: ledger.id, student_id: student.id });
     } catch (_e) {}
 
-    res.status(201).json({
+    res.status(updatedExisting ? 200 : 201).json({
       success: true,
-      message: 'دفتر کل شهریه و تقسیط سه‌مرحله‌ای با موفقیت صادر شد',
+      message: updatedExisting
+        ? 'دفترچه شهریه، تخفیف و اقساط با موفقیت به‌روزرسانی شد ✅'
+        : `دفتر کل شهریه و تقسیط ${installments.length} مرحله‌ای با موفقیت صادر شد ✅`,
       data: { ledger, installments },
     });
   } catch (err) {

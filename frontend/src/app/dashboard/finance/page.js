@@ -50,8 +50,16 @@ export default function FinancePage() {
   // Create Ledger modal state for Admin / Financial Officer
   const [showCreateLedger, setShowCreateLedger] = useState(false);
   const [newLedgerForm, setNewLedgerForm] = useState({
-    academic_year: '1403-1404',
+    academic_year: '1404-1405',
     total_amount: 450000000,
+    discount_type: 'none', // 'none' | 'percent' | 'fixed'
+    discount_value: 0,
+    discount_reason: 'تخفیف نخبگان / معدل بالا',
+    installment_count: 3,
+    down_payment_amount: 0,
+    first_due_date: '1404/07/15',
+    notes: '',
+    replace_if_unpaid: true,
   });
 
   const role = String(user?.role || '').toLowerCase();
@@ -208,6 +216,14 @@ export default function FinancePage() {
         student_id: selectedStudentId,
         academic_year: newLedgerForm.academic_year,
         total_amount: Number(newLedgerForm.total_amount),
+        discount_type: newLedgerForm.discount_type,
+        discount_value: Number(newLedgerForm.discount_value || 0),
+        discount_reason: newLedgerForm.discount_type !== 'none' ? newLedgerForm.discount_reason : '',
+        installment_count: Number(newLedgerForm.installment_count || 3),
+        down_payment_amount: Number(newLedgerForm.installment_count) > 1 ? Number(newLedgerForm.down_payment_amount || 0) : 0,
+        first_due_date: newLedgerForm.first_due_date,
+        notes: newLedgerForm.notes,
+        replace_if_unpaid: Boolean(ledger) && Boolean(newLedgerForm.replace_if_unpaid),
       });
       toast.success(data.message || 'دفتر کل شهریه و اقساط صادر شد');
       setShowCreateLedger(false);
@@ -976,73 +992,439 @@ export default function FinancePage() {
         </div>
       )}
 
-      {/* Create Ledger Modal for Admin / Financial Officer */}
-      {showCreateLedger && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.65)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: '1rem',
-          }}
-        >
-          <form
-            onSubmit={handleCreateLedger}
+      {/* Create / Update Tuition Ledger Modal with Discounts & Flexible Installments */}
+      {showCreateLedger && (() => {
+        const baseRial = Math.max(0, Math.round(Number(newLedgerForm.total_amount) || 0));
+        const calcDiscount =
+          newLedgerForm.discount_type === 'percent'
+            ? Math.round((baseRial * Math.min(100, Math.max(0, Number(newLedgerForm.discount_value) || 0))) / 100)
+            : newLedgerForm.discount_type === 'fixed'
+              ? Math.min(baseRial, Math.max(0, Math.round(Number(newLedgerForm.discount_value) || 0)))
+              : 0;
+        const netRial = Math.max(0, baseRial - calcDiscount);
+        const instCount = Math.max(1, Number(newLedgerForm.installment_count) || 1);
+        const downPay = instCount > 1 ? Math.min(netRial, Math.max(0, Math.round(Number(newLedgerForm.down_payment_amount) || 0))) : 0;
+        const perRest = instCount > 1 && downPay > 0 && downPay < netRial
+          ? Math.round((netRial - downPay) / (instCount - 1))
+          : Math.round(netRial / instCount);
+        const discountPresets = [5, 10, 15, 20, 25, 50, 100];
+        const reasonPresets = [
+          'تخفیف نخبگان / معدل بالا',
+          'بورسیه سمپاد / المپیاد',
+          'تخفیف پرداخت نقدی',
+          'فرزند فرهنگیان',
+          'تخفیف چندفرزندی',
+          'مساعدت ویژه مدیریت',
+        ];
+
+        return (
+          <div
+            onClick={() => setShowCreateLedger(false)}
             style={{
-              background: '#fff',
-              borderRadius: '22px',
-              padding: '1.75rem',
-              width: '100%',
-              maxWidth: '480px',
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(15, 23, 42, 0.7)',
+              backdropFilter: 'blur(6px)',
+              WebkitBackdropFilter: 'blur(6px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 10000,
+              padding: 'max(14px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom)) 12px',
+              boxSizing: 'border-box',
             }}
           >
-            <h3 style={{ marginTop: 0, fontWeight: 900 }}>صدور دفتر کل شهریه و تقسیط خودکار</h3>
-            <div style={{ display: 'grid', gap: '0.85rem', marginTop: '1rem' }}>
-              <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>سال تحصیلی</label>
-                <input
-                  type="text"
-                  required
-                  value={newLedgerForm.academic_year}
-                  onChange={(e) => setNewLedgerForm({ ...newLedgerForm, academic_year: e.target.value })}
-                  style={{ width: '100%', padding: '0.65rem', borderRadius: '10px', border: '1px solid #cbd5e1', marginTop: '0.25rem' }}
-                />
+            <form
+              onSubmit={handleCreateLedger}
+              onClick={(e) => e.stopPropagation()}
+              dir="rtl"
+              style={{
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--border-color)',
+                borderRadius: '22px',
+                width: '100%',
+                maxWidth: '540px',
+                maxHeight: 'min(90dvh, 800px)',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+                boxShadow: '0 24px 60px -12px rgba(7, 10, 18, 0.5)',
+              }}
+            >
+              {/* Pinned Header */}
+              <div
+                style={{
+                  flexShrink: 0,
+                  background: 'linear-gradient(135deg, #064e3b 0%, #0f172a 100%)',
+                  padding: '15px 18px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
+                <div>
+                  <h3 style={{ margin: 0, fontWeight: 900, fontSize: '1.02rem', color: '#ffffff' }}>
+                    {ledger ? 'صدور / ویرایش دفترچه شهریه و تخفیف' : 'صدور دفتر کل شهریه و تقسیط هوشمند'}
+                  </h3>
+                  <span style={{ fontSize: '0.73rem', color: '#a7f3d0' }}>
+                    پشتیبانی از تخفیف درصدی، مبلغ ثابت، بورسیه و تقسیط ۱ تا ۹ مرحله‌ای
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateLedger(false)}
+                  aria-label="بستن"
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '10px',
+                    border: '1px solid rgba(255,255,255,0.22)',
+                    background: 'rgba(255,255,255,0.1)',
+                    color: '#fff',
+                    fontSize: '1.1rem',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  ✕
+                </button>
               </div>
-              <div>
-                <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>شهریه مصوب کل (به ریال)</label>
-                <input
-                  type="number"
-                  required
-                  value={newLedgerForm.total_amount}
-                  onChange={(e) => setNewLedgerForm({ ...newLedgerForm, total_amount: e.target.value })}
-                  style={{ width: '100%', padding: '0.65rem', borderRadius: '10px', border: '1px solid #cbd5e1', marginTop: '0.25rem' }}
-                />
-              </div>
-            </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '1.5rem' }}>
-              <button
-                type="button"
-                onClick={() => setShowCreateLedger(false)}
-                style={{ padding: '0.65rem 1.2rem', borderRadius: '12px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer' }}
+              {/* Scrollable Body */}
+              <div
+                style={{
+                  flex: 1,
+                  minHeight: 0,
+                  overflowY: 'auto',
+                  WebkitOverflowScrolling: 'touch',
+                  padding: '16px 18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '14px',
+                }}
               >
-                انصراف
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                style={{ padding: '0.65rem 1.4rem', borderRadius: '12px', border: 'none', background: '#10b981', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>سال تحصیلی</label>
+                    <input
+                      type="text"
+                      required
+                      className="input"
+                      value={newLedgerForm.academic_year}
+                      onChange={(e) => setNewLedgerForm({ ...newLedgerForm, academic_year: e.target.value })}
+                      style={{ width: '100%', marginTop: '4px' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>تاریخ سررسید قسط اول</label>
+                    <input
+                      type="text"
+                      className="input"
+                      placeholder="1404/07/15"
+                      value={newLedgerForm.first_due_date}
+                      onChange={(e) => setNewLedgerForm({ ...newLedgerForm, first_due_date: e.target.value })}
+                      style={{ width: '100%', marginTop: '4px' }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    شهریه مصوب کل (به ریال)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    className="input"
+                    value={newLedgerForm.total_amount}
+                    onChange={(e) => setNewLedgerForm({ ...newLedgerForm, total_amount: e.target.value })}
+                    style={{ width: '100%', marginTop: '4px', fontWeight: 800 }}
+                  />
+                  <span style={{ fontSize: '0.73rem', color: 'var(--text-tertiary)', display: 'block', marginTop: '3px' }}>
+                    معادل: <strong>{formatToman(baseRial)}</strong> تومان
+                  </span>
+                </div>
+
+                {/* Discount Section */}
+                <div
+                  style={{
+                    background: 'var(--bg-subtle)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '14px',
+                    padding: '12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  <label style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                    🎁 تخفیف و بورسیه
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
+                    {[
+                      { id: 'none', label: 'بدون تخفیف' },
+                      { id: 'percent', label: 'درصدی (٪)' },
+                      { id: 'fixed', label: 'مبلغ ثابت' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setNewLedgerForm({
+                            ...newLedgerForm,
+                            discount_type: opt.id,
+                            discount_value: opt.id === 'none' ? 0 : newLedgerForm.discount_value,
+                          })
+                        }
+                        style={{
+                          padding: '8px 6px',
+                          borderRadius: '10px',
+                          border: newLedgerForm.discount_type === opt.id ? '1.5px solid #10b981' : '1px solid var(--border-color)',
+                          background: newLedgerForm.discount_type === opt.id ? 'rgba(16, 185, 129, 0.14)' : 'var(--bg-card)',
+                          color: newLedgerForm.discount_type === opt.id ? '#047857' : 'var(--text-secondary)',
+                          fontSize: '0.76rem',
+                          fontWeight: 750,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {newLedgerForm.discount_type === 'percent' && (
+                    <>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {discountPresets.map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setNewLedgerForm({ ...newLedgerForm, discount_value: pct })}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '999px',
+                              border: Number(newLedgerForm.discount_value) === pct ? '1px solid #059669' : '1px solid var(--border-color)',
+                              background: Number(newLedgerForm.discount_value) === pct ? '#059669' : 'var(--bg-card)',
+                              color: Number(newLedgerForm.discount_value) === pct ? '#fff' : 'var(--text-secondary)',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {pct}٪
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        className="input"
+                        placeholder="درصد تخفیف (مثلاً 15)"
+                        value={newLedgerForm.discount_value}
+                        onChange={(e) => setNewLedgerForm({ ...newLedgerForm, discount_value: e.target.value })}
+                      />
+                    </>
+                  )}
+
+                  {newLedgerForm.discount_type === 'fixed' && (
+                    <div>
+                      <input
+                        type="number"
+                        min="0"
+                        max={baseRial}
+                        className="input"
+                        placeholder="مبلغ تخفیف به ریال"
+                        value={newLedgerForm.discount_value}
+                        onChange={(e) => setNewLedgerForm({ ...newLedgerForm, discount_value: e.target.value })}
+                      />
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', display: 'block', marginTop: '3px' }}>
+                        معادل: <strong>{formatToman(calcDiscount)}</strong> تومان
+                      </span>
+                    </div>
+                  )}
+
+                  {newLedgerForm.discount_type !== 'none' && (
+                    <div>
+                      <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>علت / عنوان تخفیف</label>
+                      <select
+                        className="input"
+                        value={reasonPresets.includes(newLedgerForm.discount_reason) ? newLedgerForm.discount_reason : 'custom'}
+                        onChange={(e) => {
+                          if (e.target.value !== 'custom') {
+                            setNewLedgerForm({ ...newLedgerForm, discount_reason: e.target.value });
+                          } else {
+                            setNewLedgerForm({ ...newLedgerForm, discount_reason: '' });
+                          }
+                        }}
+                        style={{ width: '100%', marginTop: '4px' }}
+                      >
+                        {reasonPresets.map((r) => (
+                          <option key={r} value={r}>{r}</option>
+                        ))}
+                        <option value="custom">سایر موارد (دستی)...</option>
+                      </select>
+                      {!reasonPresets.includes(newLedgerForm.discount_reason) && (
+                        <input
+                          type="text"
+                          className="input"
+                          placeholder="علت تخفیف را بنویسید..."
+                          value={newLedgerForm.discount_reason}
+                          onChange={(e) => setNewLedgerForm({ ...newLedgerForm, discount_reason: e.target.value })}
+                          style={{ width: '100%', marginTop: '6px' }}
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Installment Plan Section */}
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--text-primary)', display: 'block', marginBottom: '6px' }}>
+                    📅 روش پرداخت و تعداد اقساط
+                  </label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '6px' }}>
+                    {[
+                      { c: 1, label: 'نقدی (۱ قسط)' },
+                      { c: 2, label: '۲ قسط' },
+                      { c: 3, label: '۳ قسط' },
+                      { c: 4, label: '۴ قسط' },
+                      { c: 6, label: '۶ قسط' },
+                      { c: 9, label: '۹ قسط' },
+                    ].map((plan) => (
+                      <button
+                        key={plan.c}
+                        type="button"
+                        onClick={() => setNewLedgerForm({ ...newLedgerForm, installment_count: plan.c })}
+                        style={{
+                          padding: '8px 6px',
+                          borderRadius: '10px',
+                          border: Number(newLedgerForm.installment_count) === plan.c ? '1.5px solid #4f46e5' : '1px solid var(--border-color)',
+                          background: Number(newLedgerForm.installment_count) === plan.c ? 'rgba(79, 70, 229, 0.14)' : 'var(--bg-card)',
+                          color: Number(newLedgerForm.installment_count) === plan.c ? '#4338ca' : 'var(--text-secondary)',
+                          fontSize: '0.76rem',
+                          fontWeight: 750,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {plan.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {instCount > 1 && (
+                  <div>
+                    <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                      پیش‌پرداخت اختیاری (ریال — ۰ برای تقسیم مساوی)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max={netRial}
+                      className="input"
+                      value={newLedgerForm.down_payment_amount}
+                      onChange={(e) => setNewLedgerForm({ ...newLedgerForm, down_payment_amount: e.target.value })}
+                      style={{ width: '100%', marginTop: '4px' }}
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>توضیح دلخواه (اختیاری)</label>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="مثلاً: شامل کلاس فوق‌برنامه و سرویس مدرسه"
+                    value={newLedgerForm.notes}
+                    onChange={(e) => setNewLedgerForm({ ...newLedgerForm, notes: e.target.value })}
+                    style={{ width: '100%', marginTop: '4px' }}
+                  />
+                </div>
+
+                {ledger && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(newLedgerForm.replace_if_unpaid)}
+                      onChange={(e) => setNewLedgerForm({ ...newLedgerForm, replace_if_unpaid: e.target.checked })}
+                    />
+                    <span>در صورت نداشتن پرداخت تاییدشده، دفترچه قبلی با مقادیر جدید جایگزین شود</span>
+                  </label>
+                )}
+
+                {/* Live Summary Card */}
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(79, 70, 229, 0.1) 100%)',
+                    border: '1px solid rgba(16, 185, 129, 0.3)',
+                    borderRadius: '14px',
+                    padding: '12px 14px',
+                    display: 'grid',
+                    gap: '6px',
+                    fontSize: '0.82rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>شهریه پایه:</span>
+                    <strong>{formatToman(baseRial)} تومان</strong>
+                  </div>
+                  {calcDiscount > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669' }}>
+                      <span>تخفیف اعمال‌شده:</span>
+                      <strong>- {formatToman(calcDiscount)} تومان</strong>
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color)', paddingTop: '6px', fontSize: '0.9rem' }}>
+                    <span style={{ fontWeight: 800 }}>مبلغ خالص قابل پرداخت:</span>
+                    <strong style={{ color: '#047857' }}>{formatToman(netRial)} تومان</strong>
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)' }}>
+                    {netRial === 0
+                      ? 'بورسیه کامل ۱۰۰٪ — بدون بدهی'
+                      : instCount === 1
+                        ? `یکجا در سررسید ${newLedgerForm.first_due_date}`
+                        : downPay > 0
+                          ? `پیش‌پرداخت ${formatToman(downPay)} تومان + ${instCount - 1} قسط حدود ${formatToman(perRest)} تومان`
+                          : `${instCount} قسط مساوی حدود ${formatToman(perRest)} تومان`}
+                  </div>
+                </div>
+              </div>
+
+              {/* Pinned Footer */}
+              <div
+                style={{
+                  flexShrink: 0,
+                  padding: '12px 18px',
+                  borderTop: '1px solid var(--border-color)',
+                  background: 'var(--bg-card)',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: '8px',
+                }}
               >
-                {submitting ? 'در حال صدور...' : 'صدور دفتر کل و اقساط'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+                <button
+                  type="button"
+                  onClick={() => setShowCreateLedger(false)}
+                  style={{ padding: '0.6rem 1.15rem', borderRadius: '12px', border: '1px solid var(--border-color)', background: 'var(--bg-subtle)', color: 'var(--text-primary)', cursor: 'pointer', fontWeight: 700 }}
+                >
+                  انصراف
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  style={{ padding: '0.6rem 1.35rem', borderRadius: '12px', border: 'none', background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  {submitting ? 'در حال ثبت...' : (ledger ? 'به‌روزرسانی و تقسیط' : 'صدور دفتر کل و اقساط')}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
     </div>
   );
 }
