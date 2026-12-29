@@ -407,7 +407,7 @@ export default function ClassDetailPage() {
                 type="button"
               >
                 <span className={styles.liveIndicatorDot} />
-                <span>{isTeacher ? 'شروع / ورود به کلاس آنلاین 🔴' : (isClassLive ? 'ورود به کلاس آنلاین زنده 🔴' : 'کلاس آنلاین')}</span>
+                <span>{isTeacher ? 'شروع / ورود به کلاس آنلاین' : (isClassLive ? 'ورود به کلاس آنلاین زنده' : 'ورود به کلاس آنلاین')}</span>
               </button>
               {isTeacher && (
                 <>
