@@ -11,7 +11,53 @@ import AutoUpdateChecker from '../../components/system/AutoUpdateChecker';
 import RealtimeSyncBridge from '../../components/system/RealtimeSyncBridge';
 import GlobalCallManager from '../../components/communication/GlobalCallManager';
 import BrandLogo from '../../components/ui/BrandLogo';
-import toast, { Toaster, ToastBar } from 'react-hot-toast';
+import toast, { Toaster, ToastBar, useToasterStore } from 'react-hot-toast';
+
+/**
+ * Forces reliable auto-dismissal of toasts even on Android WebView where sticky
+ * touch/hover can pause react-hot-toast's internal timer, and caps visible stack to 2.
+ */
+function ToastAutoDismisser() {
+  const { toasts } = useToasterStore();
+  const timersRef = useRef(new Map());
+
+  useEffect(() => {
+    const visible = toasts.filter((t) => t.visible && t.type !== 'loading');
+    if (visible.length > 2) {
+      const extras = visible.slice(0, visible.length - 2);
+      extras.forEach((extra) => toast.dismiss(extra.id));
+    }
+
+    const activeIds = new Set(toasts.map((t) => t.id));
+    timersRef.current.forEach((timerId, id) => {
+      if (!activeIds.has(id)) {
+        clearTimeout(timerId);
+        timersRef.current.delete(id);
+      }
+    });
+
+    for (const t of visible) {
+      if (!timersRef.current.has(t.id)) {
+        const ms = Math.min(Math.max(Number(t.duration) || 2800, 1200), 4200);
+        const timerId = setTimeout(() => {
+          toast.dismiss(t.id);
+          timersRef.current.delete(t.id);
+        }, ms);
+        timersRef.current.set(t.id, timerId);
+      }
+    }
+  }, [toasts]);
+
+  useEffect(() => {
+    const map = timersRef.current;
+    return () => {
+      map.forEach((timerId) => clearTimeout(timerId));
+      map.clear();
+    };
+  }, []);
+
+  return null;
+}
 
 export default function DashboardLayout({ children }) {
   const router = useRouter();
@@ -168,25 +214,27 @@ export default function DashboardLayout({ children }) {
 
   return (
     <div className="app-layout">
+      <ToastAutoDismisser />
       <Toaster
         position="top-center"
         reverseOrder={false}
         gutter={8}
         containerStyle={{
-          top: 84,
+          top: 72,
           zIndex: 999999,
+          pointerEvents: 'none',
         }}
         toastOptions={{
-          duration: 3500,
+          duration: 2800,
           error: {
-            duration: 3500,
+            duration: 3400,
             iconTheme: {
               primary: '#ef4444',
               secondary: '#ffffff',
             },
           },
           success: {
-            duration: 2500,
+            duration: 2200,
             iconTheme: {
               primary: '#10b981',
               secondary: '#ffffff',
@@ -201,9 +249,10 @@ export default function DashboardLayout({ children }) {
             fontFamily: 'var(--font-fa, inherit)',
             boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3)',
             cursor: 'pointer',
-            padding: '10px 14px',
-            fontSize: '0.875rem',
-            maxWidth: '420px',
+            pointerEvents: 'auto',
+            padding: '9px 14px',
+            fontSize: '0.84rem',
+            maxWidth: 'min(400px, calc(100vw - 24px))',
           },
         }}
       >

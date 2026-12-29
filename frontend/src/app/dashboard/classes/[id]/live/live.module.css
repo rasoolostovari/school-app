@@ -435,6 +435,176 @@
   background: #1d4ed8;
 }
 
+/* ── Draggable Persian Board Text Overlay ── */
+.boardTextsOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 6;
+}
+
+.boardTextBox {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  max-width: min(82%, 440px);
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px dashed rgba(37, 99, 235, 0.35);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+  font-family: var(--font-fa, 'Vazirmatn', Tahoma, sans-serif);
+  font-weight: 800;
+  line-height: 1.45;
+  direction: rtl;
+  text-align: right;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: none;
+}
+
+.boardTextBoxDarkBoard {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.boardTextBoxEditable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.boardTextBoxEditable:active {
+  cursor: grabbing;
+  border-style: solid;
+  border-color: #2563eb;
+  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.28);
+}
+
+.boardTextControls {
+  position: absolute;
+  top: -12px;
+  left: -10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.boardTextMiniBtn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 0.68rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.boardTextMiniBtnDanger {
+  background: #dc2626;
+}
+
+.permissionHintsStack {
+  position: absolute;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(92%, 440px);
+  pointer-events: none;
+}
+
+.permissionHintPill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+  max-width: 100%;
+  text-align: right;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  animation: fadeIn 0.16s ease;
+}
+
+.permissionHintClose {
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  color: #ffffff;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.textModalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgba(2, 6, 23, 0.65);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.textModalCard {
+  width: 100%;
+  max-width: 400px;
+  background: #0f172a;
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.55);
+  direction: rtl;
+}
+
+.textModalTextarea {
+  width: 100%;
+  min-height: 84px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  resize: vertical;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.textModalTextarea:focus {
+  border-color: #6366f1;
+}
+
 /* Participants List */
 .participantsList {
   flex: 1;

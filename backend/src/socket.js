@@ -420,6 +420,7 @@ function initSocket(server, config) {
         teacherSocketId: room.teacherSocketId,
         boardType: room.boardType,
         strokes: room.whiteboardStrokes,
+        boardTexts: room.boardTexts || [],
         docState: room.docState || null,
         boardPages: room.boardPages || null,
         currentPage: room.currentPage || 1,
@@ -518,9 +519,43 @@ function initSocket(server, config) {
       if (!canUserDraw(room)) return;
       if (room) {
         room.whiteboardStrokes = [];
+        room.boardTexts = [];
         scheduleSave(classId, room);
       }
       socket.to(`class:${classId}`).emit('wb_clear');
+    });
+
+    socket.on('wb_text_upsert', ({ classId, textItem } = {}) => {
+      if (!classId || String(classId) !== String(currentClassId)) return;
+      const room = getOrCreateClassroom(classId);
+      if (!canUserDraw(room)) return;
+      if (!textItem || !textItem.id || typeof textItem.text !== 'string') return;
+      const cleanText = textItem.text.trim().slice(0, 500);
+      if (!cleanText) return;
+      const sanitized = {
+        id: String(textItem.id).slice(0, 64),
+        text: cleanText,
+        xPct: Math.min(95, Math.max(5, Number(textItem.xPct) || 50)),
+        yPct: Math.min(92, Math.max(8, Number(textItem.yPct) || 40)),
+        color: typeof textItem.color === 'string' ? textItem.color.slice(0, 20) : '#2563eb',
+        size: Math.min(48, Math.max(14, Number(textItem.size) || 20)),
+      };
+      if (!Array.isArray(room.boardTexts)) room.boardTexts = [];
+      const idx = room.boardTexts.findIndex((t) => t.id === sanitized.id);
+      if (idx >= 0) room.boardTexts[idx] = sanitized;
+      else if (room.boardTexts.length < 60) room.boardTexts.push(sanitized);
+      socket.to(`class:${classId}`).emit('wb_text_upsert', sanitized);
+    });
+
+    socket.on('wb_text_delete', ({ classId, textId } = {}) => {
+      if (!classId || String(classId) !== String(currentClassId)) return;
+      const room = getOrCreateClassroom(classId);
+      if (!canUserDraw(room)) return;
+      if (!textId) return;
+      if (Array.isArray(room.boardTexts)) {
+        room.boardTexts = room.boardTexts.filter((t) => String(t.id) !== String(textId));
+      }
+      socket.to(`class:${classId}`).emit('wb_text_delete', { textId: String(textId) });
     });
 
     socket.on('wb_undo', ({ classId } = {}) => {
@@ -804,9 +839,10 @@ function initSocket(server, config) {
       socket.to(`class:${classId}`).emit('screen_frame', frame);
     });
 
-    socket.on('audio_chunk', ({ classId, chunk } = {}) => {
+    socket.on('audio_chunk', ({ classId, chunk, format, sampleRate } = {}) => {
       if (!allowSocketEvent(45)) return;
       if (!classId || String(classId) !== String(currentClassId)) return;
+      if (typeof chunk !== 'string' || chunk.length === 0 || chunk.length > 200_000) return;
       const room = getOrCreateClassroom(classId);
       const participant = room?.participants.get(socket.id);
       if (!isRoomTeacher(room) && !participant?.canMic) return;
@@ -815,6 +851,8 @@ function initSocket(server, config) {
         senderSocketId: socket.id,
         senderName: participant?.name || 'کاربر',
         chunk,
+        format: format === 'pcm16' ? 'pcm16' : 'webm',
+        sampleRate: Math.min(48000, Math.max(8000, Number(sampleRate) || 16000)),
       });
     });
 

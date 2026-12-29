@@ -136,6 +136,13 @@ function LiveClassroomPageContent() {
   const screenBroadcastIntervalRef = useRef(null);
   const audioProcessorRef = useRef(null);
   const audioContextRef = useRef(null);
+  const nextAudioPlayTimeRef = useRef(0);
+  const [boardTexts, setBoardTexts] = useState([]); // [{ id, text, xPct, yPct, color, size }]
+  const [textModal, setTextModal] = useState({ open: false, editingId: null, value: '' });
+  const draggingTextRef = useRef(null);
+  const boardTextsOverlayRef = useRef(null);
+  const [permissionHints, setPermissionHints] = useState({ mic: false, camera: false, screen: false });
+  const hintTimersRef = useRef({});
 
   const [isMicOn, setIsMicOn] = useState(false);
   const micMediaStreamRef = useRef(null);
@@ -641,21 +648,89 @@ function LiveClassroomPageContent() {
   };
 
   // ── Handlers & Communication Utilities ──
-  const playAudioChunk = useCallback((base64Data) => {
+  const showPermissionHint = useCallback((type) => {
+    setPermissionHints((prev) => ({ ...prev, [type]: true }));
+    if (hintTimersRef.current[type]) clearTimeout(hintTimersRef.current[type]);
+    hintTimersRef.current[type] = setTimeout(() => {
+      setPermissionHints((prev) => ({ ...prev, [type]: false }));
+      delete hintTimersRef.current[type];
+    }, 4500);
+  }, []);
+
+  const dismissPermissionHint = useCallback((type) => {
+    if (hintTimersRef.current[type]) {
+      clearTimeout(hintTimersRef.current[type]);
+      delete hintTimersRef.current[type];
+    }
+    setPermissionHints((prev) => ({ ...prev, [type]: false }));
+  }, []);
+
+  // Auto-unlock AudioContext on first user interaction inside Android WebView
+  useEffect(() => {
+    const unlock = () => {
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      document.querySelectorAll('audio[data-live-remote-audio="true"]').forEach((el) => {
+        el.play?.().catch(() => {});
+      });
+    };
+    window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock, { capture: true });
+      Object.values(hintTimersRef.current).forEach((t) => clearTimeout(t));
+      hintTimersRef.current = {};
+    };
+  }, []);
+
+  const playAudioChunk = useCallback((payload) => {
     try {
+      const data = typeof payload === 'string' ? { chunk: payload, format: 'webm' } : payload;
+      if (!data?.chunk) return;
+      // Avoid echo/doubling when direct WebRTC P2P is already connected for this sender
+      if (data.senderSocketId) {
+        const peer = peersRef.current.get(data.senderSocketId);
+        if (peer && peer.connectionState === 'connected') {
+          return;
+        }
+      }
+
       if (!audioCtxRef.current) {
         audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)();
       }
       const ctx = audioCtxRef.current;
       if (ctx.state === 'suspended') {
-        ctx.resume();
+        ctx.resume().catch(() => {});
       }
-      const binaryString = atob(base64Data);
+
+      const binaryString = atob(data.chunk);
       const len = binaryString.length;
       const bytes = new Uint8Array(len);
       for (let i = 0; i < len; i++) {
         bytes[i] = binaryString.charCodeAt(i);
       }
+
+      if (data.format === 'pcm16') {
+        const sampleRate = Number(data.sampleRate) || 16000;
+        const int16 = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
+        if (int16.length === 0) return;
+        const audioBuffer = ctx.createBuffer(1, int16.length, sampleRate);
+        const channelData = audioBuffer.getChannelData(0);
+        for (let i = 0; i < int16.length; i++) {
+          channelData[i] = int16[i] / 32768;
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(ctx.destination);
+        const now = ctx.currentTime;
+        if (!nextAudioPlayTimeRef.current || nextAudioPlayTimeRef.current < now || nextAudioPlayTimeRef.current - now > 0.7) {
+          nextAudioPlayTimeRef.current = now + 0.04;
+        }
+        source.start(nextAudioPlayTimeRef.current);
+        nextAudioPlayTimeRef.current += audioBuffer.duration;
+        return;
+      }
+
       ctx.decodeAudioData(
         bytes.buffer.slice(0),
         (buffer) => {
@@ -666,7 +741,7 @@ function LiveClassroomPageContent() {
         },
         () => {
           try {
-            const snd = new Audio(`data:audio/webm;base64,${base64Data}`);
+            const snd = new Audio(`data:audio/webm;base64,${data.chunk}`);
             snd.play().catch(() => {});
           } catch (_) {}
         }
@@ -908,6 +983,19 @@ function LiveClassroomPageContent() {
 
   const stopMic = useCallback(() => {
     muteLocalKindOnPeers('audio');
+    if (audioProcessorRef.current) {
+      try {
+        audioProcessorRef.current.onaudioprocess = null;
+        audioProcessorRef.current.disconnect();
+      } catch (_) {}
+      audioProcessorRef.current = null;
+    }
+    if (audioContextRef.current) {
+      try {
+        audioContextRef.current.close();
+      } catch (_) {}
+      audioContextRef.current = null;
+    }
     if (audioRecorderRef.current && audioRecorderRef.current.state !== 'inactive') {
       try { audioRecorderRef.current.stop(); } catch (_) {}
       audioRecorderRef.current = null;
@@ -991,14 +1079,76 @@ function LiveClassroomPageContent() {
         syncLocalTrackToPeers(audioTrack, stream);
       }
 
+      // Low-latency 16kHz PCM16 Socket.IO audio relay fallback (works across Iranian 4G/5G NATs without TURN)
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          audioContextRef.current = ctx;
+          if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+          const srcNode = ctx.createMediaStreamSource(stream);
+          const processor = ctx.createScriptProcessor(4096, 1, 1);
+          const silentGain = ctx.createGain();
+          silentGain.gain.value = 0;
+
+          const targetRate = 16000;
+          const inRate = ctx.sampleRate || 48000;
+          const ratio = inRate / targetRate;
+          const socket = getSocket();
+
+          processor.onaudioprocess = (ev) => {
+            const input = ev.inputBuffer.getChannelData(0);
+            if (!input || input.length === 0) return;
+
+            let sumSq = 0;
+            for (let i = 0; i < input.length; i += 4) {
+              sumSq += input[i] * input[i];
+            }
+            const rms = Math.sqrt(sumSq / Math.ceil(input.length / 4));
+            if (rms < 0.004) return; // Gate pure silence to save bandwidth
+
+            const outLen = Math.max(1, Math.floor(input.length / ratio));
+            const int16 = new Int16Array(outLen);
+            for (let i = 0; i < outLen; i++) {
+              const sample = input[Math.min(input.length - 1, Math.floor(i * ratio))];
+              const clamped = Math.max(-1, Math.min(1, sample));
+              int16[i] = clamped < 0 ? clamped * 32768 : clamped * 32767;
+            }
+
+            const u8 = new Uint8Array(int16.buffer);
+            let binary = '';
+            const step = 0x4000;
+            for (let i = 0; i < u8.length; i += step) {
+              binary += String.fromCharCode.apply(null, u8.subarray(i, i + step));
+            }
+            socket.emit('audio_chunk', {
+              classId: String(classId),
+              chunk: btoa(binary),
+              format: 'pcm16',
+              sampleRate: targetRate,
+            });
+          };
+
+          srcNode.connect(processor);
+          processor.connect(silentGain);
+          silentGain.connect(ctx.destination);
+          audioProcessorRef.current = processor;
+        }
+      } catch (pcmErr) {
+        console.warn('PCM audio relay setup warning:', pcmErr);
+      }
+
+      dismissPermissionHint('mic');
       setIsMicOn(true);
       getSocket().emit('toggle_mic', { classId: String(classId), micOn: true });
-      toast.success('میکروفون روشن شد 🎙️ صدای شما به‌صورت زنده (WebRTC) پخش می‌شود');
+      toast.success('میکروفون روشن شد 🎙️', { id: 'mic-status', duration: 2000 });
     } catch (err) {
       console.error('Mic start error:', err);
-      toast.error('دسترسی به میکروفون داده نشد! لطفاً مجوز میکروفون را در تنظیمات گوشی یا مرورگر فعال کنید.');
+      toast.error('دسترسی به میکروفون داده نشد! لطفاً مجوز میکروفون را در تنظیمات گوشی یا مرورگر فعال کنید.', { id: 'mic-error' });
     }
-  }, [canUseMic, classId, handleRequestPermission, syncLocalTrackToPeers]);
+  }, [canUseMic, classId, dismissPermissionHint, handleRequestPermission, syncLocalTrackToPeers]);
 
   const toggleMic = useCallback(() => {
     if (isMicOn) {
@@ -1365,6 +1515,9 @@ function LiveClassroomPageContent() {
       if (data.screenSharingUser) {
         setScreenSharingUser(data.screenSharingUser);
       }
+      if (Array.isArray(data.boardTexts)) {
+        setBoardTexts(data.boardTexts);
+      }
     });
 
     socket.on('class_live_started', () => {
@@ -1388,8 +1541,27 @@ function LiveClassroomPageContent() {
       if (dCanvas) {
         dCanvas.getContext('2d').clearRect(0, 0, dCanvas.width, dCanvas.height);
       }
+      setBoardTexts([]);
       renderCompositeCanvas();
-      toast('تخته توسط معلم پاک شد', { icon: '🧹' });
+      toast('تخته توسط معلم پاک شد', { id: 'wb-clear', icon: '🧹', duration: 2200 });
+    });
+
+    socket.on('wb_text_upsert', (item) => {
+      if (!item?.id) return;
+      setBoardTexts((prev) => {
+        const idx = prev.findIndex((t) => t.id === item.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = item;
+          return next;
+        }
+        return [...prev, item];
+      });
+    });
+
+    socket.on('wb_text_delete', ({ textId } = {}) => {
+      if (!textId) return;
+      setBoardTexts((prev) => prev.filter((t) => t.id !== textId));
     });
 
     socket.on('wb_sync_all', (data) => {
@@ -1565,32 +1737,42 @@ function LiveClassroomPageContent() {
           setHasWhiteboardAccess(data.allowed);
           if (data.allowed) setWbRequestSent(false);
           toast(data.allowed ? '🎉 دبیر به شما اجازه نوشتن روی تخته را داد!' : '🔒 دسترسی تخته برداشته شد.', {
+            id: 'perm-wb',
             icon: data.allowed ? '✏️' : '🔒',
-            duration: 4500,
+            duration: 2800,
           });
         } else if (data.permissionType === 'mic') {
           setHasMicAccess(data.allowed);
-          toast(data.allowed ? '🎙️ دبیر اجازه روشن کردن میکروفون را به شما داد!' : '🔇 دسترسی میکروفون توسط دبیر برداشته شد.', {
+          if (data.allowed) showPermissionHint('mic');
+          else dismissPermissionHint('mic');
+          toast(data.allowed ? '🎙️ دبیر اجازه میکروفون را به شما داد!' : '🔇 دسترسی میکروفون برداشته شد.', {
+            id: 'perm-mic',
             icon: data.allowed ? '🎤' : '🔇',
-            duration: 4500,
+            duration: 2800,
           });
           if (!data.allowed) {
             stopMicRef.current?.();
           }
         } else if (data.permissionType === 'camera') {
           setHasCameraAccess(data.allowed);
-          toast(data.allowed ? '📷 دبیر اجازه روشن کردن دوربین را به شما داد!' : '🔒 دسترسی دوربین توسط دبیر برداشته شد.', {
+          if (data.allowed) showPermissionHint('camera');
+          else dismissPermissionHint('camera');
+          toast(data.allowed ? '📷 دبیر اجازه دوربین را به شما داد!' : '🔒 دسترسی دوربین برداشته شد.', {
+            id: 'perm-cam',
             icon: data.allowed ? '📷' : '🔒',
-            duration: 4500,
+            duration: 2800,
           });
           if (!data.allowed) {
             stopCameraRef.current?.();
           }
         } else if (data.permissionType === 'screen') {
           setHasScreenAccess(data.allowed);
-          toast(data.allowed ? '🖥️ دبیر اجازه اشتراک‌گذاری صفحه نمایش را به شما داد!' : '🔒 دسترسی اشتراک صفحه برداشته شد.', {
+          if (data.allowed) showPermissionHint('screen');
+          else dismissPermissionHint('screen');
+          toast(data.allowed ? '🖥️ دبیر اجازه اشتراک صفحه را به شما داد!' : '🔒 دسترسی اشتراک صفحه برداشته شد.', {
+            id: 'perm-screen',
             icon: data.allowed ? '🖥️' : '🔒',
-            duration: 4500,
+            duration: 2800,
           });
           if (!data.allowed) {
             stopScreenShareRef.current?.();
@@ -1617,19 +1799,31 @@ function LiveClassroomPageContent() {
       if (!isTeacher) {
         if (data.permissionType === 'whiteboard') {
           setHasWhiteboardAccess(data.allowed);
-          toast(data.allowed ? '🎉 دبیر دسترسی به تخته هوشمند را برای همه فعال کرد!' : '🔒 تخته هوشمند برای همه قفل شد', { icon: data.allowed ? '✏️' : '🔒', duration: 4000 });
+          toast(data.allowed ? '🎉 دسترسی تخته هوشمند برای همه فعال شد!' : '🔒 تخته هوشمند قفل شد', { id: 'perm-all-wb', icon: data.allowed ? '✏️' : '🔒', duration: 2800 });
         } else if (data.permissionType === 'mic') {
           setHasMicAccess(data.allowed);
-          if (!data.allowed) stopMicRef.current?.();
-          toast(data.allowed ? '🎙️ دبیر اجازه روشن کردن میکروفون را برای همه آزاد کرد!' : '🔇 میکروفون همه قفل شد', { icon: data.allowed ? '🎤' : '🔇', duration: 4000 });
+          if (data.allowed) showPermissionHint('mic');
+          else {
+            dismissPermissionHint('mic');
+            stopMicRef.current?.();
+          }
+          toast(data.allowed ? '🎙️ اجازه میکروفون برای همه آزاد شد!' : '🔇 میکروفون همه قفل شد', { id: 'perm-all-mic', icon: data.allowed ? '🎤' : '🔇', duration: 2800 });
         } else if (data.permissionType === 'camera') {
           setHasCameraAccess(data.allowed);
-          if (!data.allowed) stopCameraRef.current?.();
-          toast(data.allowed ? '📷 دبیر اجازه دوربین را برای همه فعال کرد!' : '🔒 دوربین همه قفل شد', { icon: data.allowed ? '📷' : '🔒', duration: 4000 });
+          if (data.allowed) showPermissionHint('camera');
+          else {
+            dismissPermissionHint('camera');
+            stopCameraRef.current?.();
+          }
+          toast(data.allowed ? '📷 اجازه دوربین برای همه فعال شد!' : '🔒 دوربین همه قفل شد', { id: 'perm-all-cam', icon: data.allowed ? '📷' : '🔒', duration: 2800 });
         } else if (data.permissionType === 'screen') {
           setHasScreenAccess(data.allowed);
-          if (!data.allowed) stopScreenShareRef.current?.();
-          toast(data.allowed ? '🖥️ دبیر دسترسی اشتراک صفحه را برای همه فعال کرد!' : '🔒 دسترسی اشتراک صفحه برای همه بسته شد', { icon: data.allowed ? '🖥️' : '🔒', duration: 4000 });
+          if (data.allowed) showPermissionHint('screen');
+          else {
+            dismissPermissionHint('screen');
+            stopScreenShareRef.current?.();
+          }
+          toast(data.allowed ? '🖥️ اجازه اشتراک صفحه برای همه فعال شد!' : '🔒 اشتراک صفحه بسته شد', { id: 'perm-all-screen', icon: data.allowed ? '🖥️' : '🔒', duration: 2800 });
         }
       }
     });
@@ -1701,10 +1895,10 @@ function LiveClassroomPageContent() {
       setRemoteScreenFrame(frameData);
     });
 
-    // ── Low Latency Audio Chunk Listener ──
+    // ── Low Latency Audio Chunk Listener (PCM16 / WebM fallback) ──
     socket.on('audio_chunk', (data) => {
       if (data.senderSocketId !== socket.id && data.chunk) {
-        playAudioChunkRef.current?.(data.chunk);
+        playAudioChunkRef.current?.(data);
       }
     });
 
@@ -1960,6 +2154,8 @@ function LiveClassroomPageContent() {
       socket.off('class_live_ended');
       socket.off('wb_draw');
       socket.off('wb_clear');
+      socket.off('wb_text_upsert');
+      socket.off('wb_text_delete');
       socket.off('wb_sync_all');
       socket.off('wb_doc_change');
       socket.off('wb_change_bg');
@@ -2292,46 +2488,106 @@ function LiveClassroomPageContent() {
     }
   };
 
-  // Insert Persian/English Text on Board
+  // Insert / Edit Draggable Persian/English Text Overlay on Board
   const handleInsertText = () => {
     if (!canDraw) {
-      toast.error('شما اجازه درج متن روی تخته هوشمند را ندارید.');
+      toast.error('شما اجازه درج متن روی تخته هوشمند را ندارید.', { id: 'wb-locked-alert' });
       return;
     }
-    const text = window.prompt('متن مورد نظر برای درج روی تخته هوشمند را وارد کنید:');
-    if (!text || !text.trim()) return;
+    setTextModal({ open: true, editingId: null, value: '' });
+  };
 
-    saveHistorySnapshot();
-    const dCanvas = drawingCanvasRef.current;
-    if (!dCanvas) return;
-    const dCtx = dCanvas.getContext('2d');
-
-    const posX = dCanvas.width / 2;
-    const posY = dCanvas.height / 2;
-
-    dCtx.save();
-    dCtx.font = `bold ${Math.max(22, brushSize * 4)}px Vazirmatn, Tahoma, sans-serif`;
-    dCtx.fillStyle = currentColor;
-    dCtx.textAlign = 'right';
-    dCtx.direction = 'rtl';
-    dCtx.fillText(text, posX, posY);
-    dCtx.restore();
-
-    renderCompositeCanvas();
-
-    getSocket().emit('wb_draw', {
-      classId,
-      stroke: {
-        tool: 'text',
+  const handleConfirmTextModal = (e) => {
+    e?.preventDefault?.();
+    const cleanText = String(textModal.value || '').trim();
+    if (!cleanText) {
+      setTextModal({ open: false, editingId: null, value: '' });
+      return;
+    }
+    if (textModal.editingId) {
+      let updatedItem = null;
+      setBoardTexts((prev) =>
+        prev.map((t) => {
+          if (t.id === textModal.editingId) {
+            updatedItem = { ...t, text: cleanText };
+            return updatedItem;
+          }
+          return t;
+        })
+      );
+      if (updatedItem) {
+        getSocket().emit('wb_text_upsert', { classId, textItem: updatedItem });
+      }
+      toast.success('متن ویرایش شد', { id: 'wb-text-ok', duration: 1800 });
+    } else {
+      const idx = boardTexts.length;
+      const newItem = {
+        id: `txt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        text: cleanText,
+        xPct: 36 + ((idx * 9) % 30),
+        yPct: 22 + ((idx * 12) % 48),
         color: currentColor,
-        size: brushSize,
-        text,
-        x: posX,
-        y: posY,
-      },
-    });
+        size: Math.max(16, Math.min(34, 15 + brushSize * 2)),
+      };
+      setBoardTexts((prev) => [...prev, newItem]);
+      getSocket().emit('wb_text_upsert', { classId, textItem: newItem });
+      toast.success('متن اضافه شد؛ با کشیدن آن را جابه‌جا کنید', { id: 'wb-text-ok', duration: 2400 });
+    }
+    setTextModal({ open: false, editingId: null, value: '' });
+  };
 
-    toast.success('متن روی تخته درج شد 🔤');
+  const handleDeleteBoardText = (textId) => {
+    if (!canDraw) return;
+    setBoardTexts((prev) => prev.filter((t) => t.id !== textId));
+    getSocket().emit('wb_text_delete', { classId, textId });
+  };
+
+  const handleTextPointerDown = (e, item) => {
+    if (!canDraw) return;
+    if (e.target?.closest?.('button')) return;
+    e.stopPropagation();
+    const wrap = boardTextsOverlayRef.current;
+    if (!wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    draggingTextRef.current = {
+      id: item.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origXPct: item.xPct,
+      origYPct: item.yPct,
+      width: rect.width || 1,
+      height: rect.height || 1,
+    };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const handleTextPointerMove = (e, item) => {
+    const drag = draggingTextRef.current;
+    if (!drag || drag.id !== item.id) return;
+    e.stopPropagation();
+    const dxPct = ((e.clientX - drag.startX) / drag.width) * 100;
+    const dyPct = ((e.clientY - drag.startY) / drag.height) * 100;
+    const nextX = Math.min(94, Math.max(6, drag.origXPct + dxPct));
+    const nextY = Math.min(90, Math.max(10, drag.origYPct + dyPct));
+    setBoardTexts((prev) =>
+      prev.map((t) => (t.id === item.id ? { ...t, xPct: nextX, yPct: nextY } : t))
+    );
+  };
+
+  const handleTextPointerUp = (e, item) => {
+    const drag = draggingTextRef.current;
+    if (!drag || drag.id !== item.id) return;
+    e.stopPropagation();
+    const dxPct = ((e.clientX - drag.startX) / drag.width) * 100;
+    const dyPct = ((e.clientY - drag.startY) / drag.height) * 100;
+    const finalItem = {
+      ...item,
+      xPct: Math.min(94, Math.max(6, drag.origXPct + dxPct)),
+      yPct: Math.min(90, Math.max(10, drag.origYPct + dyPct)),
+    };
+    draggingTextRef.current = null;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    getSocket().emit('wb_text_upsert', { classId, textItem: finalItem });
   };
 
   // Clear Whiteboard
@@ -2346,9 +2602,10 @@ function LiveClassroomPageContent() {
       if (dCanvas) {
         dCanvas.getContext('2d').clearRect(0, 0, dCanvas.width, dCanvas.height);
       }
+      setBoardTexts([]);
       renderCompositeCanvas();
       getSocket().emit('wb_clear', { classId });
-      toast.success('تخته پاک شد');
+      toast.success('تخته پاک شد', { id: 'wb-clear', duration: 2000 });
     }
   };
 
@@ -3904,6 +4161,56 @@ function LiveClassroomPageContent() {
             onTouchEnd={stopDrawing}
           />
 
+          {/* Draggable & Non-Overlapping Persian Text Overlay */}
+          <div className={styles.boardTextsOverlay} ref={boardTextsOverlayRef}>
+            {boardTexts.map((item) => (
+              <div
+                key={item.id}
+                className={`${styles.boardTextBox} ${
+                  boardType === 'blackboard' ? styles.boardTextBoxDarkBoard : ''
+                } ${canDraw ? styles.boardTextBoxEditable : ''}`}
+                style={{
+                  left: `${item.xPct}%`,
+                  top: `${item.yPct}%`,
+                  color: item.color || '#2563eb',
+                  fontSize: `${item.size || 20}px`,
+                }}
+                onPointerDown={(e) => handleTextPointerDown(e, item)}
+                onPointerMove={(e) => handleTextPointerMove(e, item)}
+                onPointerUp={(e) => handleTextPointerUp(e, item)}
+                onPointerCancel={(e) => handleTextPointerUp(e, item)}
+              >
+                {canDraw && (
+                  <div className={styles.boardTextControls}>
+                    <button
+                      type="button"
+                      className={styles.boardTextMiniBtn}
+                      title="ویرایش متن"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTextModal({ open: true, editingId: item.id, value: item.text });
+                      }}
+                    >
+                      ✏️
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.boardTextMiniBtn} ${styles.boardTextMiniBtnDanger}`}
+                      title="حذف متن"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteBoardText(item.id);
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+                <span>{item.text}</span>
+              </div>
+            ))}
+          </div>
+
           {/* Active Screen Sharing Overlay on Stage */}
           {screenSharingUser && (
             <div className={styles.screenShareOverlay}>
@@ -4042,22 +4349,74 @@ function LiveClassroomPageContent() {
             </div>
           )}
 
-          {/* Floating Student Permission Notifications */}
-          {!isTeacher && hasMicAccess && !isMicOn && (
-            <div className={styles.studentFloatingPermissionNotice}>
-              <span>🎙️ دبیر اجازه صحبت داد! برای صحبت کردن دکمه میکروفون بالا را بزنید</span>
-            </div>
-          )}
-          {!isTeacher && hasCameraAccess && !cameraActive && (
-            <div className={styles.studentFloatingPermissionNotice} style={{ bottom: '176px', background: 'rgba(14, 165, 233, 0.95)' }}>
-              <span>📷 دبیر اجازه دوربین داد! برای فعال‌سازی روی دکمه وبکم بالا بزنید</span>
-            </div>
-          )}
-          {!isTeacher && hasScreenAccess && !isScreenSharing && !screenSharingUser && (
-            <div className={styles.studentFloatingPermissionNotice} style={{ bottom: '130px', background: 'rgba(139, 92, 246, 0.95)' }}>
-              <span>🖥️ دبیر اجازه اشتراک صفحه داد! برای شروع دکمه اشتراک صفحه بالا را بزنید</span>
-            </div>
-          )}
+          {/* Auto-dismissing Student Permission Hints */}
+          {!isTeacher &&
+            ((permissionHints.mic && hasMicAccess && !isMicOn) ||
+              (permissionHints.camera && hasCameraAccess && !cameraActive) ||
+              (permissionHints.screen && hasScreenAccess && !isScreenSharing && !screenSharingUser)) && (
+              <div className={styles.permissionHintsStack}>
+                {permissionHints.mic && hasMicAccess && !isMicOn && (
+                  <div
+                    className={styles.permissionHintPill}
+                    style={{ background: 'rgba(16, 185, 129, 0.95)' }}
+                    onClick={() => dismissPermissionHint('mic')}
+                  >
+                    <span>🎙️ اجازه میکروفون فعال شد — دکمه بالا را بزنید</span>
+                    <button
+                      type="button"
+                      className={styles.permissionHintClose}
+                      aria-label="بستن"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        dismissPermissionHint('mic');
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+                {permissionHints.camera && hasCameraAccess && !cameraActive && (
+                  <div
+                    className={styles.permissionHintPill}
+                    style={{ background: 'rgba(14, 165, 233, 0.95)' }}
+                    onClick={() => dismissPermissionHint('camera')}
+                  >
+                    <span>📷 اجازه دوربین فعال شد — دکمه بالا را بزنید</span>
+                    <button
+                      type="button"
+                      className={styles.permissionHintClose}
+                      aria-label="بستن"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        dismissPermissionHint('camera');
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+                {permissionHints.screen && hasScreenAccess && !isScreenSharing && !screenSharingUser && (
+                  <div
+                    className={styles.permissionHintPill}
+                    style={{ background: 'rgba(139, 92, 246, 0.95)' }}
+                    onClick={() => dismissPermissionHint('screen')}
+                  >
+                    <span>🖥️ اجازه اشتراک صفحه فعال شد — دکمه بالا را بزنید</span>
+                    <button
+                      type="button"
+                      className={styles.permissionHintClose}
+                      aria-label="بستن"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        dismissPermissionHint('screen');
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
           {/* Floating Document & Presentation Navigation Bar (single non-overlapping bar!) */}
           {(docType || pdfFileName) && (
@@ -5053,6 +5412,47 @@ function LiveClassroomPageContent() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Persian Text Input / Edit Modal */}
+      {textModal.open && (
+        <div
+          className={styles.textModalBackdrop}
+          onClick={() => setTextModal({ open: false, editingId: null, value: '' })}
+        >
+          <form
+            className={styles.textModalCard}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleConfirmTextModal}
+          >
+            <h3 style={{ margin: 0, color: '#f8fafc', fontSize: '0.98rem', fontWeight: 800 }}>
+              {textModal.editingId ? 'ویرایش متن روی تخته' : 'درج متن فارسی روی تخته'}
+            </h3>
+            <textarea
+              className={styles.textModalTextarea}
+              placeholder="متن مورد نظر را بنویسید... (بعد از درج می‌توانید با کشیدن جابه‌جایش کنید)"
+              value={textModal.value}
+              onChange={(e) => setTextModal((prev) => ({ ...prev, value: e.target.value }))}
+              autoFocus
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => setTextModal({ open: false, editingId: null, value: '' })}
+              >
+                انصراف
+              </button>
+              <button
+                type="submit"
+                className={styles.sendBtn}
+                style={{ width: 'auto', padding: '0 16px', fontSize: '0.86rem', fontWeight: 700 }}
+              >
+                {textModal.editingId ? 'ذخیره متن' : 'افزودن به تخته'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
