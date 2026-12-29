@@ -281,8 +281,9 @@
 }
 
 .searchBox {
-  flex: 1;
-  min-width: 220px;
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -291,12 +292,14 @@
   border-radius: 10px;
   padding: 0.55rem 0.85rem;
   color: #64748b;
+  box-sizing: border-box;
 }
 
 .searchInput {
   border: none;
   outline: none;
   width: 100%;
+  min-width: 0;
   font-size: 0.92rem;
   background: transparent;
   color: #0f172a;
@@ -306,6 +309,8 @@
   display: flex;
   gap: 0.6rem;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .filterSelect,
@@ -321,6 +326,28 @@
   background: #ffffff;
   color: #0f172a;
   outline: none;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.filterSelect {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 768px) {
+  .filterSelects {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .filterSelect {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
 }
 
 .miniSelect {

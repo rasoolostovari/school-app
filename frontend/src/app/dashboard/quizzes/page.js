@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import useAuthStore from '../../../stores/authStore';
 import api, { getApiBaseUrl, UPLOAD_TIMEOUT_MS } from '../../../lib/api';
 import { useRealtimeSync } from '../../../lib/useRealtimeSync';
@@ -2065,18 +2066,18 @@ ${url}`;
                             {parsed.student_files && parsed.student_files.length > 0 && (
                               <div style={{ marginTop: '12px', fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' }}>
                                 <span>تعداد برگه‌های پاسخ ارسالی: {parsed.student_files.length} فایل</span>
-                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: '100%', minWidth: 0 }}>
                                   {parsed.student_files.map((sf, si) => {
                                     const sfName = sf.originalname || sf.name || `پاسخنامه-${si + 1}`;
                                     const sfIsImg = isImageAttachment(sf);
                                     const sfIsPdf = isPdfAttachment(sf);
                                     return (
-                                      <div key={si} style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                                      <div key={si} style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: '100%', minWidth: 0 }}>
                                         {(sfIsImg || sfIsPdf) && (
                                           <button
                                             type="button"
                                             className="btn btn-secondary btn-sm"
-                                            style={{ fontSize: '0.75rem', padding: '4px 10px', color: '#10b981' }}
+                                            style={{ fontSize: '0.75rem', padding: '5px 10px', color: '#10b981', flexShrink: 0 }}
                                             onClick={() => setLightboxImage({ url: sf.url, name: sfName, isPdf: sfIsPdf, mimetype: sf.mimetype })}
                                           >
                                             <HiOutlineEye />
@@ -2086,11 +2087,12 @@ ${url}`;
                                         <button
                                           type="button"
                                           className="btn btn-secondary btn-sm"
-                                          style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                                          style={{ fontSize: '0.75rem', padding: '5px 10px', maxWidth: '100%', minWidth: 0, overflow: 'hidden' }}
+                                          title={`دانلود ${sfName}`}
                                           onClick={() => handleDownloadQuizFile(sf.url, sfName, sf.mimetype)}
                                         >
-                                          <HiOutlineDocumentArrowDown />
-                                          <span>دانلود {sfName}</span>
+                                          <HiOutlineDocumentArrowDown style={{ flexShrink: 0 }} />
+                                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '210px', display: 'inline-block' }}>دانلود {sfName}</span>
                                         </button>
                                       </div>
                                     );
@@ -2780,10 +2782,11 @@ ${url}`;
                                           type="button"
                                           onClick={() => handleDownloadQuizFile(f.url, fname, f.mimetype)}
                                           className="btn btn-secondary btn-sm"
-                                          style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                                          style={{ fontSize: '0.72rem', padding: '3px 8px', maxWidth: '100%', minWidth: 0, overflow: 'hidden' }}
+                                          title={`دانلود برگه ${fi + 1} (${fname})`}
                                         >
-                                          <HiOutlineDocumentArrowDown />
-                                          <span>دانلود برگه {fi + 1} ({f.originalname || 'فایل'})</span>
+                                          <HiOutlineDocumentArrowDown style={{ flexShrink: 0 }} />
+                                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '190px', display: 'inline-block' }}>دانلود برگه {fi + 1} ({fname})</span>
                                         </button>
                                       </div>
                                     );
@@ -3132,22 +3135,31 @@ ${url}`;
         </div>
       )}
 
-      {/* 🔍 Lightbox Image & PDF Viewer */}
-      {lightboxImage && (() => {
+      {/* 🔍 Lightbox Image & PDF Viewer (portaled to document.body so it ALWAYS renders above every modal) */}
+      {lightboxImage && typeof document !== 'undefined' && createPortal((() => {
         const lbUrl = typeof lightboxImage === 'string' ? lightboxImage : lightboxImage.url;
         const lbName = typeof lightboxImage === 'string' ? 'quiz-file' : (lightboxImage.name || 'quiz-file');
         const lbMime = typeof lightboxImage === 'string' ? '' : (lightboxImage.mimetype || '');
         const lbIsPdf = typeof lightboxImage === 'object' && (lightboxImage.isPdf || isPdfAttachment(lightboxImage));
         return (
-          <div className={styles.lightboxModal} onClick={() => setLightboxImage(null)}>
+          <div
+            className={styles.lightboxModal}
+            style={{ zIndex: 2147483000 }}
+            onClick={() => setLightboxImage(null)}
+          >
+            <button
+              type="button"
+              className={styles.lightboxCloseBtn}
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxImage(null);
+              }}
+              aria-label="بستن"
+              title="بستن (ESC)"
+            >
+              &times;
+            </button>
             <div className={styles.lightboxContent} onClick={(e) => e.stopPropagation()} style={lbIsPdf ? { maxWidth: '820px', width: '95%' } : undefined}>
-              <button
-                className={styles.lightboxCloseBtn}
-                onClick={() => setLightboxImage(null)}
-                title="بستن (ESC)"
-              >
-                &times;
-              </button>
               {lbIsPdf ? (
                 <div style={{ width: '100%', paddingTop: '12px' }}>
                   <AuthPdfFrame
@@ -3180,7 +3192,7 @@ ${url}`;
             </div>
           </div>
         );
-      })()}
+      })(), document.body)}
     </div>
   );
 }
