@@ -12,6 +12,7 @@ import {
   HiOutlinePhoto,
   HiOutlineFilm,
   HiOutlineDocumentText,
+  HiOutlineArrowUturnLeft,
 } from 'react-icons/hi2';
 import { classifyAttachment, isSafeMediaUrl } from './MessageAttachments';
 import EmojiPicker from '../common/EmojiPicker';
@@ -20,6 +21,9 @@ export default function MessageComposer({
   styles,
   editingMessage,
   cancelEditing,
+  replyingTo = null,
+  cancelReply,
+  onTypingChange,
   attachedFiles,
   removeAttachment,
   isRecording,
@@ -106,6 +110,27 @@ export default function MessageComposer({
           >
             <HiOutlineXMark />
             <span>انصراف</span>
+          </button>
+        </div>
+      )}
+
+      {replyingTo && !editingMessage && (
+        <div className={styles.replyBanner}>
+          <div className={styles.replyBannerInfo}>
+            <HiOutlineArrowUturnLeft className={styles.replyBannerIcon} />
+            <div className={styles.replyBannerTextCol}>
+              <span className={styles.replyBannerSender}>پاسخ به {replyingTo.sender || 'پیام'}</span>
+              <span className={styles.replyBannerPreview}>{replyingTo.preview || 'پیام'}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className={styles.cancelEditBtn}
+            onClick={cancelReply}
+            title="لغو پاسخ"
+            aria-label="لغو پاسخ"
+          >
+            <HiOutlineXMark />
           </button>
         </div>
       )}
@@ -276,7 +301,11 @@ export default function MessageComposer({
                   : placeholder
               }
               value={newMessageText}
-              onChange={(e) => setNewMessageText(e.target.value)}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setNewMessageText(nextVal);
+                onTypingChange?.(Boolean(nextVal.trim()));
+              }}
               data-testid="chat-message-input"
             />
 

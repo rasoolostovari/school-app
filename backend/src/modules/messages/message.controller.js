@@ -16,6 +16,13 @@ class MessageController {
     } catch (err) { next(err); }
   }
 
+  async getPresence(req, res, next) {
+    try {
+      const presence = await messageService.getPresence(req.user, req.params.userId);
+      res.json({ success: true, data: presence });
+    } catch (err) { next(err); }
+  }
+
   async getMessages(req, res, next) {
     try {
       const result = await messageService.getConversationMessages(

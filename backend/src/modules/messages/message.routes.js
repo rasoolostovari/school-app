@@ -34,6 +34,7 @@ router.post('/calls/:id/end', messageController.endCall);
 router.post('/', messageController.send);
 router.post('/broadcast', authorize('teacher'), messageController.broadcast);
 router.get('/conversations', messageController.getConversations);
+router.get('/presence/:userId', messageController.getPresence);
 router.get('/conversations/:id', messageController.getMessages);
 router.post('/conversations/:id/read', messageController.markConversationRead);
 router.post('/:id/reactions', messageController.toggleDirectReaction);

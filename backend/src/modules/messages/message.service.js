@@ -342,7 +342,68 @@ class MessageService {
     return { allowed: true, delayed_for_quiet_hours: false };
   }
 
-  async send(senderOrId, { receiver_id, receiver_username, class_id, content, attachments }, io = null) {
+  async resolveReplySnapshot(messageType, { reply_to_id, senderId, receiverId, groupId }) {
+    if (!reply_to_id) {
+      return { reply_to_id: null, reply_to_sender: null, reply_to_preview: null };
+    }
+    try {
+      if (messageType === 'group') {
+        const refMsg = await db('message_group_messages as gm')
+          .leftJoin('users as u', 'u.id', 'gm.sender_id')
+          .where({ 'gm.id': reply_to_id, 'gm.group_id': groupId })
+          .select('gm.id', 'gm.content', 'gm.attachments', 'u.display_name as sender_name')
+          .first();
+        if (!refMsg) return { reply_to_id: null, reply_to_sender: null, reply_to_preview: null };
+        let parsedAtt = [];
+        try { parsedAtt = JSON.parse(refMsg.attachments || '[]'); } catch (_e) {}
+        return {
+          reply_to_id: refMsg.id,
+          reply_to_sender: refMsg.sender_name || 'کاربر',
+          reply_to_preview: getMessagePreviewLabel(refMsg.content || '', parsedAtt).slice(0, 140),
+        };
+      }
+      const refMsg = await db('messages as m')
+        .leftJoin('users as u', 'u.id', 'm.sender_id')
+        .where({ 'm.id': reply_to_id })
+        .andWhere(function () {
+          this.where({ 'm.sender_id': senderId, 'm.receiver_id': receiverId })
+            .orWhere({ 'm.sender_id': receiverId, 'm.receiver_id': senderId });
+        })
+        .select('m.id', 'm.content', 'm.attachments', 'u.display_name as sender_name')
+        .first();
+      if (!refMsg) return { reply_to_id: null, reply_to_sender: null, reply_to_preview: null };
+      let parsedAtt = [];
+      try { parsedAtt = JSON.parse(refMsg.attachments || '[]'); } catch (_e) {}
+      return {
+        reply_to_id: refMsg.id,
+        reply_to_sender: refMsg.sender_name || 'کاربر',
+        reply_to_preview: getMessagePreviewLabel(refMsg.content || '', parsedAtt).slice(0, 140),
+      };
+    } catch (_e) {
+      return { reply_to_id: null, reply_to_sender: null, reply_to_preview: null };
+    }
+  }
+
+  async getPresence(currentUser, targetUserId) {
+    const target = await db('users')
+      .where({ id: targetUserId })
+      .select('id', 'school_id', 'last_seen_at')
+      .first();
+    if (!target) throw notFoundError('کاربر یافت نشد');
+    assertSameSchool(currentUser, target, 'دسترسی به وضعیت کاربر مدرسه دیگر مجاز نیست');
+    let online = false;
+    try {
+      const { isUserOnline } = require('../../socket');
+      online = typeof isUserOnline === 'function' ? isUserOnline(target.id) : false;
+    } catch (_e) {}
+    return {
+      user_id: target.id,
+      online,
+      last_seen_at: online ? null : (target.last_seen_at || null),
+    };
+  }
+
+  async send(senderOrId, { receiver_id, receiver_username, class_id, content, attachments, reply_to_id }, io = null) {
     const sender = typeof senderOrId === 'object' && senderOrId !== null
       ? senderOrId
       : await db('users').where({ id: senderOrId }).first();
@@ -388,6 +449,14 @@ class MessageService {
 
     const qhCheck = await this.checkQuietHours(sender.id, finalReceiverId, class_id);
 
+    const replySnap = finalReceiverId
+      ? await this.resolveReplySnapshot('direct', {
+          reply_to_id,
+          senderId: sender.id,
+          receiverId: finalReceiverId,
+        })
+      : { reply_to_id: null, reply_to_sender: null, reply_to_preview: null };
+
     const id = generateId();
     const timestamp = now();
     await db('messages').insert({
@@ -397,6 +466,9 @@ class MessageService {
       class_id: class_id || null,
       content: trimmedContent,
       attachments: JSON.stringify(safeAttachments),
+      reply_to_id: replySnap.reply_to_id,
+      reply_to_sender: replySnap.reply_to_sender,
+      reply_to_preview: replySnap.reply_to_preview,
       is_broadcast: false,
       is_read: false,
       is_edited: false,
@@ -1253,7 +1325,7 @@ class MessageService {
     return { group, messages: enriched };
   }
 
-  async sendGroupMessage(user, groupId, { content, attachments }, io = null) {
+  async sendGroupMessage(user, groupId, { content, attachments, reply_to_id }, io = null) {
     await this.assertGroupAccess(user, groupId);
 
     const safeAttachments = sanitizeMessageAttachments(attachments);
@@ -1265,6 +1337,11 @@ class MessageService {
       throw err;
     }
 
+    const replySnap = await this.resolveReplySnapshot('group', {
+      reply_to_id,
+      groupId,
+    });
+
     const id = generateId();
     const timestamp = now();
     await db('message_group_messages').insert({
@@ -1273,6 +1350,9 @@ class MessageService {
       sender_id: user.id,
       content: trimmedContent,
       attachments: JSON.stringify(safeAttachments),
+      reply_to_id: replySnap.reply_to_id,
+      reply_to_sender: replySnap.reply_to_sender,
+      reply_to_preview: replySnap.reply_to_preview,
       is_edited: false,
       sent_at: timestamp,
     });

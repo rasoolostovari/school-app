@@ -837,8 +837,8 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: 76%;
+  gap: 0;
+  max-width: 82%;
   min-width: 0;
 }
 
@@ -1103,6 +1103,288 @@
 .quickReactionBtn:hover {
   background: var(--bg-hover);
   transform: scale(1.18);
+}
+
+/* Click-to-open unified Telegram-style Message Context Menu */
+.messageBubbleClickable {
+  cursor: pointer;
+  user-select: text;
+  transition: transform 0.12s ease, box-shadow 0.18s ease;
+}
+
+.messageBubbleClickable:active {
+  transform: scale(0.985);
+}
+
+.messageBubbleSelected {
+  box-shadow: 0 0 0 2px #6366f1, 0 12px 28px -8px rgba(79, 70, 229, 0.45) !important;
+}
+
+.msgContextMenu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 120;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  padding: 6px;
+  box-shadow: 0 18px 42px -10px rgba(15, 23, 42, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: calc(100vw - 24px);
+  animation: fadeIn 0.12s ease;
+}
+
+[data-theme='dark'] .msgContextMenu {
+  box-shadow: 0 20px 48px -10px rgba(0, 0, 0, 0.78);
+}
+
+.msgContextMenuBelow {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+
+.outgoing .msgContextMenu {
+  right: 0;
+}
+
+.incoming .msgContextMenu {
+  left: 0;
+}
+
+.msgContextReactions {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.msgContextReactions::-webkit-scrollbar {
+  display: none;
+}
+
+.msgContextDivider {
+  height: 1px;
+  background: var(--border-color);
+  margin: 0 4px;
+}
+
+.msgContextActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 2px;
+  flex-wrap: nowrap;
+}
+
+.msgContextActionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.msgContextActionBtn:hover {
+  background: var(--bg-hover);
+  color: var(--primary-600);
+}
+
+.msgContextActionDanger {
+  color: #e11d48;
+}
+
+.msgContextActionDanger:hover {
+  background: rgba(244, 63, 94, 0.12);
+  color: #e11d48;
+}
+
+/* Quoted Reply inside Bubble */
+.replyQuoteBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 5px 9px;
+  border: none;
+  border-right: 3px solid #a5b4fc;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  text-align: right;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.incoming .replyQuoteBox {
+  border-right-color: var(--primary-500);
+  background: rgba(79, 70, 229, 0.08);
+}
+
+.replyQuoteSender {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #c7d2fe;
+}
+
+.incoming .replyQuoteSender {
+  color: var(--primary-600);
+}
+
+[data-theme='dark'] .incoming .replyQuoteSender {
+  color: #a5b4fc;
+}
+
+.replyQuoteText {
+  font-size: 0.74rem;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Flash highlight when scrolling to quoted reply */
+.msgHighlightFlash {
+  animation: msgFlashPulse 1.4s ease;
+}
+
+@keyframes msgFlashPulse {
+  0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.75); }
+  40% { box-shadow: 0 0 0 6px rgba(99, 102, 241, 0.25); }
+  100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+}
+
+/* Reply Banner above Composer */
+.replyBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: rgba(79, 70, 229, 0.08);
+  border-right: 3px solid var(--primary-500);
+}
+
+[data-theme='dark'] .replyBanner {
+  background: rgba(129, 140, 248, 0.14);
+}
+
+.replyBannerInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.replyBannerIcon {
+  color: var(--primary-500);
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.replyBannerTextCol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.replyBannerSender {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--primary-600);
+}
+
+[data-theme='dark'] .replyBannerSender {
+  color: #c7d2fe;
+}
+
+.replyBannerPreview {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Online Presence & Typing Indicator */
+.onlineStatusText {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #059669;
+  font-weight: 700;
+}
+
+[data-theme='dark'] .onlineStatusText {
+  color: #34d399;
+}
+
+.onlineDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+  flex-shrink: 0;
+}
+
+.typingStatusText {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary-600);
+  font-weight: 700;
+}
+
+[data-theme='dark'] .typingStatusText {
+  color: #a5b4fc;
+}
+
+.typingDots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.typingDots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+  animation: typingBounce 1.1s infinite ease-in-out;
+}
+
+.typingDots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.typingDots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes typingBounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.45; }
+  40% { transform: translateY(-3px); opacity: 1; }
 }
 
 /* Editing Banner */

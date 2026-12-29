@@ -32,6 +32,7 @@ import {
   HiOutlineBell,
   HiOutlineBellSlash,
   HiOutlineFaceSmile,
+  HiOutlineArrowUturnLeft,
 } from 'react-icons/hi2';
 import { QUICK_REACTIONS } from '../../../components/common/EmojiPicker';
 import useCallStore from '../../../stores/callStore';
@@ -205,6 +206,15 @@ function MessagesPageContent() {
   // Edit & Delete state
   const [editingMessage, setEditingMessage] = useState(null); // { id, content, isGroup, groupId }
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState(null);
+  const [menuPlacement, setMenuPlacement] = useState('above'); // 'above' | 'below'
+  const [replyingTo, setReplyingTo] = useState(null); // { id, sender, preview }
+  const [highlightedMsgId, setHighlightedMsgId] = useState(null);
+  const [partnerPresence, setPartnerPresence] = useState({ online: false, last_seen_at: null });
+  const [partnerTyping, setPartnerTyping] = useState(false);
+  const [groupTypingMap, setGroupTypingMap] = useState({}); // userId -> name
+  const typingIdleTimerRef = useRef(null);
+  const typingLastEmitRef = useRef(0);
+  const remoteTypingTimersRef = useRef({});
   const [deleteModal, setDeleteModal] = useState({
     isOpen: false,
     message: null,
@@ -282,6 +292,183 @@ function MessagesPageContent() {
       toast.error('ثبت واکنش انجام نشد');
     }
   };
+
+  const emitTypingSignal = (isTyping) => {
+    try {
+      const socket = getSocket();
+      const partner = activePartnerRef.current;
+      const grp = activeGroupRef.current;
+      if (grp?.id) {
+        socket.emit('chat:typing', { group_id: grp.id, is_typing: Boolean(isTyping) });
+      } else if (partner?.id) {
+        socket.emit('chat:typing', { to_user_id: partner.id, is_typing: Boolean(isTyping) });
+      }
+    } catch (_e) {}
+  };
+
+  const handleTypingChange = (hasText) => {
+    if (!hasText) {
+      if (typingIdleTimerRef.current) clearTimeout(typingIdleTimerRef.current);
+      typingLastEmitRef.current = 0;
+      emitTypingSignal(false);
+      return;
+    }
+    const nowMs = Date.now();
+    if (nowMs - typingLastEmitRef.current > 2000) {
+      typingLastEmitRef.current = nowMs;
+      emitTypingSignal(true);
+    }
+    if (typingIdleTimerRef.current) clearTimeout(typingIdleTimerRef.current);
+    typingIdleTimerRef.current = setTimeout(() => {
+      typingLastEmitRef.current = 0;
+      emitTypingSignal(false);
+    }, 2500);
+  };
+
+  const formatLastSeen = (iso) => {
+    if (!iso) return '';
+    try {
+      const dt = new Date(iso);
+      if (Number.isNaN(dt.getTime())) return '';
+      const nowDt = new Date();
+      const timeStr = dt.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+      const sameDay = dt.toDateString() === nowDt.toDateString();
+      if (sameDay) return `آخرین بازدید ${timeStr}`;
+      const yest = new Date(nowDt);
+      yest.setDate(nowDt.getDate() - 1);
+      if (dt.toDateString() === yest.toDateString()) return `آخرین بازدید دیروز ${timeStr}`;
+      const dateStr = dt.toLocaleDateString('fa-IR', { month: 'short', day: 'numeric' });
+      return `آخرین بازدید ${dateStr}`;
+    } catch (_e) {
+      return '';
+    }
+  };
+
+  const handleBubbleClick = (e, msgId) => {
+    if (e.target?.closest?.('button, a, audio, video, [data-no-msg-menu="true"], [data-reaction-picker="true"]')) {
+      return;
+    }
+    if (typeof window !== 'undefined' && window.getSelection()?.toString()?.trim()) {
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMenuPlacement(rect.top < 175 ? 'below' : 'above');
+    setReactionPickerMsgId((prev) => (prev === msgId ? null : msgId));
+  };
+
+  const handleStartReply = (msg) => {
+    if (!msg?.id) return;
+    const atts = parseAttachments(msg.attachments);
+    const preview = (msg.content && String(msg.content).trim())
+      ? String(msg.content).trim().slice(0, 120)
+      : atts.length > 0
+      ? '📎 فایل پیوست'
+      : 'پیام';
+    const sender = msg.sender_id === user?.id
+      ? 'خودتان'
+      : msg.sender_name || activePartnerRef.current?.display_name || 'کاربر';
+    setEditingMessage(null);
+    setReactionPickerMsgId(null);
+    setReplyingTo({ id: msg.id, sender, preview });
+  };
+
+  const handleCopyMessageText = (msg) => {
+    setReactionPickerMsgId(null);
+    const txt = String(msg?.content || '').trim();
+    if (!txt) return;
+    navigator.clipboard?.writeText(txt).then(
+      () => toast.success('متن پیام کپی شد'),
+      () => toast.error('کپی انجام نشد')
+    );
+  };
+
+  const scrollToQuotedMessage = (e, targetId) => {
+    e.stopPropagation();
+    if (!targetId || typeof document === 'undefined') return;
+    const el = document.querySelector(`[data-msg-id="${CSS.escape(String(targetId))}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedMsgId(targetId);
+      setTimeout(() => {
+        setHighlightedMsgId((curr) => (curr === targetId ? null : curr));
+      }, 1500);
+    } else {
+      toast('پیام اصلی در این صفحه یافت نشد');
+    }
+  };
+
+  const renderMessageMenu = (msg, canEdit, canDelete, isGroup, groupId) => (
+    <div
+      className={`${styles.msgContextMenu} ${menuPlacement === 'below' ? styles.msgContextMenuBelow : ''}`}
+      data-reaction-picker="true"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className={styles.msgContextReactions}>
+        {QUICK_REACTIONS.map((emoji) => (
+          <button
+            key={emoji}
+            type="button"
+            className={styles.quickReactionBtn}
+            onClick={() => handleToggleReaction(msg, emoji, isGroup, groupId)}
+          >
+            {emoji}
+          </button>
+        ))}
+      </div>
+      <div className={styles.msgContextDivider} />
+      <div className={styles.msgContextActions}>
+        <button
+          type="button"
+          className={styles.msgContextActionBtn}
+          onClick={() => handleStartReply(msg)}
+        >
+          <HiOutlineArrowUturnLeft />
+          <span>پاسخ</span>
+        </button>
+        {msg.content && String(msg.content).trim() ? (
+          <button
+            type="button"
+            className={styles.msgContextActionBtn}
+            onClick={() => handleCopyMessageText(msg)}
+          >
+            <HiOutlineClipboardDocument />
+            <span>کپی</span>
+          </button>
+        ) : null}
+        {canEdit && (
+          <button
+            type="button"
+            className={styles.msgContextActionBtn}
+            onClick={() => {
+              setReactionPickerMsgId(null);
+              startEditMessage(msg, isGroup, groupId);
+            }}
+          >
+            <HiOutlinePencilSquare />
+            <span>ویرایش</span>
+          </button>
+        )}
+        {canDelete && (
+          <button
+            type="button"
+            className={`${styles.msgContextActionBtn} ${styles.msgContextActionDanger}`}
+            onClick={() => {
+              setReactionPickerMsgId(null);
+              setDeleteModal({
+                isOpen: true,
+                message: msg,
+                isGroup,
+                groupId,
+              });
+            }}
+          >
+            <HiOutlineTrash />
+            <span>حذف</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
 
   useEffect(() => {
     activeGroupRef.current = activeGroup;
@@ -526,6 +713,59 @@ function MessagesPageContent() {
       }
     }, 4000);
 
+    const onPresenceUpdate = ({ user_id: uid, online, last_seen_at: lastSeen } = {}) => {
+      if (!uid) return;
+      const partner = activePartnerRef.current;
+      if (partner && String(uid) === String(partner.id)) {
+        setPartnerPresence({
+          online: Boolean(online),
+          last_seen_at: online ? null : (lastSeen || new Date().toISOString()),
+        });
+      }
+    };
+
+    const onChatTyping = ({ from_user_id: fromId, from_name: fromName, group_id: grpId, is_typing: isTyping } = {}) => {
+      if (!fromId || String(fromId) === String(user.id)) return;
+      if (grpId) {
+        if (!activeGroupRef.current || String(activeGroupRef.current.id) !== String(grpId)) return;
+        const timerKey = `g:${grpId}:${fromId}`;
+        if (remoteTypingTimersRef.current[timerKey]) {
+          clearTimeout(remoteTypingTimersRef.current[timerKey]);
+          delete remoteTypingTimersRef.current[timerKey];
+        }
+        if (isTyping) {
+          setGroupTypingMap((prev) => ({ ...prev, [fromId]: fromName || 'کاربر' }));
+          remoteTypingTimersRef.current[timerKey] = setTimeout(() => {
+            setGroupTypingMap((prev) => {
+              const next = { ...prev };
+              delete next[fromId];
+              return next;
+            });
+          }, 4500);
+        } else {
+          setGroupTypingMap((prev) => {
+            const next = { ...prev };
+            delete next[fromId];
+            return next;
+          });
+        }
+        return;
+      }
+      const partner = activePartnerRef.current;
+      if (!partner || String(fromId) !== String(partner.id)) return;
+      const timerKey = `d:${fromId}`;
+      if (remoteTypingTimersRef.current[timerKey]) {
+        clearTimeout(remoteTypingTimersRef.current[timerKey]);
+        delete remoteTypingTimersRef.current[timerKey];
+      }
+      setPartnerTyping(Boolean(isTyping));
+      if (isTyping) {
+        remoteTypingTimersRef.current[timerKey] = setTimeout(() => {
+          setPartnerTyping(false);
+        }, 4500);
+      }
+    };
+
     socket.on('message:new', onDirectMessage);
     socket.on('message:edited', onDirectEdited);
     socket.on('message:deleted', onDirectDeleted);
@@ -535,12 +775,17 @@ function MessagesPageContent() {
     socket.on('group:message:edited', onGroupEdited);
     socket.on('group:message:deleted', onGroupDeleted);
     socket.on('group:message:reaction', onGroupReaction);
+    socket.on('presence:update', onPresenceUpdate);
+    socket.on('chat:typing', onChatTyping);
     if (typeof window !== 'undefined') {
       window.addEventListener('educonnect:sync', onSyncEvent);
     }
 
     return () => {
       clearInterval(fallbackTimer);
+      Object.values(remoteTypingTimersRef.current).forEach((t) => clearTimeout(t));
+      remoteTypingTimersRef.current = {};
+      if (typingIdleTimerRef.current) clearTimeout(typingIdleTimerRef.current);
       socket.off('message:new', onDirectMessage);
       socket.off('message:edited', onDirectEdited);
       socket.off('message:deleted', onDirectDeleted);
@@ -550,6 +795,8 @@ function MessagesPageContent() {
       socket.off('group:message:edited', onGroupEdited);
       socket.off('group:message:deleted', onGroupDeleted);
       socket.off('group:message:reaction', onGroupReaction);
+      socket.off('presence:update', onPresenceUpdate);
+      socket.off('chat:typing', onChatTyping);
       if (typeof window !== 'undefined') {
         window.removeEventListener('educonnect:sync', onSyncEvent);
       }
@@ -752,10 +999,27 @@ function MessagesPageContent() {
 
   const selectConversation = async (partnerUser) => {
     if (!partnerUser) return;
+    emitTypingSignal(false);
     activeGroupRef.current = null;
     activePartnerRef.current = partnerUser;
     setActiveGroup(null);
     setActivePartner(partnerUser);
+    setReplyingTo(null);
+    setReactionPickerMsgId(null);
+    setPartnerTyping(false);
+    setGroupTypingMap({});
+    setPartnerPresence({ online: false, last_seen_at: null });
+
+    api.get(`/messages/presence/${partnerUser.id}`)
+      .then((res) => {
+        if (activePartnerRef.current?.id === partnerUser.id && res.data?.data) {
+          setPartnerPresence({
+            online: Boolean(res.data.data.online),
+            last_seen_at: res.data.data.last_seen_at || null,
+          });
+        }
+      })
+      .catch(() => {});
 
     try {
       const res = await api.get(`/messages/conversations/${partnerUser.id}`);
@@ -769,10 +1033,15 @@ function MessagesPageContent() {
 
   const selectGroup = async (group) => {
     if (!group) return;
+    emitTypingSignal(false);
     activePartnerRef.current = null;
     activeGroupRef.current = group;
     setActivePartner(null);
     setActiveGroup(group);
+    setReplyingTo(null);
+    setReactionPickerMsgId(null);
+    setPartnerTyping(false);
+    setGroupTypingMap({});
     try {
       const res = await api.get(`/messages/groups/${group.id}/messages`);
       setGroupMessages(res.data.data.messages || []);
@@ -1198,8 +1467,11 @@ function MessagesPageContent() {
       return;
     }
 
+    const currentReply = replyingTo;
     setNewMessageText('');
     setAttachedFiles([]);
+    setReplyingTo(null);
+    handleTypingChange(false);
     setSending(true);
 
     if (activeGroup) {
@@ -1208,6 +1480,7 @@ function MessagesPageContent() {
         const res = await api.post(`/messages/groups/${activeGroup.id}/messages`, {
           content: textToSend,
           attachments: filesToSend,
+          reply_to_id: currentReply?.id || null,
         });
         const serverMsg = res.data.data.message;
         if (serverMsg) {
@@ -1233,6 +1506,9 @@ function MessagesPageContent() {
         receiver_id: activePartner.id,
         content: textToSend,
         attachments: filesToSend,
+        reply_to_id: currentReply?.id || null,
+        reply_to_sender: currentReply?.sender || null,
+        reply_to_preview: currentReply?.preview || null,
         sent_at: new Date().toISOString(),
         is_read: false,
       };
@@ -1260,6 +1536,7 @@ function MessagesPageContent() {
           receiver_id: activePartner.id,
           content: textToSend,
           attachments: filesToSend,
+          reply_to_id: currentReply?.id || null,
         });
         const serverMsg = res.data?.data?.message;
         if (serverMsg) {
@@ -2263,8 +2540,21 @@ function MessagesPageContent() {
                         </span>
                       )}
                     </div>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-                      {activeGroup.members_count || 1} عضو • {activeGroup.description || 'کانال رسمی'}
+                    <span className={styles.chatPartnerSubtitle}>
+                      {(() => {
+                        const typingNames = Object.values(groupTypingMap);
+                        if (typingNames.length > 0) {
+                          return (
+                            <span className={styles.typingStatusText}>
+                              {typingNames.length === 1
+                                ? `${typingNames[0]} در حال تایپ`
+                                : `${typingNames.length} نفر در حال تایپ`}
+                              <span className={styles.typingDots}><i /><i /><i /></span>
+                            </span>
+                          );
+                        }
+                        return `${activeGroup.members_count || 1} عضو • ${activeGroup.description || 'کانال رسمی'}`;
+                      })()}
                     </span>
                   </div>
                 </div>
@@ -2355,11 +2645,17 @@ function MessagesPageContent() {
                     return (
                       <div
                         key={msg.id}
+                        data-msg-id={msg.id}
                         className={`${styles.messageRow} ${isOutgoing ? styles.outgoing : styles.incoming}`}
                       >
                         <div className={styles.messageBubbleWrapper}>
                           <div className={styles.bubbleCol}>
-                          <div className={styles.messageBubble}>
+                          <div
+                            className={`${styles.messageBubble} ${styles.messageBubbleClickable} ${
+                              reactionPickerMsgId === msg.id ? styles.messageBubbleSelected : ''
+                            } ${highlightedMsgId === msg.id ? styles.msgHighlightFlash : ''}`}
+                            onClick={(e) => handleBubbleClick(e, msg.id)}
+                          >
                             {!isOutgoing && (
                               <div className={styles.msgSenderName}>
                                 <span>{msg.sender_name}</span>
@@ -2367,6 +2663,16 @@ function MessagesPageContent() {
                                   <span className={styles.senderCodeTag}>کد: {msg.sender_personnel_code}</span>
                                 )}
                               </div>
+                            )}
+                            {msg.reply_to_preview && (
+                              <button
+                                type="button"
+                                className={styles.replyQuoteBox}
+                                onClick={(e) => scrollToQuotedMessage(e, msg.reply_to_id)}
+                              >
+                                <span className={styles.replyQuoteSender}>{msg.reply_to_sender || 'پیام'}</span>
+                                <span className={styles.replyQuoteText}>{msg.reply_to_preview}</span>
+                              </button>
                             )}
                             {msg.content && String(msg.content).trim() ? <p>{msg.content}</p> : null}
 
@@ -2416,64 +2722,9 @@ function MessagesPageContent() {
                           )}
                           </div>
 
-                          {/* Quick Reaction Picker Bar */}
-                          {reactionPickerMsgId === msg.id && (
-                            <div className={styles.quickReactionBar} data-reaction-picker="true">
-                              {QUICK_REACTIONS.map((emoji) => (
-                                <button
-                                  key={emoji}
-                                  type="button"
-                                  className={styles.quickReactionBtn}
-                                  onClick={() => handleToggleReaction(msg, emoji, true, activeGroup.id)}
-                                >
-                                  {emoji}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-
-                          {/* Message Action Buttons */}
-                          <div className={styles.messageActions}>
-                            <button
-                              type="button"
-                              className={styles.msgActionBtn}
-                              data-reaction-picker="true"
-                              title="واکنش به پیام"
-                              aria-label="واکنش به پیام"
-                              onClick={() =>
-                                setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
-                              }
-                            >
-                              <HiOutlineFaceSmile />
-                            </button>
-                            {canEdit && (
-                              <button
-                                type="button"
-                                className={styles.msgActionBtn}
-                                title="ویرایش پیام"
-                                onClick={() => startEditMessage(msg, true, activeGroup.id)}
-                              >
-                                <HiOutlinePencilSquare />
-                              </button>
-                            )}
-                            {canDelete && (
-                              <button
-                                type="button"
-                                className={`${styles.msgActionBtn} ${styles.msgActionBtnDanger}`}
-                                title="حذف پیام"
-                                onClick={() =>
-                                  setDeleteModal({
-                                    isOpen: true,
-                                    message: msg,
-                                    isGroup: true,
-                                    groupId: activeGroup.id,
-                                  })
-                                }
-                              >
-                                <HiOutlineTrash />
-                              </button>
-                            )}
-                          </div>
+                          {/* Click-to-open unified Message Menu */}
+                          {reactionPickerMsgId === msg.id &&
+                            renderMessageMenu(msg, canEdit, canDelete, true, activeGroup.id)}
                         </div>
                       </div>
                     );
@@ -2487,6 +2738,9 @@ function MessagesPageContent() {
                 styles={styles}
                 editingMessage={editingMessage}
                 cancelEditing={cancelEditing}
+                replyingTo={replyingTo}
+                cancelReply={() => setReplyingTo(null)}
+                onTypingChange={handleTypingChange}
                 attachedFiles={attachedFiles}
                 removeAttachment={removeAttachment}
                 isRecording={isRecording}
@@ -2588,15 +2842,29 @@ function MessagesPageContent() {
                             )}
                           </div>
                           <span className={styles.chatPartnerSubtitle}>
-                            {activePartner.role === 'parent'
-                              ? `اولیا • ${activePartner.student_name || 'دانش‌آموز'}`
-                              : activePartner.is_principal || ['admin', 'manager', 'principal'].includes(activePartner.role)
-                              ? 'مدیر مدرسه'
-                              : activePartner.role === 'teacher'
-                              ? activePartner.subject || 'معلم'
-                              : activePartner.grade
-                              ? `دانش‌آموز • ${activePartner.grade}`
-                              : 'دانش‌آموز'}
+                            {partnerTyping ? (
+                              <span className={styles.typingStatusText}>
+                                در حال تایپ
+                                <span className={styles.typingDots}><i /><i /><i /></span>
+                              </span>
+                            ) : partnerPresence.online ? (
+                              <span className={styles.onlineStatusText}>
+                                <span className={styles.onlineDot} />
+                                آنلاین
+                              </span>
+                            ) : partnerPresence.last_seen_at ? (
+                              formatLastSeen(partnerPresence.last_seen_at)
+                            ) : activePartner.role === 'parent' ? (
+                              `اولیا • ${activePartner.student_name || 'دانش‌آموز'}`
+                            ) : activePartner.is_principal || ['admin', 'manager', 'principal'].includes(activePartner.role) ? (
+                              'مدیر مدرسه'
+                            ) : activePartner.role === 'teacher' ? (
+                              activePartner.subject || 'معلم'
+                            ) : activePartner.grade ? (
+                              `دانش‌آموز • ${activePartner.grade}`
+                            ) : (
+                              'دانش‌آموز'
+                            )}
                           </span>
                         </div>
                       </>
@@ -2647,11 +2915,27 @@ function MessagesPageContent() {
                     return (
                       <div
                         key={msg.id}
+                        data-msg-id={msg.id}
                         className={`${styles.messageRow} ${isOutgoing ? styles.outgoing : styles.incoming}`}
                       >
                         <div className={styles.messageBubbleWrapper}>
                           <div className={styles.bubbleCol}>
-                          <div className={styles.messageBubble}>
+                          <div
+                            className={`${styles.messageBubble} ${styles.messageBubbleClickable} ${
+                              reactionPickerMsgId === msg.id ? styles.messageBubbleSelected : ''
+                            } ${highlightedMsgId === msg.id ? styles.msgHighlightFlash : ''}`}
+                            onClick={(e) => handleBubbleClick(e, msg.id)}
+                          >
+                            {msg.reply_to_preview && (
+                              <button
+                                type="button"
+                                className={styles.replyQuoteBox}
+                                onClick={(e) => scrollToQuotedMessage(e, msg.reply_to_id)}
+                              >
+                                <span className={styles.replyQuoteSender}>{msg.reply_to_sender || 'پیام'}</span>
+                                <span className={styles.replyQuoteText}>{msg.reply_to_preview}</span>
+                              </button>
+                            )}
                             {msg.content && String(msg.content).trim() ? <p>{msg.content}</p> : null}
 
                             <MessageAttachments
@@ -2717,64 +3001,9 @@ function MessagesPageContent() {
                           )}
                           </div>
 
-                          {/* Quick Reaction Picker Bar */}
-                          {reactionPickerMsgId === msg.id && (
-                            <div className={styles.quickReactionBar} data-reaction-picker="true">
-                              {QUICK_REACTIONS.map((emoji) => (
-                                <button
-                                  key={emoji}
-                                  type="button"
-                                  className={styles.quickReactionBtn}
-                                  onClick={() => handleToggleReaction(msg, emoji, false, null)}
-                                >
-                                  {emoji}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-
-                          {/* Message Action Buttons */}
-                          <div className={styles.messageActions}>
-                            <button
-                              type="button"
-                              className={styles.msgActionBtn}
-                              data-reaction-picker="true"
-                              title="واکنش به پیام"
-                              aria-label="واکنش به پیام"
-                              onClick={() =>
-                                setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
-                              }
-                            >
-                              <HiOutlineFaceSmile />
-                            </button>
-                            {canEdit && (
-                              <button
-                                type="button"
-                                className={styles.msgActionBtn}
-                                title="ویرایش پیام"
-                                onClick={() => startEditMessage(msg, false, null)}
-                              >
-                                <HiOutlinePencilSquare />
-                              </button>
-                            )}
-                            {canDelete && (
-                              <button
-                                type="button"
-                                className={`${styles.msgActionBtn} ${styles.msgActionBtnDanger}`}
-                                title="حذف پیام"
-                                onClick={() =>
-                                  setDeleteModal({
-                                    isOpen: true,
-                                    message: msg,
-                                    isGroup: false,
-                                    groupId: null,
-                                  })
-                                }
-                              >
-                                <HiOutlineTrash />
-                              </button>
-                            )}
-                          </div>
+                          {/* Click-to-open unified Message Menu */}
+                          {reactionPickerMsgId === msg.id &&
+                            renderMessageMenu(msg, canEdit, canDelete, false, null)}
                         </div>
                       </div>
                     );
@@ -2788,6 +3017,9 @@ function MessagesPageContent() {
                 styles={styles}
                 editingMessage={editingMessage}
                 cancelEditing={cancelEditing}
+                replyingTo={replyingTo}
+                cancelReply={() => setReplyingTo(null)}
+                onTypingChange={handleTypingChange}
                 attachedFiles={attachedFiles}
                 removeAttachment={removeAttachment}
                 isRecording={isRecording}

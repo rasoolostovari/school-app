@@ -11,6 +11,13 @@ const { isAllowedOrigin } = require('./utils/corsOrigins');
 
 // In-memory active live classrooms manager
 const activeClassrooms = new Map();
+// Track active socket count per user for real-time online/offline presence
+const onlineUserSockets = new Map();
+
+function isUserOnline(userId) {
+  if (!userId) return false;
+  return (onlineUserSockets.get(String(userId)) || 0) > 0;
+}
 
 function parseCookieHeader(cookieHeader, name) {
   if (!cookieHeader || typeof cookieHeader !== 'string') return null;
@@ -260,6 +267,16 @@ function initSocket(server, config) {
     // Automatically join personal, school, role, and passive class_feed:* rooms
     // (strictly separate from live classroom `class:${classId}` so participant counts stay exact)
     socket.join(`user:${authUser.id}`);
+    const userIdStr = String(authUser.id);
+    const prevSocketCount = onlineUserSockets.get(userIdStr) || 0;
+    onlineUserSockets.set(userIdStr, prevSocketCount + 1);
+    if (prevSocketCount === 0 && authUser.school_id) {
+      io.to(`school:${authUser.school_id}`).emit('presence:update', {
+        user_id: authUser.id,
+        online: true,
+        last_seen_at: null,
+      });
+    }
     if (authUser.school_id) {
       socket.join(`school:${authUser.school_id}`);
       socket.join(`role:${authUser.school_id}:${String(authUser.role || 'student').trim().toLowerCase()}`);
@@ -291,6 +308,39 @@ function initSocket(server, config) {
     socket.on('leave_message_group', ({ groupId } = {}) => {
       if (!groupId) return;
       socket.leave(`group:${groupId}`);
+    });
+
+    // Real-time typing indicator for 1-on-1 and group chats
+    socket.on('chat:typing', async ({ to_user_id, group_id, is_typing } = {}) => {
+      if (!allowSocketEvent(25)) return;
+      const typingFlag = Boolean(is_typing);
+      const fromName = authUser.display_name || authUser.username || 'کاربر';
+      if (group_id) {
+        if (!socket.rooms.has(`group:${group_id}`)) return;
+        socket.to(`group:${group_id}`).emit('chat:typing', {
+          group_id,
+          from_user_id: authUser.id,
+          from_name: fromName,
+          is_typing: typingFlag,
+        });
+        return;
+      }
+      if (to_user_id && String(to_user_id) !== userIdStr) {
+        try {
+          if (authUser.school_id) {
+            const target = await db('users')
+              .where({ id: to_user_id, school_id: authUser.school_id })
+              .select('id')
+              .first();
+            if (!target) return;
+          }
+          io.to(`user:${to_user_id}`).emit('chat:typing', {
+            from_user_id: authUser.id,
+            from_name: fromName,
+            is_typing: typingFlag,
+          });
+        } catch (_e) {}
+      }
     });
 
     // ── Join a Class Room ──
@@ -948,6 +998,25 @@ function initSocket(server, config) {
     });
 
     socket.on('disconnect', () => {
+      const currCount = onlineUserSockets.get(userIdStr) || 0;
+      if (currCount <= 1) {
+        onlineUserSockets.delete(userIdStr);
+        const lastSeenAt = new Date().toISOString();
+        db('users')
+          .where({ id: authUser.id })
+          .update({ last_seen_at: lastSeenAt })
+          .catch(() => {});
+        if (authUser.school_id) {
+          io.to(`school:${authUser.school_id}`).emit('presence:update', {
+            user_id: authUser.id,
+            online: false,
+            last_seen_at: lastSeenAt,
+          });
+        }
+      } else {
+        onlineUserSockets.set(userIdStr, currCount - 1);
+      }
+
       if (currentClassId && activeClassrooms.has(currentClassId)) {
         const room = activeClassrooms.get(currentClassId);
         const leavingParticipant = room.participants.get(socket.id);
@@ -988,4 +1057,4 @@ function initSocket(server, config) {
   return { io, activeClassrooms };
 }
 
-module.exports = { initSocket, activeClassrooms };
+module.exports = { initSocket, activeClassrooms, isUserOnline };
