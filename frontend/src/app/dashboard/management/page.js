@@ -668,35 +668,39 @@ export default function ManagementDashboardPage() {
       {/* ── 3. Main Navigation Tabs ── */}
       <div className={styles.mgmtTabs}>
         <button
+          type="button"
           className={`${styles.mgmtTabBtn} ${activeTab === 'teachers' ? styles.mgmtTabBtnActive : ''}`}
           onClick={() => setActiveTab('teachers')}
         >
-          <HiOutlineAcademicCap style={{ fontSize: '1.2rem' }} />
-          👥 معلمان و کادر مدرسه (با کد اختصاصی)
+          <HiOutlineAcademicCap style={{ fontSize: '1.25rem', flexShrink: 0 }} />
+          <span>معلمان و کادر مدرسه</span>
         </button>
 
         <button
+          type="button"
           className={`${styles.mgmtTabBtn} ${activeTab === 'students' ? styles.mgmtTabBtnActive : ''}`}
           onClick={() => setActiveTab('students')}
         >
-          <HiOutlineUsers style={{ fontSize: '1.2rem' }} />
-          🎓 دانش‌آموزان پایه به پایه
+          <HiOutlineUsers style={{ fontSize: '1.25rem', flexShrink: 0 }} />
+          <span>دانش‌آموزان پایه به پایه</span>
         </button>
 
         <button
+          type="button"
           className={`${styles.mgmtTabBtn} ${activeTab === 'classes' ? styles.mgmtTabBtnActive : ''}`}
           onClick={() => setActiveTab('classes')}
         >
-          <HiOutlineVideoCamera style={{ fontSize: '1.2rem', color: '#ef4444' }} />
-          🎥 وبینار و جلسات آنلاین
+          <HiOutlineVideoCamera style={{ fontSize: '1.25rem', flexShrink: 0, color: activeTab === 'classes' ? '#ffffff' : '#ef4444' }} />
+          <span>وبینار و جلسات آنلاین</span>
         </button>
 
         <button
+          type="button"
           className={`${styles.mgmtTabBtn} ${activeTab === 'directives' ? styles.mgmtTabBtnActive : ''}`}
           onClick={() => setActiveTab('directives')}
         >
-          <HiOutlineMegaphone style={{ fontSize: '1.2rem' }} />
-          📢 بخشنامه‌ها و شورای مدرسه
+          <HiOutlineMegaphone style={{ fontSize: '1.25rem', flexShrink: 0 }} />
+          <span>بخشنامه‌ها و شورا</span>
         </button>
       </div>
 
