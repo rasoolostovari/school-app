@@ -832,7 +832,7 @@ export default function LiveWebinarRoom({
     } catch (err) {
       let msg = err.response?.data?.message || 'خطا در ذخیره ویدیوی ضبط‌شده';
       if (err.response?.status === 413) {
-        msg = 'حجم ویدیو از سقف مجاز سرور یا تونل بیشتر است (در تونل کلودفلر حداکثر حدود ۱۰۰ مگابایت).';
+        msg = 'حجم ویدیو از سقف مجاز سرور بیشتر است.';
       } else if (err.code === 'ECONNABORTED' || String(err.message || '').toLowerCase().includes('timeout')) {
         msg = 'زمان آپلود ویدیو به پایان رسید (مهلت ۱۵ دقیقه).';
       }

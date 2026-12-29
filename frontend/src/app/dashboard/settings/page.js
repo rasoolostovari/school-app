@@ -809,15 +809,15 @@ export default function SettingsPage() {
                   setApiBaseUrl(url);
                   const probe = await probeServer(url);
                   if (probe.success) {
-                    toast.success('اتصال به تونل آنلاین برقرار شد! 🚀');
-                    setServerStatus({ connected: true, message: 'متصل به تونل آنلاین' });
+                    toast.success('اتصال به سرور ثابت برقرار شد! 🚀');
+                    setServerStatus({ connected: true, message: 'متصل به سرور آنلاین ثابت' });
                   } else {
-                    toast.error('تونل آنلاین پاسخ نداد');
+                    toast.error('سرور ثابت پاسخ نداد');
                   }
                 }}
               >
                 <HiOutlineGlobeAlt />
-                اینترنت سیم‌کارت و بیرون (تونل آنلاین پینگی)
+                اتصال به سرور آنلاین ثابت (بدون نیاز به VPN)
               </button>
             </div>
           </div>

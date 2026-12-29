@@ -10,10 +10,7 @@ const config: CapacitorConfig = {
     allowNavigation: [
       'localhost',
       '127.0.0.1',
-      '*.trycloudflare.com',
-      'arrested-notices-constantly-illustrated.trycloudflare.com',
-      'glory-kernel-arrives-kernel.trycloudflare.com',
-      'suffered-dec-furnished-guarantees.trycloudflare.com',
+      'rasool-server.tail9c1c32.ts.net',
     ],
   },
 };

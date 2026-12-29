@@ -4,7 +4,7 @@ export const DEFAULT_LOCAL_API = 'http://localhost:3000/api/v1';
 export const DEFAULT_API_TIMEOUT_MS = 45000;
 export const UPLOAD_TIMEOUT_MS = 15 * 60 * 1000;
 export const DOWNLOAD_TIMEOUT_MS = 15 * 60 * 1000;
-export const DEFAULT_TUNNEL_API = process.env.NEXT_PUBLIC_API_URL || 'https://arrested-notices-constantly-illustrated.trycloudflare.com/api/v1';
+export const DEFAULT_TUNNEL_API = process.env.NEXT_PUBLIC_API_URL || 'https://rasool-server.tail9c1c32.ts.net/api/v1';
 
 // Explicit allow-list of permitted API origins (#29/A17)
 export const ALLOWED_API_ORIGINS = [
@@ -15,9 +15,7 @@ export const ALLOWED_API_ORIGINS = [
   'http://127.0.0.1:3000',
   'http://127.0.0.1:3001',
   'http://127.0.0.1:5000',
-  'https://arrested-notices-constantly-illustrated.trycloudflare.com',
-  'https://glory-kernel-arrives-kernel.trycloudflare.com',
-  'https://suffered-dec-furnished-guarantees.trycloudflare.com',
+  'https://rasool-server.tail9c1c32.ts.net',
   ...(process.env.NEXT_PUBLIC_API_URL
     ? [
         (() => {
@@ -74,8 +72,14 @@ export function isAllowedApiOrigin(candidateUrl) {
 
 export function getApiBaseUrl() {
   if (typeof window !== 'undefined') {
-    const customUrl =
+    let customUrl =
       localStorage.getItem('server_api_url') || localStorage.getItem('educonnect_server_url');
+    // Auto-migrate returning clients away from deprecated Cloudflare Quick Tunnel URLs
+    if (customUrl && /\.trycloudflare\.com/i.test(customUrl)) {
+      localStorage.removeItem('server_api_url');
+      localStorage.removeItem('educonnect_server_url');
+      customUrl = null;
+    }
     if (customUrl && isAllowedApiOrigin(customUrl)) {
       const normalized = normalizeServerUrl(customUrl);
       if (normalized) return normalized;
@@ -156,6 +160,9 @@ export async function autoDetectServer() {
   }
   if (process.env.NEXT_PUBLIC_API_URL) {
     candidates.push(process.env.NEXT_PUBLIC_API_URL);
+  }
+  if (DEFAULT_TUNNEL_API && !candidates.includes(DEFAULT_TUNNEL_API)) {
+    candidates.push(DEFAULT_TUNNEL_API);
   }
   candidates.push('http://localhost:5000/api/v1', 'http://localhost:3000/api/v1');
 
