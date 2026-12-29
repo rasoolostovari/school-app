@@ -294,9 +294,10 @@ export default function DashboardPage() {
 
   const getGreeting = () => {
     const hour = new Date().getHours();
-    if (hour < 12) return 'صبح بخیر و پرانرژی';
-    if (hour < 17) return 'عصر بخیر و خداقوت';
-    return 'شب بخیر و آرامش';
+    if (hour < 12) return 'صبح بخیر';
+    if (hour < 17) return 'روز بخیر';
+    if (hour < 20) return 'عصر بخیر';
+    return 'شب بخیر';
   };
 
   const todayClasses = (classes || []).slice(0, 4).map((cls, idx) => {
@@ -688,7 +689,7 @@ export default function DashboardPage() {
         <div className={styles.heroContent}>
           <div className={styles.heroBadge}>
             <HiOutlineSparkles />
-            <span>سامانه یکپارچه مدیریت آموزشی ادوکانکت • سال تحصیلی ۱۴۰۴-۱۴۰۵</span>
+            <span>ادوکانکت • سال تحصیلی ۱۴۰۵-۱۴۰۶</span>
           </div>
 
           <h1 className={styles.heroTitle}>
@@ -696,22 +697,21 @@ export default function DashboardPage() {
             <Link
               href="/dashboard/settings/"
               className={styles.teacherNameLink}
-              title="برای مشاهده و ویرایش مشخصات فردی و عکس پروفایل کلیک کنید"
+              title="مشاهده و ویرایش پروفایل"
             >
-              <span>{user?.display_name}</span>
-              <span className={styles.editBadge}>✏️</span>
+              {user?.display_name}
             </Link>{' '}
             عزیز
           </h1>
 
           <p className={styles.heroDesc}>
             {isAdmin
-              ? 'وضعیت کلی کادر آموزشی، دانش‌آموزان، کلاس‌ها، اطلاعیه‌ها و امور مالی مجتمع را به‌صورت زنده پایش کنید.'
+              ? 'وضعیت زنده کادر، دانش‌آموزان، کلاس‌ها و امور مالی مدرسه در یک نگاه.'
               : isTeacher
                 ? (classes.length > 0
-                    ? `شما ${classes.length} کلاس فعال دارید. حضور و غیاب دانش‌آموزان را آغاز کنید و تکالیف را مدیریت نمایید.`
-                    : 'به پنل هوشمند آموزشی ادوکانکت خوش آمدید. کلاس‌ها و برنامه‌های درسی خود را برای شروع تدریس ثبت نمایید.')
-                : 'به پنل هوشمند درسی خود خوش آمدید. تکالیف مهلت‌دار و اطلاعیه‌های کلاسی را بررسی کنید.'}
+                    ? `${classes.length} کلاس فعال دارید؛ حضور و غیاب، تکالیف و آزمون‌ها را یکجا مدیریت کنید.`
+                    : 'خوش آمدید! برای شروع تدریس، اولین کلاس خود را ایجاد کنید.')
+                : 'تکالیف، آزمون‌ها و اطلاعیه‌های کلاس‌هایتان همیشه در دسترس شماست.'}
           </p>
         </div>
 
@@ -751,7 +751,7 @@ export default function DashboardPage() {
               <>
                 <Link href="/dashboard/report-card/" className={`${styles.heroBtn} ${styles.heroBtnGold}`}>
                   <HiOutlineDocumentText style={{ color: '#e0e7ff', fontSize: '1.15rem' }} />
-                  <span>کارنامه‌ها و نمرات</span>
+                  <span>کارنامه و نمرات</span>
                 </Link>
                 <button
                   type="button"
@@ -831,7 +831,7 @@ export default function DashboardPage() {
 
             <Link href="/dashboard/messages/" className={styles.heroBtn}>
               <HiOutlineMegaphone style={{ color: '#fda4af', fontSize: '1.15rem' }} />
-              <span>پیام امن</span>
+              <span>پیام‌رسان مدرسه</span>
             </Link>
 
             {isAdmin && (

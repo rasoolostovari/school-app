@@ -95,21 +95,18 @@
 .teacherNameLink {
   color: #fef08a !important;
   text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border-bottom: 2px dashed rgba(254, 240, 138, 0.78);
+  display: inline;
+  border-bottom: 2px solid rgba(254, 240, 138, 0.55);
   transition: all 0.2s ease;
   cursor: pointer;
-  padding: 0 6px;
-  border-radius: 8px;
+  padding: 0 2px 2px 2px;
+  border-radius: 4px;
 }
 
 .teacherNameLink:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.14);
   border-bottom-color: #ffffff;
   color: #ffffff !important;
-  transform: translateY(-1px);
 }
 
 .editBadge {
@@ -144,6 +141,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(150px, 1fr));
   gap: 10px;
+}
+
+.quickActionGrid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  justify-content: center;
 }
 
 .heroBtn {
