@@ -180,8 +180,10 @@ export const useAuthStore = create((set, get) => ({
       });
     } catch (err) {
       const status = err?.response?.status;
-      // Only clear credentials if token is explicitly rejected (401/403) or no cached user exists
-      if (status === 401 || status === 403 || !get().user) {
+      // Only clear credentials if the server explicitly rejects the session (401/403).
+      // Transient network drops or timeouts must never force a logout.
+      if (status === 401 || status === 403) {
+        disconnectSocket();
         if (typeof window !== 'undefined') {
           localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');

@@ -33,6 +33,7 @@ import {
   HiOutlineBellSlash,
   HiOutlineFaceSmile,
   HiOutlineArrowUturnLeft,
+  HiOutlineChevronDown,
 } from 'react-icons/hi2';
 import { QUICK_REACTIONS } from '../../../components/common/EmojiPicker';
 import useCallStore from '../../../stores/callStore';
@@ -223,6 +224,11 @@ function MessagesPageContent() {
   });
 
   const messagesEndRef = useRef(null);
+  const chatFeedRef = useRef(null);
+  const isNearBottomRef = useRef(true);
+  const forceScrollModeRef = useRef('auto'); // 'auto' | 'smooth' | null
+  const [showScrollDown, setShowScrollDown] = useState(false);
+  const [unreadBelowCount, setUnreadBelowCount] = useState(0);
   const activePartnerRef = useRef(null);
   const activeGroupRef = useRef(null);
 
@@ -670,7 +676,9 @@ function MessagesPageContent() {
           const res = await api.get(`/messages/groups/${grp.id}/messages`);
           const serverMsgs = res.data?.data?.messages || [];
           setGroupMessages((prev) => {
-            if (prev.length === serverMsgs.length && prev[prev.length - 1]?.id === serverMsgs[serverMsgs.length - 1]?.id) {
+            const prevLast = prev[prev.length - 1];
+            const nextLast = serverMsgs[serverMsgs.length - 1];
+            if (prev.length === serverMsgs.length && prevLast?.id === nextLast?.id) {
               return prev;
             }
             return serverMsgs;
@@ -681,7 +689,13 @@ function MessagesPageContent() {
           const res = await api.get(`/messages/conversations/${partner.id}`);
           const serverMsgs = res.data?.data?.messages || [];
           setMessages((prev) => {
-            if (prev.length === serverMsgs.length && prev[prev.length - 1]?.id === serverMsgs[serverMsgs.length - 1]?.id) {
+            const prevLast = prev[prev.length - 1];
+            const nextLast = serverMsgs[serverMsgs.length - 1];
+            if (
+              prev.length === serverMsgs.length &&
+              prevLast?.id === nextLast?.id &&
+              Boolean(Number(prevLast?.is_read)) === Boolean(Number(nextLast?.is_read))
+            ) {
               return prev;
             }
             return serverMsgs;
@@ -893,9 +907,44 @@ function MessagesPageContent() {
     }
   }, [conversations, targetUserId, directory]);
 
+  const handleFeedScroll = (e) => {
+    const el = e.currentTarget;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const nearBottom = distanceFromBottom < 140;
+    isNearBottomRef.current = nearBottom;
+    setShowScrollDown(!nearBottom);
+    if (nearBottom) {
+      setUnreadBelowCount(0);
+    }
+  };
+
+  const scrollToLatestMessage = (behavior = 'smooth') => {
+    const el = chatFeedRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior });
+    } else {
+      messagesEndRef.current?.scrollIntoView({ behavior });
+    }
+    isNearBottomRef.current = true;
+    setShowScrollDown(false);
+    setUnreadBelowCount(0);
+  };
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, groupMessages]);
+    const mode = forceScrollModeRef.current;
+    if (mode) {
+      forceScrollModeRef.current = null;
+      scrollToLatestMessage(mode);
+      return;
+    }
+    if (isNearBottomRef.current) {
+      scrollToLatestMessage('smooth');
+    } else {
+      setUnreadBelowCount((prev) => prev + 1);
+      setShowScrollDown(true);
+    }
+  }, [messages.length, groupMessages.length]);
 
   const fetchConversations = async () => {
     try {
@@ -1009,6 +1058,10 @@ function MessagesPageContent() {
     setPartnerTyping(false);
     setGroupTypingMap({});
     setPartnerPresence({ online: false, last_seen_at: null });
+    setShowScrollDown(false);
+    setUnreadBelowCount(0);
+    isNearBottomRef.current = true;
+    forceScrollModeRef.current = 'auto';
 
     api.get(`/messages/presence/${partnerUser.id}`)
       .then((res) => {
@@ -1042,6 +1095,10 @@ function MessagesPageContent() {
     setReactionPickerMsgId(null);
     setPartnerTyping(false);
     setGroupTypingMap({});
+    setShowScrollDown(false);
+    setUnreadBelowCount(0);
+    isNearBottomRef.current = true;
+    forceScrollModeRef.current = 'auto';
     try {
       const res = await api.get(`/messages/groups/${group.id}/messages`);
       setGroupMessages(res.data.data.messages || []);
@@ -1472,6 +1529,7 @@ function MessagesPageContent() {
     setAttachedFiles([]);
     setReplyingTo(null);
     handleTypingChange(false);
+    forceScrollModeRef.current = 'smooth';
     setSending(true);
 
     if (activeGroup) {
@@ -2630,7 +2688,8 @@ function MessagesPageContent() {
               </div>
 
               {/* Group Messages Feed */}
-              <div className={styles.chatMessagesFeed}>
+              <div className={styles.chatFeedContainer}>
+              <div className={styles.chatMessagesFeed} ref={chatFeedRef} onScroll={handleFeedScroll}>
                 {groupMessages.length === 0 ? (
                   <div className={styles.emptyChat}>
                     <div style={{ fontSize: '2.5rem' }}>👥</div>
@@ -2731,6 +2790,21 @@ function MessagesPageContent() {
                   })
                 )}
                 <div ref={messagesEndRef} />
+              </div>
+              {showScrollDown && (
+                <button
+                  type="button"
+                  className={styles.scrollToBottomBtn}
+                  onClick={() => scrollToLatestMessage('smooth')}
+                  title="رفتن به آخرین پیام"
+                  aria-label="رفتن به آخرین پیام"
+                >
+                  {unreadBelowCount > 0 && (
+                    <span className={styles.scrollToBottomBadge}>{unreadBelowCount}</span>
+                  )}
+                  <HiOutlineChevronDown />
+                </button>
+              )}
               </div>
 
               {/* Input for Group */}
@@ -2900,7 +2974,8 @@ function MessagesPageContent() {
               </div>
 
               {/* Messages Feed */}
-              <div className={styles.chatMessagesFeed}>
+              <div className={styles.chatFeedContainer}>
+              <div className={styles.chatMessagesFeed} ref={chatFeedRef} onScroll={handleFeedScroll}>
                 {messages.length === 0 ? (
                   <div className={styles.emptyChat}>
                     <div style={{ fontSize: '2.5rem' }}>💬</div>
@@ -3010,6 +3085,21 @@ function MessagesPageContent() {
                   })
                 )}
                 <div ref={messagesEndRef} />
+              </div>
+              {showScrollDown && (
+                <button
+                  type="button"
+                  className={styles.scrollToBottomBtn}
+                  onClick={() => scrollToLatestMessage('smooth')}
+                  title="رفتن به آخرین پیام"
+                  aria-label="رفتن به آخرین پیام"
+                >
+                  {unreadBelowCount > 0 && (
+                    <span className={styles.scrollToBottomBadge}>{unreadBelowCount}</span>
+                  )}
+                  <HiOutlineChevronDown />
+                </button>
+              )}
               </div>
 
               {/* Bottom Input */}

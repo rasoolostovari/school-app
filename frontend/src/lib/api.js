@@ -216,40 +216,79 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor — handle token refresh on permitted origins only
+// Single-flight refresh mutex prevents parallel 401 TOKEN_EXPIRED calls from triggering
+// refresh-token replay protection and kicking the user out to /login.
+let activeRefreshPromise = null;
+
+function performTokenRefresh(currentBaseUrl) {
+  if (activeRefreshPromise) return activeRefreshPromise;
+
+  activeRefreshPromise = (async () => {
+    const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('refreshToken') : null;
+    const { data } = await axios.post(
+      `${currentBaseUrl}/auth/refresh`,
+      refreshToken ? { refreshToken } : {},
+      { withCredentials: true, timeout: DEFAULT_API_TIMEOUT_MS }
+    );
+    const nextAccess = data?.data?.accessToken;
+    if (!nextAccess) {
+      throw new Error('Refresh response missing accessToken');
+    }
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('accessToken', nextAccess);
+      if (data.data.refreshToken) {
+        localStorage.setItem('refreshToken', data.data.refreshToken);
+      }
+    }
+    return nextAccess;
+  })().finally(() => {
+    activeRefreshPromise = null;
+  });
+
+  return activeRefreshPromise;
+}
+
+// Response interceptor — single-flight token refresh on permitted origins only
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
 
-    if (error.response?.status === 401 && error.response?.data?.code === 'TOKEN_EXPIRED' && !originalRequest?._retry) {
+    if (
+      error.response?.status === 401 &&
+      error.response?.data?.code === 'TOKEN_EXPIRED' &&
+      !originalRequest?._retry
+    ) {
       originalRequest._retry = true;
 
       try {
-        const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('refreshToken') : null;
-
         const currentBaseUrl = getApiBaseUrl();
         if (!isAllowedApiOrigin(currentBaseUrl)) {
           throw new Error('Disallowed API origin');
         }
 
-        const { data } = await axios.post(
-          `${currentBaseUrl}/auth/refresh`,
-          refreshToken ? { refreshToken } : {},
-          { withCredentials: true, timeout: DEFAULT_API_TIMEOUT_MS }
-        );
-        if (typeof window !== 'undefined' && data?.data?.accessToken) {
-          localStorage.setItem('accessToken', data.data.accessToken);
-          if (data.data.refreshToken) {
-            localStorage.setItem('refreshToken', data.data.refreshToken);
+        // If another request/tab already refreshed the access token while this request was in flight,
+        // reuse the fresh token directly without consuming the rotated refresh token again.
+        if (typeof window !== 'undefined') {
+          const authHeader = originalRequest.headers?.Authorization || originalRequest.headers?.authorization || '';
+          const sentToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+          const storedToken = localStorage.getItem('accessToken') || '';
+          if (storedToken && sentToken && storedToken !== sentToken) {
+            originalRequest.headers.Authorization = `Bearer ${storedToken}`;
+            return api(originalRequest);
           }
-          originalRequest.headers.Authorization = `Bearer ${data.data.accessToken}`;
         }
+
+        const nextAccessToken = await performTokenRefresh(currentBaseUrl);
+        originalRequest.headers.Authorization = `Bearer ${nextAccessToken}`;
         return api(originalRequest);
       } catch (refreshError) {
-        if (typeof window !== 'undefined') {
+        const refreshStatus = refreshError?.response?.status;
+        // Only clear credentials and redirect when the server explicitly rejects the refresh token
+        if ((refreshStatus === 401 || refreshStatus === 403) && typeof window !== 'undefined') {
           localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');
+          localStorage.removeItem('user_profile');
           window.location.href = '/login';
         }
         return Promise.reject(refreshError);

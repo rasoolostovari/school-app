@@ -696,7 +696,7 @@ class MessageService {
     });
   }
 
-  async getConversationMessages(userOrId, otherUserId, page = 1, limit = 100) {
+  async getConversationMessages(userOrId, otherUserId, page = 1, limit = 200) {
     const currentUser = typeof userOrId === 'object' && userOrId !== null
       ? userOrId
       : await db('users').where({ id: userOrId }).first();
@@ -738,7 +738,8 @@ class MessageService {
       });
 
     const [{ count }] = await baseQuery.clone().count('id as count');
-    const messages = await baseQuery
+    // Fetch the LATEST window first (DESC), then reverse so UI displays oldest -> newest
+    const descMessages = await baseQuery
       .leftJoin('users as s', 's.id', 'messages.sender_id')
       .select(
         'messages.*',
@@ -746,10 +747,11 @@ class MessageService {
         's.role as sender_role',
         's.username as sender_username'
       )
-      .orderBy('messages.sent_at', 'asc')
+      .orderBy('messages.sent_at', 'desc')
       .limit(limit)
       .offset(offset);
 
+    const messages = descMessages.reverse();
     const enriched = await this.attachReactions(messages, 'direct');
     return paginatedResponse(enriched, count, page, limit);
   }
@@ -1307,9 +1309,9 @@ class MessageService {
     return { deleted: true };
   }
 
-  async getGroupMessages(groupId, currentUser, limit = 100) {
+  async getGroupMessages(groupId, currentUser, limit = 200) {
     const group = await this.assertGroupAccess(currentUser, groupId);
-    const messages = await db('message_group_messages as gm')
+    const descMessages = await db('message_group_messages as gm')
       .leftJoin('users as u', 'u.id', 'gm.sender_id')
       .where({ 'gm.group_id': groupId })
       .select(
@@ -1318,9 +1320,10 @@ class MessageService {
         'u.username as sender_username',
         'u.role as sender_role'
       )
-      .orderBy('gm.sent_at', 'asc')
-      .limit(Number(limit) || 100);
+      .orderBy('gm.sent_at', 'desc')
+      .limit(Number(limit) || 200);
 
+    const messages = descMessages.reverse();
     const enriched = await this.attachReactions(messages, 'group');
     return { group, messages: enriched };
   }
