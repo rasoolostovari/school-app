@@ -256,25 +256,32 @@ export default function Header({ onToggleMobileMenu }) {
     }
     setGeneratingAi(true);
     try {
-      const promptMap = {
-        quiz: `طراحی ۲ سوال استاندارد چهارگزینه‌ای با پاسخ تشریحی برای مبحث: ${aiTopic}`,
-        announcement: `نگارش متن اطلاعیه رسمی و محترمانه مدرسه برای دانش‌آموزان و اولیا درباره: ${aiTopic}`,
-        homework: `پیشنهاد ۳ تمرین هدفمند و خلاقانه کلاسی برای مبحث: ${aiTopic}`,
-      };
       const { data } = await api.post('/ai/generate', {
-        prompt: promptMap[aiType] || aiTopic,
-        type: 'summary',
+        type: aiType,
+        topic: aiTopic.trim(),
+        count: aiType === 'quiz' ? 2 : 3,
       });
-      const content = data?.data?.content || data?.data?.text;
+      const payload = data?.data || {};
+      let content = payload.content || payload.text || payload.raw || '';
+      if (!content && Array.isArray(payload.questions)) {
+        content = payload.questions
+          .map((q, idx) => `${idx + 1}. ${q.question_text}\n${(q.options || []).map((o, i) => `   ${i + 1}) ${o}`).join('\n')}${q.explanation ? `\n   توضیح: ${q.explanation}` : ''}`)
+          .join('\n\n');
+      } else if (!content && Array.isArray(payload.items)) {
+        content = payload.items.map((item, idx) => `${idx + 1}. ${item}`).join('\n');
+      }
       if (content) {
         setAiResult(content);
       } else {
-        setAiResult(`✨ محتوای پیشنهادی هوش مصنوعی برای «${aiTopic}»:\n\n۱. مرور مفاهیم کلیدی و اهداف آموزشی مبحث\n۲. حل تمرین‌های تحلیلی و کاربردی متناسب با سطح کلاس\n۳. ارزیابی مستمر و ثبت بازخورد در دفتر نمره ادوکانکت`);
+        setAiResult(`پاسخی برای «${aiTopic}» دریافت نشد.`);
       }
-      toast.success('پاسخ دستیار هوشمند تولید شد ✨');
-    } catch {
-      setAiResult(`✨ پیشنهاد هوشمند آموزشی برای «${aiTopic}»:\n\n• تعریف مبحث و بررسی مثال‌های کاربردی در کلاس\n• طراحی کوییز کوتاه ۵ دقیقه‌ای برای سنجش یادگیری\n• ثبت تکلیف تکمیلی در پنل کلاس`);
-      toast.success('پیشنهاد هوش مصنوعی آماده شد ✨');
+      if (payload.mode === 'cloud_ai') {
+        toast.success(`پاسخ با Gemini (${payload.model || 'Cloud'}) تولید شد ✨`);
+      } else {
+        toast('پاسخ از موتور محلی (آفلاین) تولید شد', { icon: 'ℹ️' });
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'خطا در ارتباط با دستیار هوش مصنوعی');
     } finally {
       setGeneratingAi(false);
     }

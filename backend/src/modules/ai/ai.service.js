@@ -7,28 +7,37 @@
  */
 
 class AiService {
-  constructor() {
-    this.geminiApiKey = process.env.GEMINI_API_KEY || '';
+  getApiKey() {
+    return (process.env.GEMINI_API_KEY || '').trim();
   }
 
-  async generateContent({ type, topic, count = 3, tone = 'formal' }) {
-    if (!topic || !String(topic).trim()) {
+  getModel() {
+    return (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  }
+
+  getBaseUrl() {
+    return (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').trim().replace(/\/+$/, '');
+  }
+
+  async generateContent({ type, topic, prompt, count = 3, tone = 'formal' }) {
+    const cleanTopic = String(topic || prompt || '').trim();
+    if (!cleanTopic) {
       const err = new Error('مبحث درسی الزامی است');
       err.statusCode = 400;
       throw err;
     }
 
-    // Attempt Online AI if key exists, otherwise gracefully use Domestic Heuristic Engine
+    // Attempt Online Gemini AI if key exists, otherwise gracefully use Domestic Heuristic Engine
     try {
-      if (this.geminiApiKey) {
-        return await this.callExternalLlm(type, topic, count);
+      if (this.getApiKey()) {
+        return await this.callExternalLlm(type, cleanTopic, count, tone);
       }
     } catch (err) {
-      console.warn('⚠️ [AI Engine] ارتباط با سرور خارجی قطع است؛ سوییچ خودکار به موتور بومی داخلی:', err.message);
+      console.warn('⚠️ [AI Engine] ارتباط با Gemini API ناموفق بود؛ سوییچ خودکار به موتور بومی داخلی:', err.message);
     }
 
     // Fallback: Domestic Pedagogical Rules Engine
-    return this.generateDomesticFallback(type, topic, count);
+    return this.generateDomesticFallback(type, cleanTopic, count);
   }
 
   generateDomesticFallback(type, topic, count) {
@@ -100,27 +109,58 @@ class AiService {
     };
   }
 
-  async callExternalLlm(type, topic, count) {
-    const { GoogleGenAI } = require('@google/genai');
-    const ai = new GoogleGenAI({
-      apiKey: this.geminiApiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
+  async callExternalLlm(type, topic, count = 3, tone = 'formal') {
+    const apiKey = this.getApiKey();
+    const model = this.getModel();
+    const baseUrl = this.getBaseUrl();
 
-    const prompt = `شما یک دستیار معلم متخصص در سامانه ادوکانکت هستید.
-نوع درخواست: ${type}
-مبحث درس: ${topic}
-تعداد سوالات/موارد: ${count}
-پاسخ را به زبان فارسی محترمانه و به صورت JSON خروجی دهید.`;
-
-    const response = await ai.models.generateContent({
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-      contents: prompt,
-    });
-    return {
-      mode: 'cloud_ai',
-      raw: response.text || '',
+    const instructionByType = {
+      quiz: `برای مبحث «${topic}»، ${count} سؤال استاندارد چهارگزینه‌ای در سطح مدارس ایران طراحی کن و در پایان پاسخ صحیح و توضیح کوتاه هر سؤال را بنویس.`,
+      announcement: `یک متن اطلاعیه رسمی و محترمانه مدرسه برای دانش‌آموزان و اولیا درباره «${topic}» با لحن ${tone === 'formal' ? 'رسمی و صمیمی' : tone} بنویس.`,
+      homework: `برای مبحث «${topic}»، ${count} تمرین هدفمند، خلاقانه و متناسب با کلاس مدرسه پیشنهاد بده و هدف هر تمرین را در یک جمله بنویس.`,
     };
+    const finalPrompt = `شما دستیار هوشمند آموزشی در سامانه مدیریت مدرسه EduConnect هستید.
+پاسخ را کاملاً به زبان فارسی، روان، مرتب و بدون تگ کد یا Markdown اضافه بنویس.
+${instructionByType[type] || `درباره «${topic}» یک پاسخ آموزشی دقیق، خلاصه و کاربردی برای معلم یا مدیر مدرسه ارائه بده.`}`;
+
+    const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: finalPrompt }] }],
+        }),
+        signal: controller.signal,
+      });
+
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => '');
+        throw new Error(`Gemini HTTP ${resp.status}: ${errText.slice(0, 180)}`);
+      }
+      const data = await resp.json();
+      const text = (data?.candidates?.[0]?.content?.parts || [])
+        .map((p) => p?.text || '')
+        .join('')
+        .trim();
+      if (!text) {
+        throw new Error('Empty response from Gemini API');
+      }
+      return {
+        mode: 'cloud_ai',
+        model,
+        text,
+        content: text,
+        raw: text,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
 

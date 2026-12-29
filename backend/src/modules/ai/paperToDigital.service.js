@@ -67,7 +67,7 @@ class PaperToDigitalService {
     // Try Gemini Multimodal Vision API when GEMINI_API_KEY is present
     if (process.env.GEMINI_API_KEY && GoogleGenAI && (image_base64 || raw_ocr_text)) {
       try {
-        const modelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+        const modelName = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
         const aiResult = await this.callGeminiVisionExtractor({
           mode: cleanMode,
           raw_ocr_text,
@@ -102,10 +102,14 @@ class PaperToDigitalService {
     };
   }
 
-  async callGeminiVisionExtractor({ mode, raw_ocr_text, image_base64, default_grade, default_class_name, modelName = 'gemini-2.5-flash' }) {
+  async callGeminiVisionExtractor({ mode, raw_ocr_text, image_base64, default_grade, default_class_name, modelName = 'gemini-3.5-flash-lite' }) {
+    const httpOptions = { headers: { 'User-Agent': 'aistudio-build' } };
+    if (process.env.GEMINI_BASE_URL) {
+      httpOptions.baseUrl = process.env.GEMINI_BASE_URL.trim().replace(/\/+$/, '');
+    }
     const ai = new GoogleGenAI({
       apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      httpOptions,
     });
 
     const parts = [];

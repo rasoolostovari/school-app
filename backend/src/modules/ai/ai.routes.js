@@ -8,12 +8,12 @@ router.use(authenticate);
 
 router.post('/generate', authorize('admin', 'manager', 'teacher', 'counselor'), async (req, res, next) => {
   try {
-    const { type, topic, count } = req.body;
-    const result = await aiService.generateContent({ type, topic, count });
+    const { type, topic, prompt, count } = req.body || {};
+    const result = await aiService.generateContent({ type, topic, prompt, count });
     res.json({
       success: true,
       data: result,
-      source: result.mode === 'domestic_engine' ? 'شبکه ملی اطلاعات (موتور محلی)' : 'هوش ابری',
+      source: result.mode === 'domestic_engine' ? 'موتور محلی (آفلاین)' : `هوش مصنوعی Gemini (${result.model || 'Cloud'})`,
     });
   } catch (err) {
     next(err);
