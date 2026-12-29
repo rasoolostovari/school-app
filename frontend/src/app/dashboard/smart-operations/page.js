@@ -349,11 +349,14 @@ export default function SmartOperationsPage() {
               <HiOutlineSparkles className="w-4 h-4" />
               <span>ستاد هوشمند عملیات مدرسه • زیرساخت بومی آموزش و پرورش ایران</span>
             </div>
-            <h1 className="text-xl md:text-2xl font-black text-white flex items-center gap-2.5">
+            <h1
+              className="text-xl md:text-2xl font-black text-white flex items-center gap-2.5"
+              style={{ color: '#ffffff', lineHeight: 1.45 }}
+            >
               <HiOutlineCpuChip className="w-8 h-8 shrink-0" style={{ color: '#e0e7ff' }} />
-              <span>مرکز یکپارچه سیدا، تبدیل اسناد کاغذی به دیجیتال (AI)، شاپرک و پیامک خدماتی</span>
+              <span style={{ color: '#ffffff' }}>مرکز یکپارچه سیدا، تبدیل اسناد کاغذی به دیجیتال (AI)، شاپرک و پیامک خدماتی</span>
             </h1>
-            <p className="text-sm text-slate-300 mt-1.5 max-w-3xl leading-relaxed">
+            <p className="text-sm mt-1.5 max-w-3xl leading-relaxed" style={{ color: '#e2e8f0' }}>
               تبدیل خودکار ارقام فارسی/عربی، اعتبارسنجی ریاضی کد ملی و شماره شبا (ISO-7064)، اسکن هوشمند برگه‌های دست‌نویس با تایید انسانی و مهاجرت اتمیک داده از سیدا.
             </p>
 

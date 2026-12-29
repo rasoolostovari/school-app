@@ -1467,38 +1467,6 @@ function MessagesPageContent() {
       <div className={styles.chatWrapper}>
         {/* Contacts Sidebar */}
         <div className={`${styles.contactSidebar} ${isChatSelected ? styles.sidebarHiddenMobile : ''}`}>
-          {/* School Connection & Grade Context Bar */}
-          <div className={styles.schoolIdentityBar}>
-            <div className={styles.schoolIdentityBadge}>
-              <span>🏫</span>
-              <span>{schoolInfo.name}</span>
-              <span style={{ fontSize: '0.6875rem', opacity: 0.8 }}>({schoolInfo.code})</span>
-            </div>
-            {user?.role === 'student' && (
-              <span className={styles.gradeNoticeBadge}>
-                🎓 پایه شما: {myUserGrade}
-              </span>
-            )}
-            {user?.role === 'parent' && (
-              <span className={styles.gradeNoticeBadge} style={{ background: 'rgba(245, 158, 11, 0.15)', borderColor: 'rgba(245, 158, 11, 0.35)', color: '#fcd34d' }}>
-                👨‍👩‍👧 پایه فرزند: {myChildGrade}
-              </span>
-            )}
-            {(user?.role === 'teacher' || user?.role === 'admin' || user?.role === 'manager') && (
-              <span className={styles.gradeNoticeBadge} style={{ background: 'rgba(99, 102, 241, 0.15)', borderColor: 'rgba(99, 102, 241, 0.35)', color: '#a5b4fc' }}>
-                👨‍🏫 کادر آموزشی • کلیه پایه‌ها
-              </span>
-            )}
-            <button
-              type="button"
-              className={`${styles.soundToggleBtn} ${soundEnabled ? styles.soundToggleBtnActive : ''}`}
-              onClick={toggleSound}
-              title={soundEnabled ? 'زنگ پیام‌ها فعال است (کلیک برای بی‌صدا)' : 'زنگ پیام‌ها بی‌صدا است (کلیک برای فعال‌سازی)'}
-            >
-              {soundEnabled ? <HiOutlineBell /> : <HiOutlineBellSlash />}
-            </button>
-          </div>
-
           {/* Top 3 Tabs */}
           <div className={styles.tabNav}>
             <button

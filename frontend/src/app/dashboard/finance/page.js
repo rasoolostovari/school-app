@@ -266,11 +266,11 @@ export default function FinancePage() {
               سال تحصیلی {ledger?.academic_year || '۱۴۰۳-۱۴۰۴'}
             </span>
           </div>
-          <h1 style={{ fontSize: '1.65rem', fontWeight: 900, margin: 0, display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <HiOutlineBanknotes className="w-8 h-8 text-emerald-400" />
-            <span>امور مالی، شهریه، اقساط و درگاه پرداخت شاپرک</span>
+          <h1 style={{ fontSize: '1.5rem', fontWeight: 900, margin: 0, color: '#ffffff', display: 'flex', alignItems: 'center', gap: '0.6rem', lineHeight: 1.45 }}>
+            <HiOutlineBanknotes className="w-8 h-8 text-emerald-300 shrink-0" />
+            <span style={{ color: '#ffffff' }}>امور مالی، شهریه، اقساط و درگاه پرداخت شاپرک</span>
           </h1>
-          <p style={{ color: '#cbd5e1', fontSize: '0.9rem', marginTop: '0.45rem', marginBottom: 0 }}>
+          <p style={{ color: '#e2e8f0', fontSize: '0.9rem', marginTop: '0.5rem', marginBottom: 0, lineHeight: 1.7 }}>
             مدیریت شفاف شهریه، بورسیه‌های تحصیلی، پرداخت آنلاین شاپرک (به‌پرداخت ملت / زرین‌پال) و صدور رسید رسمی
           </p>
         </div>

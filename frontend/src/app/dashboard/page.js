@@ -77,7 +77,11 @@ export default function DashboardPage() {
         return;
       }
     }
-    if (user && user.role === 'teacher') {
+    const isAdminPreviewingTeacher =
+      ['admin', 'manager', 'school_admin', 'principal', 'headmaster', 'super_admin', 'superadmin', 'owner'].includes(
+        String(user?.original_role || '').toLowerCase()
+      );
+    if (user && user.role === 'teacher' && !isAdminPreviewingTeacher) {
       let st = {};
       try {
         st = typeof user.settings === 'string' ? JSON.parse(user.settings || '{}') : (user.settings || {});
