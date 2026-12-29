@@ -1279,6 +1279,9 @@ export default function SmartBoardPage() {
                   ? {
                       width: `${Math.round(mediaZoom * 100)}%`,
                       height: `${Math.round(mediaZoom * 100)}%`,
+                      ...(mediaZoom < 0.99
+                        ? { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }
+                        : { top: 0, left: 0 }),
                     }
                   : undefined
               }
