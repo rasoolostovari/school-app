@@ -158,7 +158,9 @@ export default function Header({ onToggleMobileMenu }) {
     const baseItems =
       user?.role === 'teacher'
         ? QUICK_NAV_ITEMS.filter((item) => !teacherHiddenPaths.includes(item.href))
-        : QUICK_NAV_ITEMS;
+        : user?.role === 'parent'
+          ? QUICK_NAV_ITEMS.filter((item) => item.href !== '/dashboard/schedule/')
+          : QUICK_NAV_ITEMS;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return baseItems.slice(0, 6);
     return baseItems.filter(

@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import useAuthStore from '../../../stores/authStore';
 import api from '../../../lib/api';
 import { useRealtimeSync } from '../../../lib/useRealtimeSync';
@@ -34,6 +35,7 @@ const PERIODS = [
 
 export default function SchedulePage() {
   const { user } = useAuthStore();
+  const isParent = user?.role === 'parent';
   const isTeacher = user?.role === 'teacher' || user?.role === 'admin' || user?.role === 'manager';
 
   const [schedules, setSchedules] = useState([]);
@@ -80,11 +82,16 @@ export default function SchedulePage() {
   };
 
   useEffect(() => {
+    if (isParent) {
+      setLoading(false);
+      return;
+    }
     fetchSchedule();
     fetchClasses();
-  }, []);
+  }, [isParent]);
 
   useRealtimeSync(['schedule:updated', 'class:updated', 'class:deleted', 'socket:reconnected'], () => {
+    if (isParent) return;
     fetchSchedule();
     fetchClasses();
   }, 250);
@@ -133,6 +140,35 @@ export default function SchedulePage() {
       (s) => s.day_of_week === dayId && s.period_number === periodId
     );
   };
+
+  if (isParent) {
+    return (
+      <div className={styles.container}>
+        <div
+          style={{
+            maxWidth: '520px',
+            margin: '48px auto',
+            padding: '28px 24px',
+            textAlign: 'center',
+            borderRadius: '18px',
+            border: '1px solid var(--border-color)',
+            background: 'var(--bg-card)',
+          }}
+        >
+          <HiOutlineCalendarDays style={{ fontSize: '2.5rem', color: 'var(--text-tertiary)', marginBottom: '12px' }} />
+          <h2 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '8px' }}>
+            این بخش در پنل اولیا نمایش داده نمی‌شود
+          </h2>
+          <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginBottom: '18px' }}>
+            برای پیگیری وضعیت تحصیلی فرزندتان می‌توانید به پورتال اولیا برگردید.
+          </p>
+          <Link href="/dashboard/" className="btn btn-primary btn-sm">
+            بازگشت به پورتال اولیا
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.container}>

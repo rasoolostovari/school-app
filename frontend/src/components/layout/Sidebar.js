@@ -115,7 +115,6 @@ const navByRole = {
     { href: '/dashboard/quizzes/', icon: HiOutlineClipboardDocumentCheck, fa: 'آزمون‌های فرزند', en: 'Child Quizzes', group: 'پایش تحصیلی فرزند' },
     { href: '/dashboard/discipline/', icon: HiOutlineShieldCheck, fa: 'پرونده انضباطی و مشاوره', en: 'Discipline & Counseling', group: 'پایش تحصیلی فرزند' },
     { href: '/dashboard/study-planner/', icon: HiOutlineBookOpen, fa: 'پایش برنامه‌ریزی فرزند', en: 'Study Progress', group: 'برنامه و ارتباط با مدرسه' },
-    { href: '/dashboard/schedule/', icon: HiOutlineCalendarDays, fa: 'برنامه هفتگی فرزند', en: 'Weekly Schedule', group: 'برنامه و ارتباط با مدرسه' },
     { href: '/dashboard/finance/', icon: HiOutlineBanknotes, fa: 'امور شهریه و پرداخت آنلاین', en: 'Tuition & Shaparak', group: 'برنامه و ارتباط با مدرسه', tag: 'شاپرک' },
     { href: '/dashboard/messages/', icon: HiOutlineChatBubbleLeftRight, fa: 'پیام‌ها', en: 'Messages', badgeKey: 'messages', group: 'برنامه و ارتباط با مدرسه' },
     { href: '/dashboard/announcements/', icon: HiOutlineMegaphone, fa: 'اطلاعیه‌های مدرسه', en: 'Announcements', group: 'برنامه و ارتباط با مدرسه' },
