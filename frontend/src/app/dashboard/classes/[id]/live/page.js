@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
 import useAuthStore from '../../../../../stores/authStore';
 import { getSocket } from '../../../../../lib/socket';
+import EmojiPicker from '../../../../../components/common/EmojiPicker';
 import api, { getApiBaseUrl, UPLOAD_TIMEOUT_MS } from '../../../../../lib/api';
 import {
   triggerReliableDownload,
@@ -4642,6 +4643,11 @@ function LiveClassroomPageContent() {
                 </div>
 
                 <form className={styles.chatInputArea} onSubmit={handleSendMessage}>
+                  <EmojiPicker
+                    theme="dark"
+                    align="right"
+                    onSelect={(emoji) => setChatInput((prev) => `${prev}${emoji}`)}
+                  />
                   <input
                     type="text"
                     className={styles.chatInput}

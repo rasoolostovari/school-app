@@ -495,6 +495,7 @@ class MessageService {
     }
 
     await db('messages').where({ id: messageId }).del();
+    await db('message_reactions').where({ message_id: messageId, message_type: 'direct' }).del().catch(() => {});
     const socketIO = getIO();
     if (socketIO) {
       try {
@@ -640,9 +641,23 @@ class MessageService {
     const userId = currentUser.id;
     const { offset } = parsePagination({ page, limit });
 
-    await db('messages')
-      .where({ sender_id: otherUserId, receiver_id: userId, is_read: false })
+    const updatedCount = await db('messages')
+      .where({ sender_id: otherUserId, receiver_id: userId })
+      .andWhere((qb) => qb.where({ is_read: false }).orWhere({ is_read: 0 }))
       .update({ is_read: true });
+
+    if (updatedCount > 0) {
+      const socketIO = getIO();
+      if (socketIO) {
+        try {
+          socketIO.to(`user:${otherUserId}`).emit('message:read', {
+            reader_id: userId,
+            sender_id: otherUserId,
+            read_at: now(),
+          });
+        } catch (_e) {}
+      }
+    }
 
     const baseQuery = db('messages')
       .where(function () {
@@ -663,7 +678,180 @@ class MessageService {
       .limit(limit)
       .offset(offset);
 
-    return paginatedResponse(messages, count, page, limit);
+    const enriched = await this.attachReactions(messages, 'direct');
+    return paginatedResponse(enriched, count, page, limit);
+  }
+
+  async markConversationRead(userOrId, otherUserId, io = null) {
+    const currentUser = typeof userOrId === 'object' && userOrId !== null
+      ? userOrId
+      : await db('users').where({ id: userOrId }).first();
+    if (!currentUser) {
+      throw notFoundError('کاربر یافت نشد');
+    }
+
+    const otherUser = await db('users').where({ id: otherUserId }).first();
+    if (!otherUser) {
+      throw notFoundError('مخاطب یافت نشد');
+    }
+    assertSameSchool(currentUser, otherUser, 'دسترسی به گفتگوی مدرسه دیگر مجاز نیست');
+
+    const userId = currentUser.id;
+    const readAt = now();
+    const updatedCount = await db('messages')
+      .where({ sender_id: otherUserId, receiver_id: userId })
+      .andWhere((qb) => qb.where({ is_read: false }).orWhere({ is_read: 0 }))
+      .update({ is_read: true });
+
+    if (updatedCount > 0) {
+      const socketIO = io || getIO();
+      if (socketIO) {
+        try {
+          socketIO.to(`user:${otherUserId}`).emit('message:read', {
+            reader_id: userId,
+            sender_id: otherUserId,
+            read_at: readAt,
+          });
+        } catch (_e) {}
+      }
+    }
+
+    return { updated_count: updatedCount, read_at: readAt };
+  }
+
+  aggregateReactionRows(rows) {
+    const map = new Map();
+    for (const r of rows) {
+      if (!map.has(r.emoji)) {
+        map.set(r.emoji, { emoji: r.emoji, count: 0, user_ids: [] });
+      }
+      const entry = map.get(r.emoji);
+      if (!entry.user_ids.includes(r.user_id)) {
+        entry.user_ids.push(r.user_id);
+        entry.count += 1;
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  }
+
+  async attachReactions(messages, messageType) {
+    if (!Array.isArray(messages) || messages.length === 0) return messages || [];
+    try {
+      const hasTable = await db.schema.hasTable('message_reactions');
+      if (!hasTable) {
+        return messages.map((m) => ({ ...m, reactions: [] }));
+      }
+      const ids = messages.map((m) => m.id).filter(Boolean);
+      if (ids.length === 0) return messages.map((m) => ({ ...m, reactions: [] }));
+      const rows = await db('message_reactions')
+        .where({ message_type: messageType })
+        .whereIn('message_id', ids)
+        .select('message_id', 'user_id', 'emoji');
+      const byMsg = new Map();
+      for (const row of rows) {
+        if (!byMsg.has(row.message_id)) byMsg.set(row.message_id, []);
+        byMsg.get(row.message_id).push(row);
+      }
+      return messages.map((m) => ({
+        ...m,
+        reactions: this.aggregateReactionRows(byMsg.get(m.id) || []),
+      }));
+    } catch (_e) {
+      return messages.map((m) => ({ ...m, reactions: [] }));
+    }
+  }
+
+  async toggleReaction(userOrId, { messageType = 'direct', groupId = null, messageId, emoji, io = null }) {
+    const user = typeof userOrId === 'object' && userOrId !== null
+      ? userOrId
+      : await db('users').where({ id: userOrId }).first();
+    if (!user) throw notFoundError('کاربر یافت نشد');
+
+    const cleanEmoji = String(emoji || '').trim();
+    if (!cleanEmoji || cleanEmoji.length > 16 || !/^[\p{Extended_Pictographic}\u200d\ufe0f\u20e3\d#*]+$/u.test(cleanEmoji)) {
+      const err = new Error('ایموجی انتخاب‌شده نامعتبر است');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    let msg = null;
+    if (messageType === 'group') {
+      if (!groupId) {
+        const err = new Error('شناسه گروه الزامی است');
+        err.statusCode = 400;
+        throw err;
+      }
+      await this.assertGroupAccess(user, groupId);
+      msg = await db('message_group_messages').where({ id: messageId, group_id: groupId }).first();
+      if (!msg) throw notFoundError('پیام گروه یافت نشد');
+    } else {
+      msg = await db('messages').where({ id: messageId }).first();
+      if (!msg) throw notFoundError('پیام یافت نشد');
+      const isParticipant = String(msg.sender_id) === String(user.id) || String(msg.receiver_id) === String(user.id);
+      if (!isParticipant) {
+        throw forbiddenError('شما به این پیام دسترسی ندارید');
+      }
+    }
+
+    const existing = await db('message_reactions')
+      .where({
+        message_id: messageId,
+        message_type: messageType,
+        user_id: user.id,
+        emoji: cleanEmoji,
+      })
+      .first();
+
+    let action = 'added';
+    if (existing) {
+      await db('message_reactions').where({ id: existing.id }).del();
+      action = 'removed';
+    } else {
+      await db('message_reactions').insert({
+        id: generateId(),
+        message_id: messageId,
+        message_type: messageType,
+        user_id: user.id,
+        emoji: cleanEmoji,
+        created_at: now(),
+      });
+    }
+
+    const allRows = await db('message_reactions')
+      .where({ message_id: messageId, message_type: messageType })
+      .select('user_id', 'emoji');
+    const reactions = this.aggregateReactionRows(allRows);
+
+    const socketIO = io || getIO();
+    if (socketIO) {
+      try {
+        if (messageType === 'group') {
+          const memberIds = await db('message_group_members').where({ group_id: groupId }).pluck('user_id');
+          let emitter = socketIO.to(`group:${groupId}`);
+          for (const memberId of memberIds) {
+            emitter = emitter.to(`user:${memberId}`);
+          }
+          emitter.emit('group:message:reaction', {
+            group_id: groupId,
+            message_id: messageId,
+            reactions,
+          });
+        } else {
+          if (msg.receiver_id) {
+            socketIO.to(`user:${msg.receiver_id}`).emit('message:reaction', {
+              message_id: messageId,
+              reactions,
+            });
+          }
+          socketIO.to(`user:${msg.sender_id}`).emit('message:reaction', {
+            message_id: messageId,
+            reactions,
+          });
+        }
+      } catch (_e) {}
+    }
+
+    return { message_id: messageId, group_id: groupId, action, emoji: cleanEmoji, reactions };
   }
 
   generateInviteCode() {
@@ -1061,7 +1249,8 @@ class MessageService {
       .orderBy('gm.sent_at', 'asc')
       .limit(Number(limit) || 100);
 
-    return { group, messages };
+    const enriched = await this.attachReactions(messages, 'group');
+    return { group, messages: enriched };
   }
 
   async sendGroupMessage(user, groupId, { content, attachments }, io = null) {
@@ -1171,6 +1360,7 @@ class MessageService {
     }
 
     await db('message_group_messages').where({ id: messageId }).del();
+    await db('message_reactions').where({ message_id: messageId, message_type: 'group' }).del().catch(() => {});
     const socketIO = getIO();
     if (socketIO) {
       try {

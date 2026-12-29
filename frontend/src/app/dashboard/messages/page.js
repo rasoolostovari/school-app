@@ -31,7 +31,9 @@ import {
   HiArrowRight,
   HiOutlineBell,
   HiOutlineBellSlash,
+  HiOutlineFaceSmile,
 } from 'react-icons/hi2';
+import { QUICK_REACTIONS } from '../../../components/common/EmojiPicker';
 import useCallStore from '../../../stores/callStore';
 import MessageAttachments, { downloadAuthenticatedMedia } from '../../../components/communication/MessageAttachments';
 import MessageComposer from '../../../components/communication/MessageComposer';
@@ -202,6 +204,7 @@ function MessagesPageContent() {
 
   // Edit & Delete state
   const [editingMessage, setEditingMessage] = useState(null); // { id, content, isGroup, groupId }
+  const [reactionPickerMsgId, setReactionPickerMsgId] = useState(null);
   const [deleteModal, setDeleteModal] = useState({
     isOpen: false,
     message: null,
@@ -216,6 +219,69 @@ function MessagesPageContent() {
   useEffect(() => {
     activePartnerRef.current = activePartner;
   }, [activePartner]);
+
+  useEffect(() => {
+    if (!reactionPickerMsgId) return undefined;
+    const closePicker = (e) => {
+      if (e.target?.closest?.('[data-reaction-picker="true"]')) return;
+      setReactionPickerMsgId(null);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setReactionPickerMsgId(null);
+    };
+    document.addEventListener('mousedown', closePicker);
+    document.addEventListener('touchstart', closePicker, { passive: true });
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', closePicker);
+      document.removeEventListener('touchstart', closePicker);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [reactionPickerMsgId]);
+
+  const handleToggleReaction = async (msg, emoji, isGroup, groupId) => {
+    if (!msg?.id || !emoji || !user?.id) return;
+    setReactionPickerMsgId(null);
+
+    const toggleLocal = (list) =>
+      list.map((m) => {
+        if (String(m.id) !== String(msg.id)) return m;
+        const curr = Array.isArray(m.reactions) ? m.reactions : [];
+        const found = curr.find((r) => r.emoji === emoji);
+        let next;
+        if (found) {
+          const hasMe = Array.isArray(found.user_ids) && found.user_ids.includes(user.id);
+          const nextIds = hasMe
+            ? found.user_ids.filter((id) => id !== user.id)
+            : [...(found.user_ids || []), user.id];
+          next = nextIds.length > 0
+            ? curr.map((r) => (r.emoji === emoji ? { ...r, user_ids: nextIds, count: nextIds.length } : r))
+            : curr.filter((r) => r.emoji !== emoji);
+        } else {
+          next = [...curr, { emoji, user_ids: [user.id], count: 1 }];
+        }
+        return { ...m, reactions: next };
+      });
+
+    if (isGroup) setGroupMessages(toggleLocal);
+    else setMessages(toggleLocal);
+
+    try {
+      const url = isGroup
+        ? `/messages/groups/${groupId}/messages/${msg.id}/reactions`
+        : `/messages/${msg.id}/reactions`;
+      const res = await api.post(url, { emoji });
+      const serverReactions = res.data?.data?.reactions;
+      if (Array.isArray(serverReactions)) {
+        const applyServer = (list) =>
+          list.map((m) => (String(m.id) === String(msg.id) ? { ...m, reactions: serverReactions } : m));
+        if (isGroup) setGroupMessages(applyServer);
+        else setMessages(applyServer);
+      }
+    } catch (_e) {
+      toast.error('ثبت واکنش انجام نشد');
+    }
+  };
 
   useEffect(() => {
     activeGroupRef.current = activeGroup;
@@ -325,6 +391,12 @@ function MessagesPageContent() {
         setMessages((prev) =>
           prev.some((m) => String(m.id) === String(normalized.id)) ? prev : [...prev, normalized]
         );
+        if (
+          String(incoming.sender_id) === String(partner.id) &&
+          (typeof document === 'undefined' || document.visibilityState === 'visible')
+        ) {
+          api.post(`/messages/conversations/${partner.id}/read`).catch(() => {});
+        }
       }
       fetchConversations();
     };
@@ -358,6 +430,35 @@ function MessagesPageContent() {
       if (!deletedId) return;
       setMessages((prev) => prev.filter((m) => String(m.id) !== String(deletedId)));
       fetchConversations();
+    };
+
+    const onDirectRead = ({ reader_id: readerId } = {}) => {
+      if (!readerId) return;
+      const partner = activePartnerRef.current;
+      if (partner && String(readerId) === String(partner.id)) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            String(m.sender_id) === String(user.id) ? { ...m, is_read: true } : m
+          )
+        );
+      }
+      fetchConversations();
+    };
+
+    const onDirectReaction = ({ message_id: msgId, reactions } = {}) => {
+      if (!msgId || !Array.isArray(reactions)) return;
+      setMessages((prev) =>
+        prev.map((m) => (String(m.id) === String(msgId) ? { ...m, reactions } : m))
+      );
+    };
+
+    const onGroupReaction = ({ group_id: grpId, message_id: msgId, reactions } = {}) => {
+      if (!msgId || !Array.isArray(reactions)) return;
+      if (!grpId || (activeGroupRef.current && String(activeGroupRef.current.id) === String(grpId))) {
+        setGroupMessages((prev) =>
+          prev.map((m) => (String(m.id) === String(msgId) ? { ...m, reactions } : m))
+        );
+      }
     };
 
     const onGroupEdited = (updated) => {
@@ -428,9 +529,12 @@ function MessagesPageContent() {
     socket.on('message:new', onDirectMessage);
     socket.on('message:edited', onDirectEdited);
     socket.on('message:deleted', onDirectDeleted);
+    socket.on('message:read', onDirectRead);
+    socket.on('message:reaction', onDirectReaction);
     socket.on('group:message:new', onGroupMessage);
     socket.on('group:message:edited', onGroupEdited);
     socket.on('group:message:deleted', onGroupDeleted);
+    socket.on('group:message:reaction', onGroupReaction);
     if (typeof window !== 'undefined') {
       window.addEventListener('educonnect:sync', onSyncEvent);
     }
@@ -440,9 +544,12 @@ function MessagesPageContent() {
       socket.off('message:new', onDirectMessage);
       socket.off('message:edited', onDirectEdited);
       socket.off('message:deleted', onDirectDeleted);
+      socket.off('message:read', onDirectRead);
+      socket.off('message:reaction', onDirectReaction);
       socket.off('group:message:new', onGroupMessage);
       socket.off('group:message:edited', onGroupEdited);
       socket.off('group:message:deleted', onGroupDeleted);
+      socket.off('group:message:reaction', onGroupReaction);
       if (typeof window !== 'undefined') {
         window.removeEventListener('educonnect:sync', onSyncEvent);
       }
@@ -2251,6 +2358,7 @@ function MessagesPageContent() {
                         className={`${styles.messageRow} ${isOutgoing ? styles.outgoing : styles.incoming}`}
                       >
                         <div className={styles.messageBubbleWrapper}>
+                          <div className={styles.bubbleCol}>
                           <div className={styles.messageBubble}>
                             {!isOutgoing && (
                               <div className={styles.msgSenderName}>
@@ -2269,18 +2377,75 @@ function MessagesPageContent() {
                             />
 
                             <div className={styles.messageMeta}>
-                              {msg.is_edited && <span className={styles.editedTag}>(ویرایش شده)</span>}
+                              {Boolean(Number(msg.is_edited)) && (
+                                <span className={styles.editedTag}>(ویرایش شده)</span>
+                              )}
                               <span>
                                 {new Date(msg.sent_at).toLocaleTimeString('fa-IR', {
                                   hour: '2-digit',
                                   minute: '2-digit',
                                 })}
                               </span>
+                              {isOutgoing && (
+                                <HiOutlineCheck
+                                  style={{ fontSize: '0.85rem', opacity: 0.78 }}
+                                  aria-label="ارسال شده"
+                                />
+                              )}
                             </div>
                           </div>
 
+                          {/* Reaction Pills */}
+                          {Array.isArray(msg.reactions) && msg.reactions.length > 0 && (
+                            <div className={styles.reactionPillsRow}>
+                              {msg.reactions.map((r) => {
+                                const mine = Array.isArray(r.user_ids) && r.user_ids.includes(user?.id);
+                                return (
+                                  <button
+                                    key={r.emoji}
+                                    type="button"
+                                    className={`${styles.reactionPill} ${mine ? styles.reactionPillActive : ''}`}
+                                    onClick={() => handleToggleReaction(msg, r.emoji, true, activeGroup.id)}
+                                  >
+                                    <span>{r.emoji}</span>
+                                    <span className={styles.reactionCount}>{r.count}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                          </div>
+
+                          {/* Quick Reaction Picker Bar */}
+                          {reactionPickerMsgId === msg.id && (
+                            <div className={styles.quickReactionBar} data-reaction-picker="true">
+                              {QUICK_REACTIONS.map((emoji) => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  className={styles.quickReactionBtn}
+                                  onClick={() => handleToggleReaction(msg, emoji, true, activeGroup.id)}
+                                >
+                                  {emoji}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
                           {/* Message Action Buttons */}
                           <div className={styles.messageActions}>
+                            <button
+                              type="button"
+                              className={styles.msgActionBtn}
+                              data-reaction-picker="true"
+                              title="واکنش به پیام"
+                              aria-label="واکنش به پیام"
+                              onClick={() =>
+                                setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
+                              }
+                            >
+                              <HiOutlineFaceSmile />
+                            </button>
                             {canEdit && (
                               <button
                                 type="button"
@@ -2364,11 +2529,11 @@ function MessagesPageContent() {
                     return (
                       <>
                         <div
-                          className="avatar"
+                          className={`avatar ${styles.headerAvatar}`}
                           style={{
-                            width: '40px',
-                            height: '40px',
-                            minWidth: '40px',
+                            width: '38px',
+                            height: '38px',
+                            minWidth: '38px',
                             background: isPrincipal
                               ? 'linear-gradient(135deg, #b45309, #f59e0b)'
                               : activePartner.role === 'student'
@@ -2384,7 +2549,7 @@ function MessagesPageContent() {
                         <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
                           <div className={styles.chatPartnerTitleRow}>
                             <h3 className={styles.chatPartnerName}>{activePartner.display_name}</h3>
-                            <span className={badge.className}>
+                            <span className={`${badge.className} ${styles.headerExtraMeta}`}>
                               {badge.icon} {badge.label}
                             </span>
                             {activePartner.username && (
@@ -2422,30 +2587,16 @@ function MessagesPageContent() {
                               <span className={`${styles.contactCodePill} ${styles.headerExtraMeta}`}>کد دانش‌آموزی: {activePartner.student_code}</span>
                             )}
                           </div>
-                          <span
-                            style={{
-                              fontSize: '0.72rem',
-                              color:
-                                activePartner.role === 'student'
-                                  ? '#34d399'
-                                  : activePartner.role === 'parent'
-                                  ? '#fbbf24'
-                                  : '#a5b4fc',
-                              fontWeight: 600,
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              display: 'block',
-                            }}
-                          >
+                          <span className={styles.chatPartnerSubtitle}>
                             {activePartner.role === 'parent'
-                              ? `🎓 اولیا و خانواده • فرزند: ${activePartner.student_name || 'دانش‌آموز مدرسه'} ${activePartner.student_department ? `(${activePartner.student_department})` : ''}`
+                              ? `اولیا • ${activePartner.student_name || 'دانش‌آموز'}`
                               : activePartner.is_principal || ['admin', 'manager', 'principal'].includes(activePartner.role)
-                              ? 'مدیریت مدرسه'
-                              : activePartner.job_title ||
-                                (activePartner.role === 'teacher'
-                                  ? `دبیر محترم ${activePartner.department ? `• ${activePartner.department}` : ''}`
-                                  : `دانش‌آموز مدرسه ${activePartner.department ? `• ${activePartner.department}` : ''}`)}
+                              ? 'مدیر مدرسه'
+                              : activePartner.role === 'teacher'
+                              ? activePartner.subject || 'معلم'
+                              : activePartner.grade
+                              ? `دانش‌آموز • ${activePartner.grade}`
+                              : 'دانش‌آموز'}
                           </span>
                         </div>
                       </>
@@ -2499,6 +2650,7 @@ function MessagesPageContent() {
                         className={`${styles.messageRow} ${isOutgoing ? styles.outgoing : styles.incoming}`}
                       >
                         <div className={styles.messageBubbleWrapper}>
+                          <div className={styles.bubbleCol}>
                           <div className={styles.messageBubble}>
                             {msg.content && String(msg.content).trim() ? <p>{msg.content}</p> : null}
 
@@ -2509,26 +2661,92 @@ function MessagesPageContent() {
                             />
 
                             <div className={styles.messageMeta}>
-                              {msg.is_edited && <span className={styles.editedTag}>(ویرایش شده)</span>}
+                              {Boolean(Number(msg.is_edited)) && (
+                                <span className={styles.editedTag}>(ویرایش شده)</span>
+                              )}
                               <span>
                                 {new Date(msg.sent_at).toLocaleTimeString('fa-IR', {
                                   hour: '2-digit',
                                   minute: '2-digit',
                                 })}
                               </span>
-                              {isOutgoing && (
-                                <HiOutlineCheck
-                                  style={{
-                                    fontSize: '0.875rem',
-                                    color: msg.is_read ? '#38bdf8' : 'inherit',
-                                  }}
-                                />
-                              )}
+                              {isOutgoing &&
+                                (Boolean(Number(msg.is_read)) ? (
+                                  <svg
+                                    width="16"
+                                    height="16"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="#38bdf8"
+                                    strokeWidth="2.3"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-label="خوانده شده"
+                                    style={{ flexShrink: 0 }}
+                                  >
+                                    <path d="M1 13l4 4L14 8" />
+                                    <path d="M8 13l4 4L21 8" />
+                                  </svg>
+                                ) : (
+                                  <HiOutlineCheck
+                                    style={{ fontSize: '0.875rem', opacity: 0.78, flexShrink: 0 }}
+                                    aria-label="ارسال شده"
+                                  />
+                                ))}
                             </div>
                           </div>
 
+                          {/* Reaction Pills */}
+                          {Array.isArray(msg.reactions) && msg.reactions.length > 0 && (
+                            <div className={styles.reactionPillsRow}>
+                              {msg.reactions.map((r) => {
+                                const mine = Array.isArray(r.user_ids) && r.user_ids.includes(user?.id);
+                                return (
+                                  <button
+                                    key={r.emoji}
+                                    type="button"
+                                    className={`${styles.reactionPill} ${mine ? styles.reactionPillActive : ''}`}
+                                    onClick={() => handleToggleReaction(msg, r.emoji, false, null)}
+                                  >
+                                    <span>{r.emoji}</span>
+                                    <span className={styles.reactionCount}>{r.count}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                          </div>
+
+                          {/* Quick Reaction Picker Bar */}
+                          {reactionPickerMsgId === msg.id && (
+                            <div className={styles.quickReactionBar} data-reaction-picker="true">
+                              {QUICK_REACTIONS.map((emoji) => (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  className={styles.quickReactionBtn}
+                                  onClick={() => handleToggleReaction(msg, emoji, false, null)}
+                                >
+                                  {emoji}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
                           {/* Message Action Buttons */}
                           <div className={styles.messageActions}>
+                            <button
+                              type="button"
+                              className={styles.msgActionBtn}
+                              data-reaction-picker="true"
+                              title="واکنش به پیام"
+                              aria-label="واکنش به پیام"
+                              onClick={() =>
+                                setReactionPickerMsgId((prev) => (prev === msg.id ? null : msg.id))
+                              }
+                            >
+                              <HiOutlineFaceSmile />
+                            </button>
                             {canEdit && (
                               <button
                                 type="button"

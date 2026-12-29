@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getSocket } from '@/lib/socket';
+import EmojiPicker from '@/components/common/EmojiPicker';
 import toast from 'react-hot-toast';
 import {
   HiOutlineMicrophone,
@@ -997,6 +998,11 @@ export default function LiveWebinarRoom({
                 )}
               </div>
               <form onSubmit={sendChat} className={styles.chatForm}>
+                <EmojiPicker
+                  theme="dark"
+                  align="right"
+                  onSelect={(emoji) => setChatInput((prev) => `${prev}${emoji}`)}
+                />
                 <input
                   type="text"
                   value={chatInput}

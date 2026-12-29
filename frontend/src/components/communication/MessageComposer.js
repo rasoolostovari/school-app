@@ -14,6 +14,7 @@ import {
   HiOutlineDocumentText,
 } from 'react-icons/hi2';
 import { classifyAttachment, isSafeMediaUrl } from './MessageAttachments';
+import EmojiPicker from '../common/EmojiPicker';
 
 export default function MessageComposer({
   styles,
@@ -277,6 +278,12 @@ export default function MessageComposer({
               value={newMessageText}
               onChange={(e) => setNewMessageText(e.target.value)}
               data-testid="chat-message-input"
+            />
+
+            <EmojiPicker
+              disabled={uploadingFile || isRecording}
+              align="left"
+              onSelect={(emoji) => setNewMessageText((prev) => `${prev}${emoji}`)}
             />
           </div>
 

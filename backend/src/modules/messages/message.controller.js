@@ -25,6 +25,27 @@ class MessageController {
     } catch (err) { next(err); }
   }
 
+  async markConversationRead(req, res, next) {
+    try {
+      const io = req.app?.get?.('io') || null;
+      const result = await messageService.markConversationRead(req.user, req.params.id, io);
+      res.json({ success: true, data: result });
+    } catch (err) { next(err); }
+  }
+
+  async toggleDirectReaction(req, res, next) {
+    try {
+      const io = req.app?.get?.('io') || null;
+      const result = await messageService.toggleReaction(req.user, {
+        messageType: 'direct',
+        messageId: req.params.id,
+        emoji: req.body?.emoji,
+        io,
+      });
+      res.json({ success: true, data: result });
+    } catch (err) { next(err); }
+  }
+
   async editMessage(req, res, next) {
     try {
       const messageId = req.params.id || req.params.messageId;
@@ -213,6 +234,20 @@ class MessageController {
     try {
       const result = await messageService.deleteGroupMessage(req.user, req.params.groupId, req.params.messageId);
       res.json({ success: true, message: 'پیام گروه حذف شد', data: result });
+    } catch (err) { next(err); }
+  }
+
+  async toggleGroupReaction(req, res, next) {
+    try {
+      const io = req.app?.get?.('io') || null;
+      const result = await messageService.toggleReaction(req.user, {
+        messageType: 'group',
+        groupId: req.params.groupId,
+        messageId: req.params.messageId,
+        emoji: req.body?.emoji,
+        io,
+      });
+      res.json({ success: true, data: result });
     } catch (err) { next(err); }
   }
 
