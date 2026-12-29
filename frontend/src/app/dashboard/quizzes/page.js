@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import useAuthStore from '../../../stores/authStore';
+import ClassFilterDropdown from '../../../components/common/ClassFilterDropdown';
 import api, { getApiBaseUrl, UPLOAD_TIMEOUT_MS } from '../../../lib/api';
 import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
@@ -1125,36 +1126,14 @@ ${url}`;
 
       {/* Filter by class / grade */}
       <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center' }}>
-        <select
-          className="input"
-          style={{ maxWidth: '300px' }}
+        <ClassFilterDropdown
           value={selectedClassFilter}
-          onChange={(e) => setSelectedClassFilter(e.target.value)}
-        >
-          <option value="all">همه کلاس‌ها و پایه‌ها ({quizzes.length} آزمون)</option>
-          {uniqueGrades.map((grade) => (
-            <optgroup key={grade} label={`🎓 ${grade}`}>
-              {classes
-                .filter((c) => c.grade === grade)
-                .map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {cls.name} — {cls.subject}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-          {classes.some((c) => !c.grade) && (
-            <optgroup label="سایر کلاس‌ها">
-              {classes
-                .filter((c) => !c.grade)
-                .map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {cls.name} — {cls.subject}
-                  </option>
-                ))}
-            </optgroup>
-          )}
-        </select>
+          onChange={setSelectedClassFilter}
+          classes={classes}
+          uniqueGrades={uniqueGrades}
+          allLabel="همه کلاس‌ها و پایه‌ها"
+          countBadge={`${quizzes.length} آزمون`}
+        />
       </div>
 
       {/* Quizzes List */}

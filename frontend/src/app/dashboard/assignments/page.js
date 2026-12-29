@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import useAuthStore from '../../../stores/authStore';
+import ClassFilterDropdown from '../../../components/common/ClassFilterDropdown';
 import api, { getApiBaseUrl } from '../../../lib/api';
 import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
@@ -908,35 +909,13 @@ export default function AssignmentsPage() {
           )}
         </div>
 
-        <select
-          className={styles.selectClass}
+        <ClassFilterDropdown
           value={selectedClassId}
-          onChange={(e) => setSelectedClassId(e.target.value)}
-        >
-          <option value="all">همه کلاس‌ها و پایه‌ها</option>
-          {uniqueGrades.map((grade) => (
-            <optgroup key={grade} label={`🎓 ${grade}`}>
-              {classes
-                .filter((c) => c.grade === grade)
-                .map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {cls.name} — {cls.subject}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-          {classes.some((c) => !c.grade) && (
-            <optgroup label="سایر کلاس‌ها">
-              {classes
-                .filter((c) => !c.grade)
-                .map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {cls.name} — {cls.subject}
-                  </option>
-                ))}
-            </optgroup>
-          )}
-        </select>
+          onChange={setSelectedClassId}
+          classes={classes}
+          uniqueGrades={uniqueGrades}
+          allLabel="همه کلاس‌ها و پایه‌ها"
+        />
       </div>
 
       {/* Assignments Grid */}
