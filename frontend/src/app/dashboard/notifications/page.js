@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../../../lib/api';
 import { useRealtimeSync } from '../../../lib/useRealtimeSync';
 import toast from 'react-hot-toast';
@@ -20,24 +20,24 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
-
-  useRealtimeSync(['notification:new', 'notification:read', 'notification:read_all', 'socket:reconnected'], fetchNotifications, 250);
-
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/notifications?limit=30');
-      setNotifications(res.data.data.notifications || []);
+      setNotifications(res?.data?.data?.notifications || []);
     } catch (err) {
       console.error(err);
       toast.error('خطا در دریافت اعلان‌ها');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [fetchNotifications]);
+
+  useRealtimeSync(['notification:new', 'notification:read', 'notification:read_all', 'socket:reconnected'], fetchNotifications, 250);
 
   const handleMarkAllRead = async () => {
     try {
@@ -134,12 +134,14 @@ export default function NotificationsPage() {
                       )}
                     </div>
                     <span className={styles.notifTime}>
-                      {new Date(notif.created_at).toLocaleDateString('fa-IR', {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      {notif.created_at && !Number.isNaN(new Date(notif.created_at).getTime())
+                        ? new Date(notif.created_at).toLocaleDateString('fa-IR', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : ''}
                     </span>
                   </div>
                   <p className={styles.notifBody}>{notif.body}</p>
