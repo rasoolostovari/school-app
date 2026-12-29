@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   HiOutlinePaperAirplane,
   HiOutlineCheck,
@@ -11,6 +11,7 @@ import {
   HiOutlineXMark,
   HiOutlinePhoto,
   HiOutlineFilm,
+  HiOutlineDocumentText,
 } from 'react-icons/hi2';
 import { classifyAttachment, isSafeMediaUrl } from './MessageAttachments';
 
@@ -40,6 +41,8 @@ export default function MessageComposer({
   const imageInputRef = useRef(null);
   const videoInputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const attachMenuRef = useRef(null);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
 
   const handlePickerChange = (e) => {
     onUploadFiles(e);
@@ -48,7 +51,42 @@ export default function MessageComposer({
     }
   };
 
+  useEffect(() => {
+    if (uploadingFile || isRecording) {
+      setShowAttachMenu(false);
+    }
+  }, [uploadingFile, isRecording]);
+
+  useEffect(() => {
+    if (!showAttachMenu) return undefined;
+    const handlePointerDown = (e) => {
+      if (attachMenuRef.current && !attachMenuRef.current.contains(e.target)) {
+        setShowAttachMenu(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setShowAttachMenu(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown, { passive: true });
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showAttachMenu]);
+
+  const handleMenuAction = (action) => {
+    setShowAttachMenu(false);
+    if (action === 'image') imageInputRef.current?.click();
+    else if (action === 'video') videoInputRef.current?.click();
+    else if (action === 'file') fileInputRef.current?.click();
+    else if (action === 'voice') startRecording();
+  };
+
   const canSend = !sending && !uploadingFile && (Boolean(newMessageText.trim()) || attachedFiles.length > 0);
+  const attachDisabled = uploadingFile || isRecording || isUploadingVoice;
 
   return (
     <div className={styles.inputBarContainer}>
@@ -158,65 +196,89 @@ export default function MessageComposer({
             data-testid="upload-file-input"
           />
 
-          <div className={styles.composerMediaTools}>
-            <button
-              type="button"
-              className={styles.attachBtn}
-              onClick={() => imageInputRef.current?.click()}
-              disabled={uploadingFile || isRecording}
-              title="ارسال عکس"
-              aria-label="ارسال عکس"
-            >
-              <HiOutlinePhoto />
-            </button>
-            <button
-              type="button"
-              className={styles.attachBtn}
-              onClick={() => videoInputRef.current?.click()}
-              disabled={uploadingFile || isRecording}
-              title="ارسال ویدیو"
-              aria-label="ارسال ویدیو"
-            >
-              <HiOutlineFilm />
-            </button>
-            <button
-              type="button"
-              className={styles.micBtn}
-              onClick={startRecording}
-              disabled={uploadingFile || isUploadingVoice}
-              title="ضبط و ارسال ویس"
-              aria-label="ضبط پیام صوتی"
-            >
-              <HiOutlineMicrophone />
-            </button>
-            <button
-              type="button"
-              className={styles.attachBtn}
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploadingFile || isRecording}
-              title="پیوست فایل یا صوت"
-              aria-label="پیوست فایل"
-            >
-              <HiOutlinePaperClip />
-            </button>
-          </div>
+          <div className={styles.composerInputPill}>
+            <div className={styles.attachMenuWrap} ref={attachMenuRef}>
+              <button
+                type="button"
+                className={`${styles.attachBtn} ${showAttachMenu ? styles.attachBtnActive : ''}`}
+                onClick={() => setShowAttachMenu((prev) => !prev)}
+                disabled={attachDisabled}
+                title="پیوست فایل، عکس، ویدیو یا ویس"
+                aria-label="پیوست فایل، عکس، ویدیو یا ویس"
+                aria-haspopup="menu"
+                aria-expanded={showAttachMenu}
+                data-testid="chat-attach-menu-btn"
+              >
+                <HiOutlinePaperClip />
+              </button>
 
-          <input
-            type="text"
-            className={styles.messageInput}
-            placeholder={
-              uploadingFile
-                ? uploadProgress > 0
-                  ? `در حال بارگذاری رسانه... ${uploadProgress}%`
-                  : 'در حال بارگذاری رسانه...'
-                : editingMessage
-                ? 'ویرایش متن پیام...'
-                : placeholder
-            }
-            value={newMessageText}
-            onChange={(e) => setNewMessageText(e.target.value)}
-            data-testid="chat-message-input"
-          />
+              {showAttachMenu && (
+                <div className={styles.attachMenu} role="menu" aria-label="گزینه‌های پیوست">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.attachMenuItem}
+                    onClick={() => handleMenuAction('image')}
+                  >
+                    <span className={`${styles.attachMenuIcon} ${styles.attachMenuIconImage}`}>
+                      <HiOutlinePhoto />
+                    </span>
+                    <span>عکس</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.attachMenuItem}
+                    onClick={() => handleMenuAction('video')}
+                  >
+                    <span className={`${styles.attachMenuIcon} ${styles.attachMenuIconVideo}`}>
+                      <HiOutlineFilm />
+                    </span>
+                    <span>ویدیو</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.attachMenuItem}
+                    onClick={() => handleMenuAction('file')}
+                  >
+                    <span className={`${styles.attachMenuIcon} ${styles.attachMenuIconFile}`}>
+                      <HiOutlineDocumentText />
+                    </span>
+                    <span>فایل / سند</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={styles.attachMenuItem}
+                    onClick={() => handleMenuAction('voice')}
+                  >
+                    <span className={`${styles.attachMenuIcon} ${styles.attachMenuIconVoice}`}>
+                      <HiOutlineMicrophone />
+                    </span>
+                    <span>ضبط ویس</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <input
+              type="text"
+              className={styles.messageInput}
+              placeholder={
+                uploadingFile
+                  ? uploadProgress > 0
+                    ? `بارگذاری رسانه... ${uploadProgress}%`
+                    : 'در حال بارگذاری...'
+                  : editingMessage
+                  ? 'ویرایش متن پیام...'
+                  : placeholder
+              }
+              value={newMessageText}
+              onChange={(e) => setNewMessageText(e.target.value)}
+              data-testid="chat-message-input"
+            />
+          </div>
 
           <button
             type="submit"

@@ -294,6 +294,20 @@ export default function Header({ onToggleMobileMenu }) {
     }
   };
 
+  // Allow dashboard cards (e.g., AI Insight) to open the real Gemini AI Assistant modal
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleOpenAiModal = (e) => {
+      const requestedType = e?.detail?.type;
+      if (requestedType === 'quiz' || requestedType === 'announcement' || requestedType === 'homework') {
+        setAiType(requestedType);
+      }
+      setShowAiModal(true);
+    };
+    window.addEventListener('educonnect:open_ai_modal', handleOpenAiModal);
+    return () => window.removeEventListener('educonnect:open_ai_modal', handleOpenAiModal);
+  }, []);
+
   // Lock background page scroll and support Escape key while the AI modal is open
   useEffect(() => {
     if (!showAiModal || typeof document === 'undefined') return undefined;

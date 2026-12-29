@@ -2336,7 +2336,7 @@ function MessagesPageContent() {
                 setNewMessageText={setNewMessageText}
                 onSubmit={handleSendMessage}
                 sending={sending}
-                placeholder={`ارسال پیام، عکس، ویدیو یا ویس به گروه ${activeGroup.name}...`}
+                placeholder={`پیام به گروه ${activeGroup.name}...`}
                 recordingHint="در حال ضبط ویس گروه..."
               />
             </>
@@ -2584,7 +2584,7 @@ function MessagesPageContent() {
                 setNewMessageText={setNewMessageText}
                 onSubmit={handleSendMessage}
                 sending={sending}
-                placeholder={`ارسال پیام، عکس، ویدیو یا ویس به ${activePartner.display_name}...`}
+                placeholder={`پیام به ${activePartner.display_name}...`}
                 recordingHint="در حال ضبط پیام صوتی (ویس)..."
               />
             </>

@@ -1373,14 +1373,32 @@ export default function DashboardPage() {
                 ? 'سیستم هوشمند ادوکانکت آماده تحلیل بازدهی یادگیری، تصحیح خودکار تکالیف و تولید تمرین‌های تقویتی برای کلاس‌های شماست.'
                 : 'پس از ثبت کلاس‌ها و برگزاری اولین آزمون یا تکلیف، گزارش‌های تحلیلی هوشمند یادگیری در این بخش فعال خواهد شد.'}
             </p>
-            <Link
-              href={isPrincipalUser ? '/dashboard/smart-operations/' : (classes.length > 0 ? '/dashboard/quizzes/' : '/dashboard/classes/')}
-              className="btn btn-gold btn-sm"
-              style={{ alignSelf: 'flex-start', position: 'relative', zIndex: 1 }}
-            >
-              <HiOutlineSparkles />
-              <span>{isPrincipalUser ? 'ورود به عملیات هوشمند' : (classes.length > 0 ? 'تولید تمرین تقویتی هوشمند' : 'ایجاد اولین کلاس')}</span>
-            </Link>
+            {!isPrincipalUser && classes.length > 0 ? (
+              <button
+                type="button"
+                className="btn btn-gold btn-sm"
+                style={{ alignSelf: 'flex-start', position: 'relative', zIndex: 1 }}
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(
+                      new CustomEvent('educonnect:open_ai_modal', { detail: { type: 'homework' } })
+                    );
+                  }
+                }}
+              >
+                <HiOutlineSparkles />
+                <span>تولید تمرین تقویتی هوشمند</span>
+              </button>
+            ) : (
+              <Link
+                href={isPrincipalUser ? '/dashboard/smart-operations/' : '/dashboard/classes/'}
+                className="btn btn-gold btn-sm"
+                style={{ alignSelf: 'flex-start', position: 'relative', zIndex: 1 }}
+              >
+                <HiOutlineSparkles />
+                <span>{isPrincipalUser ? 'ورود به عملیات هوشمند' : 'ایجاد اولین کلاس'}</span>
+              </Link>
+            )}
           </div>
         </div>
       </div>
