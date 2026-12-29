@@ -456,10 +456,25 @@ export default function Header({ onToggleMobileMenu }) {
                 value={user?.role === 'teacher' ? 'teacher' : 'admin'}
                 onChange={(e) => handleRoleSwitch(e.target.value)}
                 title="تغییر پنل (فقط مجاز بین مدیریت و دبیر)"
+                aria-label="تغییر پنل"
               >
                 <option value="admin">🏛️ پنل مدیر</option>
                 <option value="teacher">👨‍🏫 پنل دبیر</option>
               </select>
+
+              {/* Compact mobile toggle pill (avoids clipped native <select> on narrow screens) */}
+              <button
+                type="button"
+                className={styles.roleToggleMobileBtn}
+                onClick={() => handleRoleSwitch(user?.role === 'teacher' ? 'admin' : 'teacher')}
+                title={user?.role === 'teacher' ? 'بازگشت به پنل مدیر' : 'مشاهده پنل دبیر'}
+                aria-label={user?.role === 'teacher' ? 'بازگشت به پنل مدیر' : 'مشاهده پنل دبیر'}
+              >
+                <span aria-hidden="true">{user?.role === 'teacher' ? '👨‍🏫' : '🏛️'}</span>
+                <span className={styles.roleToggleMobileLabel}>
+                  {user?.role === 'teacher' ? 'دبیر' : 'مدیر'}
+                </span>
+              </button>
 
               {user?.role === 'teacher' && (
                 <button
@@ -475,11 +490,11 @@ export default function Header({ onToggleMobileMenu }) {
             </div>
           )}
 
-          {/* Teacher School & Grades Quick Link */}
+          {/* Teacher School & Grades Quick Link (hidden on narrow mobile for admins already showing role toggle) */}
           {user?.role === 'teacher' && (
             <Link
               href="/dashboard/teacher-setup/"
-              className={styles.teacherSetupBtn}
+              className={`${styles.teacherSetupBtn} ${isRealAdmin ? styles.teacherSetupHideMobile : ''}`}
               title="ثبت و ویرایش اطلاعات مدرسه و پایه‌های تحصیلی تدریس شما"
             >
               <span>🏛️</span>
