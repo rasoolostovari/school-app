@@ -1,0 +1,308 @@
+/* Reusable CustomSelect — frosted bottom sheet on mobile, compact dialog on desktop */
+
+:where(.trigger) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  text-align: right;
+  font-family: inherit;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+:where(.trigger):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.triggerLabel {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  line-height: 1.45;
+}
+
+.triggerPlaceholder {
+  color: var(--text-tertiary);
+}
+
+.triggerChevron {
+  flex-shrink: 0;
+  font-size: 1rem;
+  color: var(--text-tertiary);
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.triggerChevronOpen {
+  transform: rotate(180deg);
+  color: var(--primary-500);
+}
+
+/* Backdrop & Sheet */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 12px max(12px, env(safe-area-inset-bottom, 0px)) 12px;
+  box-sizing: border-box;
+  animation: csFadeIn 0.16s ease;
+}
+
+@media (min-width: 769px) {
+  .backdrop {
+    align-items: center;
+    padding: 24px;
+  }
+}
+
+.sheet {
+  width: 100%;
+  max-width: 460px;
+  max-height: min(74dvh, 560px);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 22px;
+  box-shadow: 0 24px 60px -12px rgba(7, 10, 18, 0.45);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  animation: csSlideUp 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme='dark'] .sheet {
+  box-shadow: 0 24px 60px -10px rgba(0, 0, 0, 0.78);
+}
+
+.handleBar {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-color);
+  margin: 8px auto 0 auto;
+  flex-shrink: 0;
+}
+
+@media (min-width: 769px) {
+  .handleBar {
+    display: none;
+  }
+}
+
+.header {
+  flex-shrink: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.headerTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.headerIcon {
+  color: var(--primary-500);
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.headerTitle {
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closeBtn {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 1.1rem;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.closeBtn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.searchWrap {
+  flex-shrink: 0;
+  padding: 10px 12px 4px 12px;
+}
+
+.searchInputBox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-input);
+  color: var(--text-tertiary);
+}
+
+.searchInputBox:focus-within {
+  border-color: var(--primary-500);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  outline: none;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 10px 12px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.groupLabel {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-tertiary);
+  padding: 6px 6px 2px 6px;
+}
+
+.option {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: right;
+  line-height: 1.48;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.option:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: rgba(79, 70, 229, 0.3);
+}
+
+.optionActive {
+  border: 1.5px solid var(--primary-500);
+  background: rgba(79, 70, 229, 0.09);
+  color: var(--primary-600);
+  font-weight: 800;
+}
+
+[data-theme='dark'] .optionActive {
+  background: rgba(129, 140, 248, 0.16);
+  border-color: #818cf8;
+  color: #c7d2fe;
+}
+
+.option:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.optionText {
+  min-width: 0;
+  flex: 1;
+  word-break: break-word;
+}
+
+.optionCheck {
+  font-size: 1.1rem;
+  flex-shrink: 0;
+  color: var(--primary-600);
+}
+
+[data-theme='dark'] .optionCheck {
+  color: #a5b4fc;
+}
+
+.emptyState {
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.hiddenRequiredInput {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  pointer-events: none;
+}
+
+@keyframes csFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes csSlideUp {
+  from { opacity: 0; transform: translateY(18px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}

@@ -19,6 +19,8 @@ import {
   HiOutlineVideoCamera,
 } from 'react-icons/hi2';
 import styles from './classes.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
+import { formatGradeLabel } from '../../../utils/formatGrade';
 
 export default function ClassesPage() {
   const router = useRouter();
@@ -222,7 +224,7 @@ export default function ClassesPage() {
                   <div className={styles.cardMeta}>
                     {cls.grade && (
                       <span className="badge badge-primary">
-                        پایه {cls.grade}
+                        {formatGradeLabel(cls.grade)}
                       </span>
                     )}
                     {cls.teacher_name && (
@@ -387,7 +389,7 @@ export default function ClassesPage() {
                     <label style={{ fontSize: '0.875rem', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
                       دبیر سرپرست کلاس (از دیتابیس معلمان مدرسه):
                     </label>
-                    <select
+                    <CustomSelect
                       className="input"
                       value={formData.teacher_name || ''}
                       onChange={(e) => {
@@ -405,7 +407,7 @@ export default function ClassesPage() {
                           {t.name} ({t.code} - {t.subject})
                         </option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
                 )}
 

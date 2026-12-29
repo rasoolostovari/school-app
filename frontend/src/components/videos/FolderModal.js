@@ -5,6 +5,8 @@ import toast from 'react-hot-toast';
 import { HiOutlineXMark, HiOutlineFolderPlus, HiOutlineAcademicCap } from 'react-icons/hi2';
 import api from '@/lib/api';
 import styles from '@/app/dashboard/videos/videos.module.css';
+import CustomSelect from '../common/CustomSelect';
+import { formatGradeLabel } from '../../utils/formatGrade';
 
 const PRESET_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444'];
 
@@ -118,7 +120,7 @@ export default function FolderModal({
 
           <div className={styles.formGroup}>
             <label className={styles.formLabel}>پایه تحصیلی (از دیتابیس)</label>
-            <select
+            <CustomSelect
               value={selectedGrade}
               onChange={(e) => setSelectedGrade(e.target.value)}
               className={styles.selectInput}
@@ -126,10 +128,10 @@ export default function FolderModal({
               <option value="">همه پایه‌ها</option>
               {dbGrades.map((g) => (
                 <option key={g} value={g}>
-                  پایه {g}
+                  {formatGradeLabel(g)}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
           </div>
 
           <div className={styles.formGroup}>
@@ -165,7 +167,7 @@ export default function FolderModal({
                       <div>
                         <div className={styles.checkboxCardTitle}>{cls.name}</div>
                         <div className={styles.checkboxCardSub}>
-                          {[cls.grade && `پایه ${cls.grade}`, cls.subject, `${cls.students_count || 0} دانش‌آموز`]
+                          {[cls.grade && formatGradeLabel(cls.grade), cls.subject, `${cls.students_count || 0} دانش‌آموز`]
                             .filter(Boolean)
                             .join(' • ')}
                         </div>

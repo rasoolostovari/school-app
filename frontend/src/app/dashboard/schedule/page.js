@@ -13,6 +13,7 @@ import {
   HiOutlineUser,
 } from 'react-icons/hi2';
 import styles from './schedule.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 const DAYS = [
   { id: 0, name: 'شنبه' },
@@ -237,7 +238,7 @@ export default function SchedulePage() {
             <form onSubmit={handleAddPeriod} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div className="input-group">
                 <label className="input-label" htmlFor="sched_class">کلاس و پایه</label>
-                <select
+                <CustomSelect
                   id="sched_class"
                   className="input"
                   value={formClassId}
@@ -251,7 +252,7 @@ export default function SchedulePage() {
                       <option key={c.id} value={c.id}>{c.name} ({c.grade})</option>
                     ))
                   )}
-                </select>
+                </CustomSelect>
               </div>
 
               <div className="input-group">
@@ -270,7 +271,7 @@ export default function SchedulePage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div className="input-group">
                   <label className="input-label" htmlFor="sched_day">روز هفته</label>
-                  <select
+                  <CustomSelect
                     id="sched_day"
                     className="input"
                     value={formDay}
@@ -279,12 +280,12 @@ export default function SchedulePage() {
                     {DAYS.map((d) => (
                       <option key={d.id} value={d.id}>{d.name}</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className="input-group">
                   <label className="input-label" htmlFor="sched_period">زنگ کلاسی</label>
-                  <select
+                  <CustomSelect
                     id="sched_period"
                     className="input"
                     value={formPeriod}
@@ -293,13 +294,13 @@ export default function SchedulePage() {
                     {PERIODS.map((p) => (
                       <option key={p.id} value={p.id}>{p.label} ({p.time})</option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
               <div className="input-group">
                 <label className="input-label" htmlFor="sched_room">محل تشکیل (اتاق / آزمایشگاه)</label>
-                <select
+                <CustomSelect
                   id="sched_room"
                   className="input"
                   value={formRoom}
@@ -310,7 +311,7 @@ export default function SchedulePage() {
                   <option value="آزمایشگاه مرکزی فیزیک">آزمایشگاه مرکزی فیزیک</option>
                   <option value="آزمایشگاه شیمی دکتر حسابی">آزمایشگاه شیمی دکتر حسابی</option>
                   <option value="سایت تخصصی کامپیوتر و هوش مصنوعی">سایت تخصصی کامپیوتر و هوش مصنوعی</option>
-                </select>
+                </CustomSelect>
               </div>
 
               <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '10px' }}>

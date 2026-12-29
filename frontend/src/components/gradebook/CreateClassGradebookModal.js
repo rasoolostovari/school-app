@@ -13,6 +13,7 @@ import {
 } from 'react-icons/hi2';
 import api from '../../lib/api';
 import styles from './CreateClassGradebookModal.module.css';
+import CustomSelect from '../common/CustomSelect';
 
 const GRADE_OPTIONS = [
   'پیش‌دبستانی ۱',
@@ -213,7 +214,7 @@ export default function CreateClassGradebookModal({ isOpen, onClose, onCreated }
 
             <div className={styles.field}>
               <label htmlFor="manual-cls-grade">پایه تحصیلی *</label>
-              <select
+              <CustomSelect
                 id="manual-cls-grade"
                 className={styles.input}
                 value={classGrade}
@@ -225,7 +226,7 @@ export default function CreateClassGradebookModal({ isOpen, onClose, onCreated }
                     {g}
                   </option>
                 ))}
-              </select>
+              </CustomSelect>
             </div>
 
             <div className={styles.field}>

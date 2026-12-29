@@ -26,6 +26,7 @@ import styles from './login.module.css';
 import ServerConnectionBar from '../../components/system/ServerConnectionBar';
 import AutoUpdateChecker from '../../components/system/AutoUpdateChecker';
 import BrandLogo from '../../components/ui/BrandLogo';
+import CustomSelect from '../../components/common/CustomSelect';
 
 // Persian Name to Latin Handle Generator for instant frontend live preview
 const nameDictionary = {
@@ -1052,7 +1053,7 @@ export default function LoginPage() {
                   <span style={{ fontSize: '0.74rem', color: 'var(--text-tertiary)', fontWeight: 700, whiteSpace: 'nowrap' }}>
                     📋 یا انتخاب از لیست:
                   </span>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={availableSchools.some((s) => s.name === smartForm.school_name) ? smartForm.school_name : ''}
                     onChange={(e) => {
@@ -1074,7 +1075,7 @@ export default function LoginPage() {
                         🏛️ {sch.name} {sch.username ? `(@${sch.username})` : ''} {sch.code ? `[کد: ${sch.code}]` : ''} {sch.is_registered ? '✨ (مدرسه ثبت‌شده)' : ''}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 {/* Direct CTA to Register a New School */}
@@ -1165,7 +1166,7 @@ export default function LoginPage() {
                     <span style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', fontWeight: 700, whiteSpace: 'nowrap' }}>
                       📋 یا انتخاب از لیست دروس:
                     </span>
-                    <select
+                    <CustomSelect
                       className="input"
                       value={DEFAULT_TEACHER_SUBJECTS.includes(smartTeacherSubject) ? smartTeacherSubject : ''}
                       onChange={(e) => {
@@ -1182,7 +1183,7 @@ export default function LoginPage() {
                           📚 {sub}
                         </option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
 
                 </div>
@@ -1229,7 +1230,7 @@ export default function LoginPage() {
                         <span>🏫</span>
                         <span>مقطع تدریس:</span>
                       </label>
-                      <select
+                      <CustomSelect
                         className="input"
                         value={selectedTeacherStage}
                         onChange={(e) => setSelectedTeacherStage(e.target.value)}
@@ -1239,7 +1240,7 @@ export default function LoginPage() {
                         <option value="elementary">🎒 دبستان (کلاس اول تا ششم)</option>
                         <option value="middle_school">📗 متوسطه اول (پایه هفتم تا نهم)</option>
                         <option value="high_school">🎓 متوسطه دوم (پایه دهم تا دوازدهم)</option>
-                      </select>
+                      </CustomSelect>
                     </div>
 
                     {/* Branch Selector for High School (اگر متوسطه دوم بود) */}
@@ -1249,7 +1250,7 @@ export default function LoginPage() {
                           <span>🎯</span>
                           <span>رشته تحصیلی / شاخه:</span>
                         </label>
-                        <select
+                        <CustomSelect
                           className="input"
                           value={selectedTeacherBranch}
                           onChange={(e) => setSelectedTeacherBranch(e.target.value)}
@@ -1261,7 +1262,7 @@ export default function LoginPage() {
                           <option value="هنرستان">⚙️ هنرستان (فنی و حرفه‌ای)</option>
                           <option value="کاردانش">🛠️ کاردانش</option>
                           <option value="عمومی">🌐 دروس عمومی / مشترک</option>
-                        </select>
+                        </CustomSelect>
                       </div>
                     )}
                   </div>
@@ -1741,7 +1742,7 @@ export default function LoginPage() {
                   <label className={styles.inputLabel} htmlFor="school_level">
                     مقطع تحصیلی
                   </label>
-                  <select
+                  <CustomSelect
                     id="school_level"
                     className="input"
                     value={schoolForm.school_level}
@@ -1753,7 +1754,7 @@ export default function LoginPage() {
                     <option value="متوسطه دوم (دبیرستان)">متوسطه دوم (دبیرستان)</option>
                     <option value="هنرستان فنی و حرفه‌ای / کاردانش">هنرستان و فنی‌حرفه‌ای</option>
                     <option value="مجتمع آموزشی کامل">مجتمع آموزشی کامل</option>
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className={styles.inputGroup}>

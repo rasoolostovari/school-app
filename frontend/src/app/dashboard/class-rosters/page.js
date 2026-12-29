@@ -25,6 +25,7 @@ import {
 } from 'react-icons/hi2';
 import ManualStudentAdder from '../../../components/rosters/ManualStudentAdder';
 import styles from './rosters.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 export default function ClassRostersPage() {
   const router = useRouter();
@@ -1122,7 +1123,7 @@ export default function ClassRostersPage() {
                 >
                   🔍 انتخاب سریع از دانش‌آموزان ثبت‌شده مدرسه (اختیاری جهت پر شدن خودکار):
                 </label>
-                <select
+                <CustomSelect
                   className="input"
                   value={selectedExistingId}
                   onChange={handleSelectExistingStudent}
@@ -1134,7 +1135,7 @@ export default function ClassRostersPage() {
                       {s.display_name} {s.student_code ? `(کد: ${s.student_code})` : ''} {s.department ? `[${s.department}]` : ''}
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginTop: '4px', display: 'block' }}>
                   با انتخاب هر دانش‌آموز، نام و کد او در کادرهای زیر قرار می‌گیرد و می‌توانید آن را مشاهده یا ویرایش نمایید.
                 </span>

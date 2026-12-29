@@ -14,6 +14,7 @@ import {
   HiOutlineChatBubbleLeftRight,
 } from 'react-icons/hi2';
 import styles from './discipline.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 export default function DisciplinePage() {
   const { user } = useAuthStore();
@@ -266,7 +267,7 @@ export default function DisciplinePage() {
             <form onSubmit={handleCreateCard} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div className="input-group">
                 <label className="input-label" htmlFor="disc_student">انتخاب دانش‌آموز</label>
-                <select
+                <CustomSelect
                   id="disc_student"
                   className="input"
                   value={selectedStudentId}
@@ -278,13 +279,13 @@ export default function DisciplinePage() {
                       {st.display_name}{st.student_code || st.personnel_or_student_code ? ` (${st.student_code || st.personnel_or_student_code})` : ''}
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div className="input-group">
                   <label className="input-label" htmlFor="disc_type">نوع کارت</label>
-                  <select
+                  <CustomSelect
                     id="disc_type"
                     className="input"
                     value={cardType}
@@ -292,7 +293,7 @@ export default function DisciplinePage() {
                   >
                     <option value="reward">🌟 تشویق (+) امتیاز</option>
                     <option value="warning">⚠️ تذکر (-) کسر امتیاز</option>
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className="input-group">

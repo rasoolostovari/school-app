@@ -24,6 +24,7 @@ import {
   HiOutlineUserGroup,
 } from 'react-icons/hi2';
 import styles from './teachers.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 const DEFAULT_SUBJECTS = [
   'ریاضی و هندسه',
@@ -389,7 +390,7 @@ export default function TeachersDatabasePage() {
           </div>
 
           {/* Subject Filter */}
-          <select
+          <CustomSelect
             className={styles.filterSelect}
             value={selectedSubjectFilter}
             onChange={(e) => setSelectedSubjectFilter(e.target.value)}
@@ -400,10 +401,10 @@ export default function TeachersDatabasePage() {
                 {sub}
               </option>
             ))}
-          </select>
+          </CustomSelect>
 
           {/* Grade Filter */}
-          <select
+          <CustomSelect
             className={styles.filterSelect}
             value={selectedGradeFilter}
             onChange={(e) => setSelectedGradeFilter(e.target.value)}
@@ -414,7 +415,7 @@ export default function TeachersDatabasePage() {
                 {g}
               </option>
             ))}
-          </select>
+          </CustomSelect>
         </div>
 
         <div className={styles.btnGroup}>
@@ -695,7 +696,7 @@ export default function TeachersDatabasePage() {
               <div className={styles.modalRow2Col}>
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>درس / رشته تخصصی *</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={teacherForm.subject}
                     onChange={(e) => setTeacherForm({ ...teacherForm, subject: e.target.value })}
@@ -706,7 +707,7 @@ export default function TeachersDatabasePage() {
                       </option>
                     ))}
                     <option value="سایر">سایر دروس (وارد کردن دستی)...</option>
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className={styles.formGroup}>

@@ -27,6 +27,8 @@ import UploadVideoModal from '@/components/videos/UploadVideoModal';
 import MoveShareModal from '@/components/videos/MoveShareModal';
 import { triggerReliableDownload } from '@/utils/mobileDownload';
 import styles from './videos.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
+import { formatGradeLabel } from '../../../utils/formatGrade';
 
 export default function VideosPage() {
   const user = useAuthStore((s) => s.user);
@@ -306,7 +308,7 @@ export default function VideosPage() {
                 <div className={styles.folderName}>{folder.name}</div>
                 <div className={styles.folderMetaRow}>
                   <span className={styles.folderCountBadge}>{folder.count || 0} ویدیو</span>
-                  {folder.grade && <span className={styles.gradeTag}>پایه {folder.grade}</span>}
+                  {folder.grade && <span className={styles.gradeTag}>{formatGradeLabel(folder.grade)}</span>}
                 </div>
 
                 {Array.isArray(folder.target_classes) && folder.target_classes.length > 0 && (
@@ -366,33 +368,40 @@ export default function VideosPage() {
 
         <div className={styles.filterSelects}>
           {dbGrades.length > 0 && (
-            <select
+            <CustomSelect
               value={selectedGradeFilter}
               onChange={(e) => setSelectedGradeFilter(e.target.value)}
               className={styles.filterSelect}
+              sheetTitle="فیلتر بر اساس پایه"
             >
               <option value="all">همه پایه‌ها</option>
-              {dbGrades.map((g) => (
-                <option key={g} value={g}>
-                  پایه {g}
-                </option>
-              ))}
-            </select>
+              {dbGrades
+                .filter((g, idx, arr) => {
+                  const label = formatGradeLabel(g);
+                  return arr.findIndex((other) => formatGradeLabel(other) === label) === idx;
+                })
+                .map((g) => (
+                  <option key={g} value={g}>
+                    {formatGradeLabel(g)}
+                  </option>
+                ))}
+            </CustomSelect>
           )}
 
           {dbClasses.length > 0 && (
-            <select
+            <CustomSelect
               value={selectedClassFilter}
               onChange={(e) => setSelectedClassFilter(e.target.value)}
               className={styles.filterSelect}
+              sheetTitle="فیلتر بر اساس کلاس"
             >
               <option value="all">همه کلاس‌ها</option>
               {dbClasses.map((cls) => (
                 <option key={cls.id} value={cls.id}>
-                  {cls.name} {cls.grade ? `(پایه ${cls.grade})` : ''}
+                  {cls.name} {cls.grade ? `(${formatGradeLabel(cls.grade)})` : ''}
                 </option>
               ))}
-            </select>
+            </CustomSelect>
           )}
         </div>
       </div>

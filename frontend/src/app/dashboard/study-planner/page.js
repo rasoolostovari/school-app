@@ -37,6 +37,7 @@ import {
 } from 'react-icons/hi2';
 import styles from './study-planner.module.css';
 import { triggerReliableDownload } from '../../../utils/mobileDownload';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 const DAYS = [
   { id: 0, name: 'شنبه' },
@@ -1404,7 +1405,7 @@ export default function StudyPlannerPage() {
 
                     <div className="form-group">
                       <label style={{ fontSize: '0.78rem', fontWeight: 700 }}>زنگ و ساعت کلاسی *</label>
-                      <select
+                      <CustomSelect
                         className="input"
                         value={planForm.period_number}
                         onChange={(e) => setPlanForm({ ...planForm, period_number: e.target.value })}
@@ -1414,7 +1415,7 @@ export default function StudyPlannerPage() {
                             {period.label}
                           </option>
                         ))}
-                      </select>
+                      </CustomSelect>
                     </div>
 
                     <div className="form-group">
@@ -1430,7 +1431,7 @@ export default function StudyPlannerPage() {
 
                     <div className="form-group">
                       <label style={{ fontSize: '0.78rem', fontWeight: 700 }}>نوع جلسه آموزشی</label>
-                      <select
+                      <CustomSelect
                         className="input"
                         value={planForm.session_type}
                         onChange={(e) => setPlanForm({ ...planForm, session_type: e.target.value })}
@@ -1440,7 +1441,7 @@ export default function StudyPlannerPage() {
                         <option value="quiz">کوئیز و سنجش 📝</option>
                         <option value="lab">آزمایشگاه و کارگاه 🔬</option>
                         <option value="review">مرور و رفع اشکال 💬</option>
-                      </select>
+                      </CustomSelect>
                     </div>
 
                     <div className="form-group">
@@ -2306,7 +2307,7 @@ export default function StudyPlannerPage() {
 
                       <div className="form-group">
                         <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>نوع سند آموزشی</label>
-                        <select
+                        <CustomSelect
                           className="select"
                           value={docForm.category}
                           onChange={(e) => setDocForm({ ...docForm, category: e.target.value })}
@@ -2315,12 +2316,12 @@ export default function StudyPlannerPage() {
                           <option value="content_calendar">📅 تقویم محتوایی و بودجه‌بندی هفتگی</option>
                           <option value="syllabus">📝 طرح درس روزانه و سناریوی تدریس</option>
                           <option value="guide">📂 جزوه، اسلاید و راهنمای آموزشی</option>
-                        </select>
+                        </CustomSelect>
                       </div>
 
                       <div className="form-group">
                         <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>پایه تحصیلی مربوطه</label>
-                        <select
+                        <CustomSelect
                           className="select"
                           value={docForm.grade}
                           onChange={(e) => setDocForm({ ...docForm, grade: e.target.value })}
@@ -2329,7 +2330,7 @@ export default function StudyPlannerPage() {
                           {allAvailableGrades.map((g) => (
                             <option key={g} value={g}>{g}</option>
                           ))}
-                        </select>
+                        </CustomSelect>
                       </div>
 
                       <div className="form-group">
@@ -2345,7 +2346,7 @@ export default function StudyPlannerPage() {
 
                       <div className="form-group">
                         <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>دوره / نیم‌سال تحصیلی</label>
-                        <select
+                        <CustomSelect
                           className="select"
                           value={docForm.academic_term}
                           onChange={(e) => setDocForm({ ...docForm, academic_term: e.target.value })}
@@ -2354,7 +2355,7 @@ export default function StudyPlannerPage() {
                           <option value="نیم‌سال اول ۱۴۰۴-۱۴۰۵">نیم‌سال اول ۱۴۰۴-۱۴۰۵</option>
                           <option value="نیم‌سال دوم ۱۴۰۴-۱۴۰۵">نیم‌سال دوم ۱۴۰۴-۱۴۰۵</option>
                           <option value="دوره تابستانه و المپیاد">دوره تابستانه و المپیاد</option>
-                        </select>
+                        </CustomSelect>
                       </div>
 
                       <div className="form-group">
@@ -2863,7 +2864,7 @@ export default function StudyPlannerPage() {
                   </div>
 
                   {/* Category Select */}
-                  <select
+                  <CustomSelect
                     className={styles.categorySelectBox}
                     value={noteForm.category}
                     onChange={(e) => setNoteForm({ ...noteForm, category: e.target.value })}
@@ -2873,7 +2874,7 @@ export default function StudyPlannerPage() {
                     <option value="daily_task">🎯 برنامه روزانه</option>
                     <option value="exam_notes">💡 نکات آزمون و درس</option>
                     <option value="weekly_goal">⏳ هدف هفتگی</option>
-                  </select>
+                  </CustomSelect>
 
                   {/* Pin Toggle */}
                   <label
@@ -3336,7 +3337,7 @@ export default function StudyPlannerPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '14px' }}>
                 <div className="form-group">
                   <label style={{ fontSize: '0.8125rem', fontWeight: 600 }}>نوع جلسه آموزشی:</label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={editSessionType}
                     onChange={(e) => setEditSessionType(e.target.value)}
@@ -3346,12 +3347,12 @@ export default function StudyPlannerPage() {
                     <option value="quiz">کوئیز و سنجش 📝</option>
                     <option value="lab">آزمایشگاه و کارگاه 🔬</option>
                     <option value="review">مرور و رفع اشکال 💬</option>
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className="form-group">
                   <label style={{ fontSize: '0.8125rem', fontWeight: 600 }}>وضعیت برگزاری جلسه:</label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value)}
@@ -3359,7 +3360,7 @@ export default function StudyPlannerPage() {
                     <option value="upcoming">در انتظار برگزاری / پیش‌رو ⏳</option>
                     <option value="completed">برگزار شد و تدریس تکمیل گردید ✅</option>
                     <option value="cancelled">لغو شده / تعطیل ❌</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
@@ -3434,7 +3435,7 @@ export default function StudyPlannerPage() {
 
                 <div className="form-group">
                   <label style={{ fontSize: '0.8125rem', fontWeight: 700 }}>پایه تحصیلی *</label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={planForm.grade}
                     onChange={(e) => setPlanForm({ ...planForm, grade: e.target.value })}
@@ -3444,7 +3445,7 @@ export default function StudyPlannerPage() {
                         {g}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
@@ -3452,7 +3453,7 @@ export default function StudyPlannerPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '12px' }}>
                 <div className="form-group">
                   <label style={{ fontSize: '0.8125rem', fontWeight: 700 }}>زنگ و ساعت کلاسی *</label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={planForm.period_number}
                     onChange={(e) => setPlanForm({ ...planForm, period_number: e.target.value })}
@@ -3462,12 +3463,12 @@ export default function StudyPlannerPage() {
                         {period.label}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className="form-group">
                   <label style={{ fontSize: '0.8125rem', fontWeight: 700 }}>نوع جلسه آموزشی</label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={planForm.session_type}
                     onChange={(e) => setPlanForm({ ...planForm, session_type: e.target.value })}
@@ -3477,7 +3478,7 @@ export default function StudyPlannerPage() {
                     <option value="quiz">کوئیز و سنجش 📝</option>
                     <option value="lab">آزمایشگاه و کارگاه 🔬</option>
                     <option value="review">مرور و رفع اشکال 💬</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
@@ -3558,7 +3559,7 @@ export default function StudyPlannerPage() {
               <div className={styles.formGrid}>
                 <div className="form-group">
                   <label style={{ fontSize: '0.8125rem', fontWeight: 600 }}>درس *</label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={logForm.subject}
                     onChange={(e) => setLogForm({ ...logForm, subject: e.target.value })}
@@ -3570,7 +3571,7 @@ export default function StudyPlannerPage() {
                     <option value="زیست‌شناسی پایه و کنکور">زیست‌شناسی پایه و کنکور</option>
                     <option value="گسسته و ترکیبیات">گسسته و ترکیبیات</option>
                     <option value="ادبیات و درک مطلب">ادبیات و درک مطلب</option>
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className="form-group">
@@ -3648,7 +3649,7 @@ export default function StudyPlannerPage() {
 
                 <div className="form-group">
                   <label style={{ fontSize: '0.8125rem', fontWeight: 600 }}>میزان رضایت</label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={logForm.satisfaction_score}
                     onChange={(e) => setLogForm({ ...logForm, satisfaction_score: e.target.value })}
@@ -3657,7 +3658,7 @@ export default function StudyPlannerPage() {
                     <option value="4">⭐⭐⭐⭐ خوب و پربازده</option>
                     <option value="3">⭐⭐⭐ متوسط</option>
                     <option value="2">⭐⭐ نیاز به تلاش و جبران</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
@@ -3775,7 +3776,7 @@ export default function StudyPlannerPage() {
               <div className={styles.formGrid} style={{ marginTop: '12px' }}>
                 <div className="form-group">
                   <label style={{ fontSize: '0.8125rem', fontWeight: 600 }}>دسته‌بندی</label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={editNoteForm.category}
                     onChange={(e) => setEditNoteForm({ ...editNoteForm, category: e.target.value })}
@@ -3785,12 +3786,12 @@ export default function StudyPlannerPage() {
                     <option value="daily_task">🎯 برنامه روزانه</option>
                     <option value="exam_notes">💡 نکات آزمون و درس</option>
                     <option value="weekly_goal">⏳ هدف هفتگی</option>
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className="form-group">
                   <label style={{ fontSize: '0.8125rem', fontWeight: 600 }}>رنگ کارت</label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={editNoteForm.color}
                     onChange={(e) => setEditNoteForm({ ...editNoteForm, color: e.target.value })}
@@ -3800,7 +3801,7 @@ export default function StudyPlannerPage() {
                     <option value="green">💚 سبز بهاری</option>
                     <option value="purple">💜 بنفش یاسی</option>
                     <option value="pink">💖 صورتی پاستلی</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 

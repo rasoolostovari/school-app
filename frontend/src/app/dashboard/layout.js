@@ -72,7 +72,13 @@ export default function DashboardLayout({ children }) {
             return;
           }
 
-          // 2. If any modal / popup dialog is open, close it first
+          // 2. If any custom select sheet or modal / popup dialog is open, close it first
+          const customSelectClose = document.querySelector('[data-custom-select-close="true"]');
+          if (customSelectClose) {
+            customSelectClose.click();
+            return;
+          }
+
           const modalCloseBtn = document.querySelector(
             '[class*="modalBackdrop"] button[class*="closeBtn"], [class*="modalBackdrop"] button[class*="close"], [class*="modalOverlay"] button[class*="close"]'
           );

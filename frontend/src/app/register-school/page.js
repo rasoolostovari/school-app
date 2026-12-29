@@ -22,6 +22,7 @@ import {
 } from 'react-icons/hi2';
 import useAuthStore from '../../stores/authStore';
 import styles from './registerSchool.module.css';
+import CustomSelect from '../../components/common/CustomSelect';
 
 const SCHOOL_LEVELS = [
   { value: 'پیش‌دبستانی', label: 'پیش‌دبستانی' },
@@ -292,7 +293,7 @@ export default function RegisterSchoolPage() {
                       <span>مقطع تحصیلی مدرسه</span>
                       <span className={styles.requiredMark}>*</span>
                     </label>
-                    <select
+                    <CustomSelect
                       id="school_level"
                       name="school_level"
                       className="input"
@@ -315,7 +316,7 @@ export default function RegisterSchoolPage() {
                           {lvl.label}
                         </option>
                       ))}
-                    </select>
+                    </CustomSelect>
                   </div>
 
                   {/* Conditional Majors Selector ONLY for High School (متوسطه دوم) */}

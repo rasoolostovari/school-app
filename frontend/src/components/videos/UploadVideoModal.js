@@ -11,6 +11,8 @@ import {
 import { FaFilePdf } from 'react-icons/fa';
 import api from '@/lib/api';
 import styles from '@/app/dashboard/videos/videos.module.css';
+import CustomSelect from '../common/CustomSelect';
+import { formatGradeLabel } from '../../utils/formatGrade';
 
 export default function UploadVideoModal({
   defaultFolderName = 'عمومی',
@@ -153,7 +155,7 @@ export default function UploadVideoModal({
 
             <div className={styles.formGroup}>
               <label className={styles.formLabel}>دسته‌بندی</label>
-              <select
+              <CustomSelect
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className={styles.selectInput}
@@ -162,7 +164,7 @@ export default function UploadVideoModal({
                 <option value="حل تمرین">حل تمرین</option>
                 <option value="المپیاد">المپیاد</option>
                 <option value="مرور امتحان">مرور امتحان</option>
-              </select>
+              </CustomSelect>
             </div>
           </div>
 
@@ -206,7 +208,7 @@ export default function UploadVideoModal({
                 <HiOutlineAcademicCap /> انتخاب کلاس‌های مجاز از دیتابیس (نمایش در پنل دانش‌آموزان) *
               </label>
               <div className={styles.inlineControls}>
-                <select
+                <CustomSelect
                   value={selectedGrade}
                   onChange={(e) => setSelectedGrade(e.target.value)}
                   className={styles.miniSelect}
@@ -214,10 +216,10 @@ export default function UploadVideoModal({
                   <option value="">همه پایه‌ها</option>
                   {dbGrades.map((g) => (
                     <option key={g} value={g}>
-                      پایه {g}
+                      {formatGradeLabel(g)}
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
                 {filteredClasses.length > 0 && (
                   <button type="button" className={styles.linkBtn} onClick={selectAllVisibleClasses}>
                     انتخاب همه
@@ -245,7 +247,7 @@ export default function UploadVideoModal({
                       <div>
                         <div className={styles.checkboxCardTitle}>{cls.name}</div>
                         <div className={styles.checkboxCardSub}>
-                          {[cls.grade && `پایه ${cls.grade}`, cls.subject, `${cls.students_count || 0} دانش‌آموز`]
+                          {[cls.grade && formatGradeLabel(cls.grade), cls.subject, `${cls.students_count || 0} دانش‌آموز`]
                             .filter(Boolean)
                             .join(' • ')}
                         </div>

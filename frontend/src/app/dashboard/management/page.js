@@ -30,6 +30,7 @@ import {
 } from 'react-icons/hi2';
 import SchoolWebsiteModal from '../../../components/school/SchoolWebsiteModal';
 import styles from './management.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 export default function ManagementDashboardPage() {
   const { user } = useAuthStore();
@@ -1400,7 +1401,7 @@ export default function ManagementDashboardPage() {
 
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>درس / رشته تخصصی *</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={newTeacher.subject}
                     onChange={(e) => setNewTeacher({ ...newTeacher, subject: e.target.value })}
@@ -1414,7 +1415,7 @@ export default function ManagementDashboardPage() {
                     <option value="عربی">عربی</option>
                     <option value="دینی و قرآن">دینی و قرآن</option>
                     <option value="مشاوره و برنامه ریزی">مشاوره و برنامه ریزی</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
@@ -1487,7 +1488,7 @@ export default function ManagementDashboardPage() {
 
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>پایه تحصیلی *</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={newStudent.grade}
                     onChange={(e) => setNewStudent({ ...newStudent, grade: e.target.value })}
@@ -1498,14 +1499,14 @@ export default function ManagementDashboardPage() {
                     <option value="پایه نهم">پایه نهم</option>
                     <option value="پایه هشتم">پایه هشتم</option>
                     <option value="پایه هفتم">پایه هفتم</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>کلاس آموزشی</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={newStudent.class_name}
                     onChange={(e) => {
@@ -1522,12 +1523,12 @@ export default function ManagementDashboardPage() {
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>معلم تخصصی</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={newStudent.teacher_name}
                     onChange={(e) => setNewStudent({ ...newStudent, teacher_name: e.target.value })}
@@ -1537,7 +1538,7 @@ export default function ManagementDashboardPage() {
                         {t.name} ({t.code})
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
@@ -1601,7 +1602,7 @@ export default function ManagementDashboardPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>معلم سرپرست (کد اختصاصی) *</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={newClass.teacher_id}
                     onChange={(e) => setNewClass({ ...newClass, teacher_id: e.target.value })}
@@ -1612,12 +1613,12 @@ export default function ManagementDashboardPage() {
                         {t.name} ({t.code} - {t.subject})
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>پایه تحصیلی *</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={newClass.grade}
                     onChange={(e) => setNewClass({ ...newClass, grade: e.target.value })}
@@ -1628,7 +1629,7 @@ export default function ManagementDashboardPage() {
                     <option value="پایه نهم">پایه نهم</option>
                     <option value="پایه هشتم">پایه هشتم</option>
                     <option value="پایه هفتم">پایه هفتم</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 

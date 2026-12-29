@@ -25,6 +25,7 @@ import {
   HiOutlineArrowPath,
 } from 'react-icons/hi2';
 import styles from './manage-classes.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 const GRADES_LIST = [
   'پایه دهم',
@@ -453,7 +454,7 @@ export default function ManageClassesPage() {
           </div>
 
           {/* Grade Filter */}
-          <select
+          <CustomSelect
             className={styles.filterSelect}
             value={selectedGradeFilter}
             onChange={(e) => setSelectedGradeFilter(e.target.value)}
@@ -464,7 +465,7 @@ export default function ManageClassesPage() {
                 {g}
               </option>
             ))}
-          </select>
+          </CustomSelect>
         </div>
 
         <div className={styles.btnGroup}>
@@ -717,7 +718,7 @@ export default function ManageClassesPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>پایه تحصیلی *</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={classForm.grade}
                     onChange={(e) => setClassForm({ ...classForm, grade: e.target.value })}
@@ -727,12 +728,12 @@ export default function ManageClassesPage() {
                         {g}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>رشته تحصیلی *</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={classForm.major}
                     onChange={(e) => setClassForm({ ...classForm, major: e.target.value })}
@@ -742,7 +743,7 @@ export default function ManageClassesPage() {
                         {m}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 
@@ -750,7 +751,7 @@ export default function ManageClassesPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div className={styles.formGroup}>
                   <label className={styles.formLabel}>دبیر سرپرست (از دیتابیس معلمان) *</label>
-                  <select
+                  <CustomSelect
                     className={styles.formSelect}
                     value={classForm.teacher_id}
                     onChange={(e) => setClassForm({ ...classForm, teacher_id: e.target.value })}
@@ -762,7 +763,7 @@ export default function ManageClassesPage() {
                         {t.name} ({t.code} - {t.subject})
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className={styles.formGroup}>

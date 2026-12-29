@@ -16,6 +16,7 @@ import {
   HiOutlinePlus,
 } from 'react-icons/hi2';
 import styles from './TeacherSetupModal.module.css';
+import CustomSelect from '../common/CustomSelect';
 
 const DEFAULT_TEACHER_SETUP_OPTIONS = {
   schools: [
@@ -638,7 +639,7 @@ export default function TeacherSetupModal({
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', fontWeight: 700, whiteSpace: 'nowrap' }}>
                     📋 یا انتخاب از لیست گزینه‌ها:
                   </span>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={options.schools.some((s) => s.name === selectedSchool) ? selectedSchool : ''}
                     onChange={(e) => {
@@ -655,7 +656,7 @@ export default function TeacherSetupModal({
                         🏛️ {sch.name} {sch.code ? `[کد: ${sch.code}]` : ''} {sch.is_registered ? '✨ (مدرسه ثبت‌شده)' : ''}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 {/* Quick Chips for Schools */}
@@ -858,7 +859,7 @@ export default function TeacherSetupModal({
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', fontWeight: 700, whiteSpace: 'nowrap' }}>
                     📋 یا انتخاب از لیست دروس متداول:
                   </span>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={(options.subjects || []).includes(selectedSubject) ? selectedSubject : ''}
                     onChange={(e) => {
@@ -875,7 +876,7 @@ export default function TeacherSetupModal({
                         📚 {sub}
                       </option>
                     ))}
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 {/* Quick Chips for Subjects */}

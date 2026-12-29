@@ -39,6 +39,7 @@ import RecordedExamTablesList from '../../../components/gradebook/RecordedExamTa
 import ManagerClassifiedGradebook from '../../../components/gradebook/ManagerClassifiedGradebook';
 import { exportGradeTableToPdf } from '../../../utils/gradebookPdfExporter';
 import styles from './report-card.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 export default function ReportCardPage() {
   const [mounted, setMounted] = useState(false);
@@ -1118,7 +1119,7 @@ export default function ReportCardPage() {
                   >
                     دفتر نمرات کلاس
                   </span>
-                  <select
+                  <CustomSelect
                     className={styles.classSelect}
                     value={selectedClassId || ''}
                     aria-label="دفتر نمرات کلاس"
@@ -1142,7 +1143,7 @@ export default function ReportCardPage() {
                     <option value="__add_new__" style={{ color: '#4f46e5', fontWeight: 800 }}>
                       ➕ ایجاد و ثبت کلاس جدید
                     </option>
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <button
@@ -1933,7 +1934,7 @@ export default function ReportCardPage() {
                       {loadingRoster ? (
                         <div className="skeleton" style={{ height: '42px', borderRadius: 'var(--radius-md)' }} />
                       ) : availableStudents.length > 0 ? (
-                        <select
+                        <CustomSelect
                           id="student_select"
                           className="input"
                           value={selectedStudentToAdd}
@@ -1946,7 +1947,7 @@ export default function ReportCardPage() {
                               {st.display_name} {st.student_code ? `(${st.student_code})` : ''}
                             </option>
                           ))}
-                        </select>
+                        </CustomSelect>
                       ) : (
                         <div style={{ padding: '12px', background: 'rgba(245, 158, 11, 0.1)', color: '#d97706', borderRadius: 'var(--radius-md)', fontSize: '0.813rem', lineHeight: 1.5 }}>
                           تمامی دانش‌آموزان ثبت‌شده در مدرسه هم‌اکنون عضو این کلاس هستند یا دانش‌آموز بدون کلاسی یافت نشد. می‌توانید از تب «ثبت مشخصات دانش‌آموز جدید» دانش‌آموز دیگری را ثبت کنید.

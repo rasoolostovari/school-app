@@ -35,6 +35,7 @@ import {
   isMobileOrNativeWebView,
 } from '../../../utils/mobileDownload';
 import styles from './attendance.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 export default function AttendancePage() {
   const { user } = useAuthStore();
@@ -1442,7 +1443,7 @@ export default function AttendancePage() {
           <label style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
             انتخاب کلاس:
           </label>
-          <select
+          <CustomSelect
             className={styles.classSelect}
             value={selectedClassId}
             onChange={(e) => setSelectedClassId(e.target.value)}
@@ -1452,7 +1453,7 @@ export default function AttendancePage() {
                 {cls.name} {cls.grade ? `(${cls.grade})` : ''} - {cls.subject || 'عمومی'}
               </option>
             ))}
-          </select>
+          </CustomSelect>
 
           <button
             className="btn btn-secondary btn-sm"
@@ -1884,7 +1885,7 @@ export default function AttendancePage() {
               <label style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
                 فیلتر دبیر:
               </label>
-              <select
+              <CustomSelect
                 className={styles.classSelect}
                 value={teacherFilter}
                 onChange={(e) => setTeacherFilter(e.target.value)}
@@ -1896,7 +1897,7 @@ export default function AttendancePage() {
                     {t.name} ({t.code || 'کد دبیر'})
                   </option>
                 ))}
-              </select>
+              </CustomSelect>
 
               <button
                 type="button"

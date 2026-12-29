@@ -14,6 +14,7 @@ import {
 } from 'react-icons/hi2';
 import GradeTableFooterSummary, { computeLocalClassStats } from './GradeTableFooterSummary';
 import styles from './ClassesByGradeGradebook.module.css';
+import CustomSelect from '../common/CustomSelect';
 
 export const REPORT_CARD_STATUS_OPTIONS = [
   'قبول',
@@ -687,7 +688,7 @@ export default function ClassesByGradeGradebook({
                                 </td>
 
                                 <td className={styles.statusCell}>
-                                  <select
+                                  <CustomSelect
                                     aria-label={`وضعیت ${st.display_name}`}
                                     data-testid={`status-select-${cls.id}-${st.id}`}
                                     className={`${styles.statusSelect} ${statusClass}`}
@@ -700,7 +701,7 @@ export default function ClassesByGradeGradebook({
                                         {opt}
                                       </option>
                                     ))}
-                                  </select>
+                                  </CustomSelect>
                                 </td>
 
                                 <td className={styles.actionCell}>

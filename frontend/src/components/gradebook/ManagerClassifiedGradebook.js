@@ -8,6 +8,7 @@ import {
 } from 'react-icons/hi2';
 import GradeTableFooterSummary, { computeLocalClassStats } from './GradeTableFooterSummary';
 import styles from './ManagerClassifiedGradebook.module.css';
+import CustomSelect from '../common/CustomSelect';
 
 const POSITIVE_STATUSES = new Set(['قبول', 'خیلی خوب', 'خوب', 'قابل قبول']);
 const NEGATIVE_STATUSES = new Set(['مردود', 'نیازمند تلاش بیشتر', 'نیاز به تلاش']);
@@ -171,7 +172,7 @@ export default function ManagerClassifiedGradebook() {
         </div>
 
         <div className={styles.filterSelects}>
-          <select
+          <CustomSelect
             className={styles.filterSelect}
             aria-label="فیلتر بر اساس معلم"
             data-testid="manager-teacher-filter"
@@ -184,9 +185,9 @@ export default function ManagerClassifiedGradebook() {
                 {t.teacher_name} ({t.class_count} کلاس)
               </option>
             ))}
-          </select>
+          </CustomSelect>
 
-          <select
+          <CustomSelect
             className={styles.filterSelect}
             aria-label="فیلتر بر اساس پایه"
             data-testid="manager-grade-filter"
@@ -199,7 +200,7 @@ export default function ManagerClassifiedGradebook() {
                 {g}
               </option>
             ))}
-          </select>
+          </CustomSelect>
         </div>
       </div>
 

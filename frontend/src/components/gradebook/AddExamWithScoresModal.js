@@ -9,6 +9,7 @@ import {
 } from 'react-icons/hi2';
 import GradeTableFooterSummary, { computeLocalClassStats } from './GradeTableFooterSummary';
 import styles from './AddExamWithScoresModal.module.css';
+import CustomSelect from '../common/CustomSelect';
 
 function normalizeScoreInput(rawVal) {
   return String(rawVal ?? '')
@@ -218,7 +219,7 @@ export default function AddExamWithScoresModal({
                 <label className={styles.label} htmlFor="exam_class_select">
                   انتخاب کلاس مد نظر *
                 </label>
-                <select
+                <CustomSelect
                   id="exam_class_select"
                   data-testid="exam-class-select"
                   className={styles.select}
@@ -232,7 +233,7 @@ export default function AddExamWithScoresModal({
                       {cls.name} {cls.subject ? `— ${cls.subject}` : ''} ({cls.grade || 'عمومی'})
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </div>
 
               <div className={styles.field}>

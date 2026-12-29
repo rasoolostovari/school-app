@@ -19,6 +19,7 @@ import {
   HiOutlinePlusCircle,
   HiOutlineArrowPath,
 } from 'react-icons/hi2';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 export default function FinancePage() {
   const { user } = useAuthStore();
@@ -386,7 +387,7 @@ export default function FinancePage() {
               </button>
             </div>
 
-            <select
+            <CustomSelect
               value={selectedStudentId}
               onChange={(e) => setSelectedStudentId(e.target.value)}
               style={{
@@ -409,7 +410,7 @@ export default function FinancePage() {
                   </option>
                 ))
               )}
-            </select>
+            </CustomSelect>
           </div>
         )}
 
@@ -949,7 +950,7 @@ export default function FinancePage() {
             <div style={{ display: 'grid', gap: '0.85rem', marginTop: '1rem' }}>
               <div>
                 <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>نام بانک / روش پرداخت</label>
-                <select
+                <CustomSelect
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
                   style={{ width: '100%', padding: '0.7rem', borderRadius: '12px', border: '1px solid #cbd5e1', marginTop: '0.25rem' }}
@@ -957,7 +958,7 @@ export default function FinancePage() {
                   <option value="بانک ملت / کارت به کارت">بانک ملت / کارت به کارت</option>
                   <option value="بانک ملی ایران / پایا شبا">بانک ملی ایران / پایا شبا</option>
                   <option value="بانک سامان / فیش واریزی">بانک سامان / فیش واریزی</option>
-                </select>
+                </CustomSelect>
               </div>
               <div>
                 <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>شماره پیگیری بانکی (حداقل ۵ کاراکتر)</label>
@@ -1250,7 +1251,7 @@ export default function FinancePage() {
                   {newLedgerForm.discount_type !== 'none' && (
                     <div>
                       <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>علت / عنوان تخفیف</label>
-                      <select
+                      <CustomSelect
                         className="input"
                         value={reasonPresets.includes(newLedgerForm.discount_reason) ? newLedgerForm.discount_reason : 'custom'}
                         onChange={(e) => {
@@ -1266,7 +1267,7 @@ export default function FinancePage() {
                           <option key={r} value={r}>{r}</option>
                         ))}
                         <option value="custom">سایر موارد (دستی)...</option>
-                      </select>
+                      </CustomSelect>
                       {!reasonPresets.includes(newLedgerForm.discount_reason) && (
                         <input
                           type="text"

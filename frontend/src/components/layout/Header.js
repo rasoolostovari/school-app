@@ -22,6 +22,7 @@ import {
 } from 'react-icons/hi2';
 import styles from './Header.module.css';
 import toast from 'react-hot-toast';
+import CustomSelect from '../common/CustomSelect';
 
 const QUICK_NAV_ITEMS = [
   { href: '/dashboard/', title: 'میز کار هوشمند (داشبورد)', keywords: 'داشبورد میز کار خانه اصلی dashboard', icon: '🏠' },
@@ -465,7 +466,7 @@ export default function Header({ onToggleMobileMenu }) {
           {/* Panel Switcher - ONLY for Principal/Admin to view Teacher panel */}
           {isRealAdmin && (
             <div className={styles.adminRoleSwitchContainer}>
-              <select
+              <CustomSelect
                 className={styles.roleSelect}
                 value={user?.role === 'teacher' ? 'teacher' : 'admin'}
                 onChange={(e) => handleRoleSwitch(e.target.value)}
@@ -474,7 +475,7 @@ export default function Header({ onToggleMobileMenu }) {
               >
                 <option value="admin">🏛️ پنل مدیر</option>
                 <option value="teacher">👨‍🏫 پنل دبیر</option>
-              </select>
+              </CustomSelect>
 
               {/* Compact mobile toggle pill (avoids clipped native <select> on narrow screens) */}
               <button

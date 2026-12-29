@@ -17,6 +17,7 @@ import {
   HiOutlineUser,
 } from 'react-icons/hi2';
 import styles from './sess.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 export default function SessPortalPage() {
   const { user } = useAuthStore();
@@ -480,7 +481,7 @@ export default function SessPortalPage() {
                 <label className="input-label" htmlFor="fb_category">
                   موضوع درخواست
                 </label>
-                <select
+                <CustomSelect
                   id="fb_category"
                   className="input"
                   value={fbCategory}
@@ -490,7 +491,7 @@ export default function SessPortalPage() {
                   <option value="facility">امکانات رفاهی، اینترنت و سایت کامپیوتر</option>
                   <option value="general">پیشنهاد و نوآوری کلی</option>
                   <option value="complaint">شکایت و گزارش مشکل</option>
-                </select>
+                </CustomSelect>
               </div>
 
               <div className="input-group">

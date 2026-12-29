@@ -40,6 +40,8 @@ import {
 import { triggerReliableDownload, downloadServerFile, shareOrDownloadBlob } from '../../../utils/mobileDownload';
 import AuthPdfCanvas from '../../../components/AuthPdfCanvas';
 import styles from './quizzes.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
+import { formatGradeLabel } from '../../../utils/formatGrade';
 
 function resolveQuizFileUrl(url) {
   if (!url) return '';
@@ -996,7 +998,7 @@ export default function QuizzesPage() {
   const handleCopyFullInvite = async (quiz) => {
     const url = getQuizShareUrl(quiz);
     const text = `📢 برگزاری آزمون آنلاین: ${quiz.title}
-📚 کلاس / درس: ${quiz.class_name || 'کلاس درس'} ${quiz.class_grade ? `(پایه ${quiz.class_grade})` : ''}
+📚 کلاس / درس: ${quiz.class_name || 'کلاس درس'} ${quiz.class_grade ? `(${formatGradeLabel(quiz.class_grade)})` : ''}
 ⏱ مدت زمان پاسخگویی: ${quiz.duration_minutes} دقیقه
 📝 توضیحات: ${shareCustomMsg || 'لطفاً با آمادگی کامل وارد سامانه آزمون شوید.'}
 
@@ -1438,7 +1440,7 @@ ${url}`;
                       </span>
                     )}
                   </label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={selectedGrade}
                     onChange={(e) => handleGradeChange(e.target.value)}
@@ -1453,7 +1455,7 @@ ${url}`;
                       );
                     })}
                     <option value="custom">✏️ موارد دیگر (ورود دستی پایه تحصیلی)...</option>
-                  </select>
+                  </CustomSelect>
 
                   {selectedGrade === 'custom' && (
                     <div style={{ marginTop: '8px' }}>
@@ -1483,7 +1485,7 @@ ${url}`;
                       </span>
                     )}
                   </label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={createForm.class_id}
                     onChange={(e) => handleClassChange(e.target.value)}
@@ -1495,7 +1497,7 @@ ${url}`;
                       </option>
                     ))}
                     <option value="custom">✏️ موارد دیگر (تعریف دستی نام کلاس جدید)...</option>
-                  </select>
+                  </CustomSelect>
 
                   {createForm.class_id === 'custom' && (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px' }}>

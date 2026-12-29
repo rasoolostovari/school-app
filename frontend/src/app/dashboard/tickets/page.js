@@ -13,6 +13,7 @@ import {
   HiOutlineCheckCircle,
 } from 'react-icons/hi2';
 import styles from './tickets.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 const DEPTS = {
   educational: 'امور آموزشی و اساتید',
@@ -276,7 +277,7 @@ export default function TicketsPage() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div className="input-group">
                   <label className="input-label" htmlFor="tck_dept">دپارتمان مربوطه</label>
-                  <select
+                  <CustomSelect
                     id="tck_dept"
                     className="input"
                     value={newDept}
@@ -287,12 +288,12 @@ export default function TicketsPage() {
                     <option value="discipline">انضباطی و پرورشی</option>
                     <option value="counseling">هدایت تحصیلی و مشاوره</option>
                     <option value="principal">مدیریت مجتمع</option>
-                  </select>
+                  </CustomSelect>
                 </div>
 
                 <div className="input-group">
                   <label className="input-label" htmlFor="tck_priority">درجه اولویت</label>
-                  <select
+                  <CustomSelect
                     id="tck_priority"
                     className="input"
                     value={newPriority}
@@ -301,7 +302,7 @@ export default function TicketsPage() {
                     <option value="normal">عادی</option>
                     <option value="high">مهم</option>
                     <option value="urgent">فوری / بحرانی</option>
-                  </select>
+                  </CustomSelect>
                 </div>
               </div>
 

@@ -10,6 +10,8 @@ import {
 } from 'react-icons/hi2';
 import api from '@/lib/api';
 import styles from '@/app/dashboard/videos/videos.module.css';
+import CustomSelect from '../common/CustomSelect';
+import { formatGradeLabel } from '../../utils/formatGrade';
 
 export default function MoveShareModal({
   video,
@@ -123,7 +125,7 @@ export default function MoveShareModal({
             <>
               <div className={styles.formGroup}>
                 <label className={styles.formLabel}>انتخاب پوشه مقصد</label>
-                <select
+                <CustomSelect
                   value={moveTargetFolder}
                   onChange={(e) => setMoveTargetFolder(e.target.value)}
                   className={styles.selectInput}
@@ -133,7 +135,7 @@ export default function MoveShareModal({
                       {fName}
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </div>
               <div className={styles.formGroup}>
                 <label className={styles.formLabel}>یا ساخت پوشه جدید و انتقال به آن (اختیاری)</label>
@@ -205,7 +207,7 @@ export default function MoveShareModal({
                       <div>
                         <div className={styles.checkboxCardTitle}>{cls.name}</div>
                         <div className={styles.checkboxCardSub}>
-                          {[cls.grade && `پایه ${cls.grade}`, cls.subject].filter(Boolean).join(' • ')}
+                          {[cls.grade && formatGradeLabel(cls.grade), cls.subject].filter(Boolean).join(' • ')}
                         </div>
                       </div>
                     </label>

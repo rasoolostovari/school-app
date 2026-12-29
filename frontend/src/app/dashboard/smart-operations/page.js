@@ -14,6 +14,7 @@ import {
 } from 'react-icons/hi2';
 import api from '../../../lib/api';
 import { triggerReliableDownload } from '../../../utils/mobileDownload';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 const SAMPLE_SIDA_CSV = `کد ملی,نام و نام خانوادگی,نام پدر,پایه,کلاس,رشته,تلفن ولی
 ۰۰۲۴۵۶۷۸۹۳,امیرحسین رضایی,محمد,پایه دهم,دهم ریاضی الف,ریاضی فیزیک,۰۹۱۲۳۴۵۶۷۸۹
@@ -388,7 +389,7 @@ export default function SmartOperationsPage() {
           {/* Class Selector Context */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3.5 shrink-0">
             <label className="text-xs font-extrabold text-indigo-200 whitespace-nowrap">کلاس هدف عملیات:</label>
-            <select
+            <CustomSelect
               value={selectedClassId}
               onChange={(e) => setSelectedClassId(e.target.value)}
               className="border border-white/20 rounded-xl px-3.5 py-2 text-sm font-bold bg-slate-900/90 text-white focus:outline-none focus:ring-2 focus:ring-emerald-400 min-w-[210px]"
@@ -399,7 +400,7 @@ export default function SmartOperationsPage() {
                   {c.name} ({c.grade_level || c.grade || c.subject || 'عمومی'})
                 </option>
               ))}
-            </select>
+            </CustomSelect>
           </div>
         </div>
       </div>
@@ -500,7 +501,7 @@ export default function SmartOperationsPage() {
                   تشخیص خودکار ستون‌ها، بررسی صحت کد ملی ۱۰ رقمی (Modulo-11) و ساخت خودکار کلاس‌ها و حساب اولیا
                 </p>
               </div>
-              <select
+              <CustomSelect
                 value={sourceSystem}
                 onChange={(e) => setSourceSystem(e.target.value)}
                 className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-medium bg-slate-50"
@@ -509,7 +510,7 @@ export default function SmartOperationsPage() {
                 <option value="hamkelasi">نرم‌افزار همکلاسی</option>
                 <option value="dayamooz">نرم‌افزار دی‌آموز</option>
                 <option value="excel">فایل اکسل / CSV خام</option>
-              </select>
+              </CustomSelect>
             </div>
 
             <label className="block text-xs font-semibold text-slate-700 mb-2">
@@ -907,7 +908,7 @@ export default function SmartOperationsPage() {
                 انتخاب دانش‌آموز جهت مشاهده دفتر کل شهریه و پرداخت شاپرک
               </h3>
               <div className="flex gap-2">
-                <select
+                <CustomSelect
                   value={selectedStudentId}
                   onChange={(e) => setSelectedStudentId(e.target.value)}
                   className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white"
@@ -918,7 +919,7 @@ export default function SmartOperationsPage() {
                       {st.name} ({st.code})
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
                 <button
                   type="button"
                   onClick={handleLoadOrCreateLedger}

@@ -13,6 +13,7 @@ import {
   HiOutlinePlus,
 } from 'react-icons/hi2';
 import styles from './StudentSetupModal.module.css';
+import CustomSelect from '../common/CustomSelect';
 
 const DEFAULT_TEACHERS = [
   {
@@ -500,7 +501,7 @@ export default function StudentSetupModal({ isOpen, onClose, onSuccess, initialD
                   <span>مدرسه شما:</span>
                 </label>
                 <div className={styles.schoolInputRow}>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={isCustomSchool ? 'CUSTOM' : selectedSchool}
                     onChange={handleSchoolChange}
@@ -512,7 +513,7 @@ export default function StudentSetupModal({ isOpen, onClose, onSuccess, initialD
                       </option>
                     ))}
                     <option value="CUSTOM">✏️ سایر مدارس (تایپ نام مدرسه جدید...)</option>
-                  </select>
+                  </CustomSelect>
 
                   {isCustomSchool && (
                     <input

@@ -20,6 +20,7 @@ import api, { getApiBaseUrl } from '@/lib/api';
 import { triggerReliableDownload } from '@/utils/mobileDownload';
 import AuthPdfCanvas from '@/components/AuthPdfCanvas';
 import styles from '@/app/dashboard/videos/videos.module.css';
+import CustomSelect from '../common/CustomSelect';
 
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
@@ -286,7 +287,7 @@ export default function VideoPlayerModal({
               <label className={styles.qualitySelectWrap}>
                 <HiOutlineCog6Tooth />
                 <span>کیفیت:</span>
-                <select
+                <CustomSelect
                   value={selectedQualityKey}
                   onChange={(e) => handleQualityChange(e.target.value)}
                   className={styles.qualitySelect}
@@ -296,7 +297,7 @@ export default function VideoPlayerModal({
                       {q.label}
                     </option>
                   ))}
-                </select>
+                </CustomSelect>
               </label>
 
               <button

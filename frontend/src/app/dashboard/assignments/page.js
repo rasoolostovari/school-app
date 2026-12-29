@@ -33,6 +33,7 @@ import {
 import { triggerReliableDownload, shareOrDownloadBlob } from '../../../utils/mobileDownload';
 import AuthPdfCanvas from '../../../components/AuthPdfCanvas';
 import styles from './assignments.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
 
 function resolveAssignmentFileUrl(url) {
   if (!url) return '';
@@ -1366,7 +1367,7 @@ export default function AssignmentsPage() {
                       </span>
                     )}
                   </label>
-                  <select
+                  <CustomSelect
                     className="input"
                     value={selectedGrade}
                     onChange={(e) => handleGradeChange(e.target.value)}
@@ -1381,7 +1382,7 @@ export default function AssignmentsPage() {
                       );
                     })}
                     <option value="custom">✏️ موارد دیگر (ورود دستی پایه تحصیلی)...</option>
-                  </select>
+                  </CustomSelect>
 
                   {selectedGrade === 'custom' && (
                     <div style={{ marginTop: '8px' }}>
@@ -1437,7 +1438,7 @@ export default function AssignmentsPage() {
 
                   {!isCustomClassMode ? (
                     <>
-                      <select
+                      <CustomSelect
                         className="input"
                         value={createForm.class_id}
                         onChange={(e) => {
@@ -1454,7 +1455,7 @@ export default function AssignmentsPage() {
                           </option>
                         ))}
                         <option value="custom">✏️ موارد دیگر (تعریف دستی نام کلاس جدید)...</option>
-                      </select>
+                      </CustomSelect>
 
                       <div
                         className={styles.addManualClassPrompt}

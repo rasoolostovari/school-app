@@ -37,6 +37,8 @@ import MessageAttachments, { downloadAuthenticatedMedia } from '../../../compone
 import MessageComposer from '../../../components/communication/MessageComposer';
 import { getSocket } from '../../../lib/socket';
 import styles from './messages.module.css';
+import CustomSelect from '../../../components/common/CustomSelect';
+import { formatGradeLabel } from '../../../utils/formatGrade';
 
 // Helper to guarantee attachments is always an array
 const parseAttachments = (attachments) => {
@@ -2038,7 +2040,7 @@ function MessagesPageContent() {
                               )}
                               {person.role === 'parent' && person.grade && (
                                 <span className={styles.studentGradeBadge} style={{ background: 'rgba(245, 158, 11, 0.2)', color: '#fcd34d', borderColor: 'rgba(245, 158, 11, 0.4)' }}>
-                                  پایه {person.grade}
+                                  {formatGradeLabel(person.grade)}
                                 </span>
                               )}
                             </div>
@@ -2640,7 +2642,7 @@ function MessagesPageContent() {
 
               <div className="form-group" style={{ marginBottom: '14px' }}>
                 <label style={{ fontSize: '0.875rem', fontWeight: 600 }}>دسته‌بندی گروه</label>
-                <select
+                <CustomSelect
                   className="input"
                   value={newGroupForm.category}
                   onChange={(e) => setNewGroupForm({ ...newGroupForm, category: e.target.value })}
@@ -2650,7 +2652,7 @@ function MessagesPageContent() {
                   <option value="olympiad">🏆 کارگروه مسابقات و المپیاد</option>
                   <option value="parents">🤝 انجمن اولیاء و مربیان</option>
                   <option value="general">📢 کانال اطلاع‌رسانی عمومی</option>
-                </select>
+                </CustomSelect>
               </div>
 
               <div className="form-group" style={{ marginBottom: '14px' }}>
