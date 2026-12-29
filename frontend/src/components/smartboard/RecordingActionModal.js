@@ -128,10 +128,15 @@ export default function RecordingActionModal({
     const toastId = toast.loading('در حال آپلود ویدیو برای ارسال در پیام‌ها...');
     setSendingMessage(true);
     try {
-      const ext = getVideoExtensionFromMime(recordedBlob?.type || 'video/webm');
+      const effectiveMime =
+        recordedBlob.type && recordedBlob.type.startsWith('video/')
+          ? recordedBlob.type
+          : 'video/webm';
+      const ext = getVideoExtensionFromMime(effectiveMime);
       const safeFileName = `${(videoTitle || 'smartboard').replace(/[^a-zA-Z0-9_\u0600-\u06FF-]/g, '_')}.${ext}`;
+      const videoFile = new File([recordedBlob], safeFileName, { type: effectiveMime });
       const formData = new FormData();
-      formData.append('file', recordedBlob, safeFileName);
+      formData.append('file', videoFile, safeFileName);
       const uploadRes = await api.post('/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: 15 * 60 * 1000,
@@ -151,7 +156,10 @@ export default function RecordingActionModal({
       const attachment = {
         url: uploaded.url,
         originalname: uploaded.originalname || safeFileName,
-        mimetype: uploaded.mimetype || 'video/webm',
+        mimetype:
+          uploaded.mimetype && String(uploaded.mimetype).startsWith('video/')
+            ? uploaded.mimetype
+            : effectiveMime,
         size: uploaded.size || recordedBlob.size,
         media_type: 'video',
       };
@@ -197,10 +205,15 @@ export default function RecordingActionModal({
         await api.post('/videos/folders', { name: finalFolder, color: '#8b5cf6' }).catch(() => {});
       }
 
-      const ext = getVideoExtensionFromMime(recordedBlob?.type || 'video/webm');
+      const effectiveMime =
+        recordedBlob.type && recordedBlob.type.startsWith('video/')
+          ? recordedBlob.type
+          : 'video/webm';
+      const ext = getVideoExtensionFromMime(effectiveMime);
       const safeFileName = `smartboard_${Date.now()}.${ext}`;
+      const videoFile = new File([recordedBlob], safeFileName, { type: effectiveMime });
       const formData = new FormData();
-      formData.append('file', recordedBlob, safeFileName);
+      formData.append('file', videoFile, safeFileName);
       formData.append('title', videoTitle.trim());
       formData.append('description', `ویدیو تدریس ضبط‌شده از تخته هوشمند (${formatDuration(durationSeconds)})`);
       formData.append('folder_name', finalFolder);

@@ -23,6 +23,36 @@ export function resolveChatMediaUrl(url) {
   return `${backendBase}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
 }
 
+export function appendAuthTokenToMediaUrl(rawUrl) {
+  const fullUrl = resolveChatMediaUrl(rawUrl);
+  if (!fullUrl || fullUrl.startsWith('blob:') || fullUrl.startsWith('data:') || fullUrl.includes('token=')) {
+    return fullUrl;
+  }
+  const trimmed = String(rawUrl || '').trim();
+  const isProtectedPath =
+    /^\/(uploads\/|api\/v1\/videos\/|api\/v1\/school-meetings\/)/i.test(trimmed) ||
+    /\/(uploads\/|api\/v1\/videos\/|api\/v1\/school-meetings\/)/i.test(fullUrl);
+  if (!isProtectedPath || typeof window === 'undefined') {
+    return fullUrl;
+  }
+  const token = localStorage.getItem('accessToken') || localStorage.getItem('access_token') || '';
+  if (!token) return fullUrl;
+  return `${fullUrl}${fullUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+}
+
+function inferVideoMimeType(mimeHint = '', rawUrl = '', fileName = '') {
+  const hint = String(mimeHint || '').toLowerCase();
+  if (hint.startsWith('video/')) return hint;
+  const combined = `${rawUrl || ''} ${fileName || ''}`.toLowerCase();
+  if (/\.(mp4|m4v)(\?|$|\s)/i.test(combined)) return 'video/mp4';
+  if (/\.webm(\?|$|\s)/i.test(combined)) return 'video/webm';
+  if (/\.mov(\?|$|\s)/i.test(combined)) return 'video/quicktime';
+  if (/\.mkv(\?|$|\s)/i.test(combined)) return 'video/x-matroska';
+  if (/\.(3gp|3gpp)(\?|$|\s)/i.test(combined)) return 'video/3gpp';
+  if (/\.ogv(\?|$|\s)/i.test(combined)) return 'video/ogg';
+  return 'video/mp4';
+}
+
 export async function downloadAuthenticatedMedia(rawUrl, preferredName = 'attachment', mimeHint = '') {
   const fullUrl = resolveChatMediaUrl(rawUrl);
   if (!fullUrl) {
@@ -76,7 +106,7 @@ export function classifyAttachment(file) {
   return 'file';
 }
 
-function useAuthedBlobUrl(rawUrl, enabled = true) {
+function useAuthedBlobUrl(rawUrl, enabled = true, fallbackMime = '') {
   const [objectUrl, setObjectUrl] = useState('');
   const [loading, setLoading] = useState(Boolean(enabled && rawUrl));
   const [failed, setFailed] = useState(false);
@@ -103,7 +133,17 @@ function useAuthedBlobUrl(rawUrl, enabled = true) {
       .get(resolved, { responseType: 'blob', timeout: DOWNLOAD_TIMEOUT_MS })
       .then((res) => {
         if (!active) return;
-        created = URL.createObjectURL(res.data);
+        let blobData = res.data;
+        if (
+          fallbackMime &&
+          blobData instanceof Blob &&
+          (!blobData.type ||
+            blobData.type === 'text/plain' ||
+            blobData.type === 'application/octet-stream')
+        ) {
+          blobData = new Blob([blobData], { type: fallbackMime });
+        }
+        created = URL.createObjectURL(blobData);
         setObjectUrl(created);
         setLoading(false);
       })
@@ -117,7 +157,7 @@ function useAuthedBlobUrl(rawUrl, enabled = true) {
       active = false;
       if (created) URL.revokeObjectURL(created);
     };
-  }, [rawUrl, enabled]);
+  }, [rawUrl, enabled, fallbackMime]);
 
   return { objectUrl, loading, failed };
 }
@@ -173,21 +213,43 @@ function AuthChatAudio({ url, styles }) {
   );
 }
 
-function AuthChatVideo({ url, styles }) {
+function AuthChatVideo({ url, mimeHint, fileName, styles }) {
   const [fallbackToBlob, setFallbackToBlob] = useState(false);
-  const directUrl = resolveChatMediaUrl(url);
-  const { objectUrl } = useAuthedBlobUrl(url, fallbackToBlob);
-  const videoSrc = fallbackToBlob ? objectUrl || undefined : directUrl;
+  const [playbackError, setPlaybackError] = useState(false);
+  const [directUrl, setDirectUrl] = useState('');
+  const inferredMime = inferVideoMimeType(mimeHint, url, fileName);
+
+  useEffect(() => {
+    setFallbackToBlob(false);
+    setPlaybackError(false);
+    setDirectUrl(appendAuthTokenToMediaUrl(url));
+  }, [url]);
+
+  const { objectUrl, failed } = useAuthedBlobUrl(url, fallbackToBlob, inferredMime);
+  const videoSrc = fallbackToBlob ? objectUrl || undefined : directUrl || undefined;
+
+  if (playbackError || (fallbackToBlob && failed)) {
+    return (
+      <div className={styles.mediaVideo} style={{ padding: '14px', textAlign: 'center', fontSize: '0.75rem', opacity: 0.85, background: 'rgba(15,23,42,0.75)', color: '#e2e8f0' }}>
+        پخش مستقیم ویدیو ممکن نشد؛ از دکمه دانلود استفاده کنید.
+      </div>
+    );
+  }
 
   return (
     <video
+      key={videoSrc || 'video-loading'}
       controls
+      playsInline
       src={videoSrc}
       className={styles.mediaVideo}
       preload="metadata"
       onError={() => {
+        if (!videoSrc) return;
         if (!fallbackToBlob && !String(url || '').startsWith('blob:')) {
           setFallbackToBlob(true);
+        } else {
+          setPlaybackError(true);
         }
       }}
       data-testid="chat-video-attachment"
@@ -230,7 +292,7 @@ export default function MessageAttachments({ attachments = [], styles, onPreview
         if (mediaType === 'video') {
           return (
             <div key={`${file.url}-${idx}`} className={styles.mediaVideoWrap}>
-              <AuthChatVideo url={file.url} styles={styles} />
+              <AuthChatVideo url={file.url} mimeHint={file.mimetype} fileName={label} styles={styles} />
               <div className={styles.mediaCaptionRow}>
                 <span>🎬 {label}</span>
                 <button

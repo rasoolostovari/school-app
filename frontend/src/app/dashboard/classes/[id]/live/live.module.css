@@ -1030,7 +1030,43 @@
 .docControls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 6px;
+}
+
+.docZoomGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.docZoomValueBtn {
+  min-width: 42px;
+  height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.docZoomValueBtn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.docZoomValueBtnActive {
+  background: rgba(59, 130, 246, 0.35);
+  color: #ffffff;
 }
 
 .docNavBtn {
@@ -2677,6 +2713,13 @@
   .docNavBtn {
     width: 28px !important;
     height: 28px !important;
+  }
+
+  .docZoomValueBtn {
+    min-width: 38px !important;
+    height: 24px !important;
+    font-size: 0.68rem !important;
+    padding: 0 4px !important;
   }
 
   .docPageBadge {

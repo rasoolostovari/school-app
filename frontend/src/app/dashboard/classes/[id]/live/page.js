@@ -191,6 +191,13 @@ function LiveClassroomPageContent() {
   const [pdfZoom, setPdfZoom] = useState(1.0);
   const [pdfFitMode, setPdfFitMode] = useState('fit-width'); // 'fit-width' | 'fit-height'
   const [pdfOffsetY, setPdfOffsetY] = useState(0);
+  const pdfZoomRef = useRef(1.0);
+  pdfZoomRef.current = pdfZoom;
+  const pdfOffsetYRef = useRef(0);
+  pdfOffsetYRef.current = pdfOffsetY;
+  const hasDocRef = useRef(false);
+  hasDocRef.current = Boolean(docType || pdfFileName);
+  const pinchStateRef = useRef({ active: false, startDist: 0, startZoom: 1.0, startMidY: 0, startOffsetY: 0 });
 
   const pdfCanvasRef = useRef(null); // Holds rendered page for teacher
   const pdfImageRef = useRef(null); // Holds loaded worksheet image
@@ -352,6 +359,12 @@ function LiveClassroomPageContent() {
     ctx.restore();
   }, [boardType, pdfZoom, pdfFitMode, pdfOffsetY]);
 
+  const renderCompositeCanvasRef = useRef(renderCompositeCanvas);
+  useEffect(() => {
+    renderCompositeCanvasRef.current = renderCompositeCanvas;
+    renderCompositeCanvas();
+  }, [renderCompositeCanvas]);
+
   // Adjust canvas resolution to parent container with Retina / High-DPI support
   const initCanvases = useCallback(() => {
     const mainCanvas = canvasRef.current;
@@ -387,14 +400,82 @@ function LiveClassroomPageContent() {
       drawingCanvas.getContext('2d').putImageData(tempImgData, 0, 0);
     }
 
-    renderCompositeCanvas();
-  }, [renderCompositeCanvas]);
+    renderCompositeCanvasRef.current?.();
+  }, []);
 
   useEffect(() => {
     initCanvases();
     window.addEventListener('resize', initCanvases);
     return () => window.removeEventListener('resize', initCanvases);
   }, [initCanvases]);
+
+  // Two-finger pinch-to-zoom & vertical pan + Ctrl+Wheel zoom for uploaded files on live whiteboard
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+
+    const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+    const onTouchStart = (ev) => {
+      if (ev.touches.length === 2 && hasDocRef.current) {
+        ev.preventDefault();
+        isDrawingRef.current = false;
+        currentFreehandStrokeRef.current = null;
+        const [t1, t2] = [ev.touches[0], ev.touches[1]];
+        pinchStateRef.current = {
+          active: true,
+          startDist: Math.max(10, getTouchDist(t1, t2)),
+          startZoom: pdfZoomRef.current,
+          startMidY: (t1.clientY + t2.clientY) / 2,
+          startOffsetY: pdfOffsetYRef.current,
+        };
+      }
+    };
+
+    const onTouchMove = (ev) => {
+      if (ev.touches.length === 2 && pinchStateRef.current.active && hasDocRef.current) {
+        ev.preventDefault();
+        const [t1, t2] = [ev.touches[0], ev.touches[1]];
+        const dist = Math.max(10, getTouchDist(t1, t2));
+        const ratio = dist / pinchStateRef.current.startDist;
+        const nextZoom = Math.min(2.5, Math.max(0.5, +(pinchStateRef.current.startZoom * ratio).toFixed(2)));
+        setPdfZoom(nextZoom);
+
+        const midY = (t1.clientY + t2.clientY) / 2;
+        const dy = midY - pinchStateRef.current.startMidY;
+        const nextOffset = Math.max(-800, Math.min(800, Math.round(pinchStateRef.current.startOffsetY + dy)));
+        setPdfOffsetY(nextOffset);
+      }
+    };
+
+    const onTouchEnd = (ev) => {
+      if (ev.touches.length < 2) {
+        pinchStateRef.current.active = false;
+      }
+    };
+
+    const onWheel = (ev) => {
+      if (!hasDocRef.current || (!ev.ctrlKey && !ev.metaKey)) return;
+      ev.preventDefault();
+      const delta = ev.deltaY < 0 ? 0.15 : -0.15;
+      setPdfZoom((z) => Math.min(2.5, Math.max(0.4, +(z + delta).toFixed(2))));
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd);
+    el.addEventListener('touchcancel', onTouchEnd);
+    el.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+      el.removeEventListener('wheel', onWheel);
+      pinchStateRef.current.active = false;
+    };
+  }, []);
 
   const showToolsMenuRef = useRef(false);
   useEffect(() => {
@@ -2258,6 +2339,11 @@ function LiveClassroomPageContent() {
   };
 
   const startDrawing = (e) => {
+    if (pinchStateRef.current.active || (e.touches && e.touches.length >= 2)) {
+      isDrawingRef.current = false;
+      currentFreehandStrokeRef.current = null;
+      return;
+    }
     if (!canDraw) {
       toast.error('تخته هوشمند قفل است. تا زمانی که دبیر دسترسی ندهد امکان نوشتن وجود ندارد.', {
         icon: '🔒',
@@ -2317,6 +2403,11 @@ function LiveClassroomPageContent() {
   };
 
   const drawMove = (e) => {
+    if (pinchStateRef.current.active || (e.touches && e.touches.length >= 2)) {
+      isDrawingRef.current = false;
+      currentFreehandStrokeRef.current = null;
+      return;
+    }
     if (!canDraw || !isDrawingRef.current) return;
     const coords = getCanvasCoords(e);
     const dCanvas = drawingCanvasRef.current;
@@ -4528,28 +4619,42 @@ function LiveClassroomPageContent() {
 
               {/* Zoom & Actions */}
               <div className={styles.docControls}>
-                <button
-                  type="button"
-                  className={styles.docNavBtn}
-                  onClick={() => {
-                    setPdfZoom((z) => Math.min(2.5, +(z + 0.15).toFixed(2)));
-                    renderCompositeCanvas();
-                  }}
-                  title="بزرگ‌نمایی"
-                >
-                  <HiOutlineMagnifyingGlassPlus />
-                </button>
-                <button
-                  type="button"
-                  className={styles.docNavBtn}
-                  onClick={() => {
-                    setPdfZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)));
-                    renderCompositeCanvas();
-                  }}
-                  title="کوچک‌نمایی"
-                >
-                  <HiOutlineMagnifyingGlassMinus />
-                </button>
+                <div className={styles.docZoomGroup} data-testid="live-zoom-controls">
+                  <button
+                    type="button"
+                    className={styles.docNavBtn}
+                    onClick={() => setPdfZoom((z) => Math.min(2.5, +(z + 0.15).toFixed(2)))}
+                    disabled={pdfZoom >= 2.5}
+                    title="بزرگ‌نمایی"
+                    aria-label="بزرگ‌نمایی"
+                    data-testid="live-zoom-in-btn"
+                  >
+                    <HiOutlineMagnifyingGlassPlus />
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.docZoomValueBtn} ${Math.abs(pdfZoom - 1) > 0.01 ? styles.docZoomValueBtnActive : ''}`}
+                    onClick={() => {
+                      setPdfZoom(1.0);
+                      setPdfOffsetY(0);
+                    }}
+                    title="بازگشت به اندازه واقعی (۱۰۰٪)"
+                    data-testid="live-zoom-reset-btn"
+                  >
+                    {Math.round(pdfZoom * 100).toLocaleString('fa-IR')}٪
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.docNavBtn}
+                    onClick={() => setPdfZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)))}
+                    disabled={pdfZoom <= 0.4}
+                    title="کوچک‌نمایی"
+                    aria-label="کوچک‌نمایی"
+                    data-testid="live-zoom-out-btn"
+                  >
+                    <HiOutlineMagnifyingGlassMinus />
+                  </button>
+                </div>
                 {docType === 'pdf' && activeBoardFileRef.current?.blob && (
                   <button
                     type="button"

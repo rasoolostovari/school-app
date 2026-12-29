@@ -20,6 +20,8 @@ import {
   HiOutlineTrash,
   HiOutlineDocumentText,
   HiOutlineSquares2X2,
+  HiOutlineMagnifyingGlassPlus,
+  HiOutlineMagnifyingGlassMinus,
 } from 'react-icons/hi2';
 import useAuthStore from '../../../stores/authStore';
 import { loadPptxPresentation } from '../../../lib/pptxRenderer';
@@ -184,6 +186,11 @@ export default function SmartBoardPage() {
 
   // Uploaded file / media state
   const [activeMedia, setActiveMedia] = useState(null);
+  const [mediaZoom, setMediaZoom] = useState(1.0);
+  const mediaZoomRef = useRef(1.0);
+  mediaZoomRef.current = mediaZoom;
+  const boardStageRef = useRef(null);
+  const pinchStateRef = useRef({ active: false, startDist: 0, startZoom: 1.0, lastMidX: 0, lastMidY: 0 });
   const [isLoadingMedia, setIsLoadingMedia] = useState(false);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [videoMuted, setVideoMuted] = useState(false);
@@ -340,6 +347,7 @@ export default function SmartBoardPage() {
 
   const handlePointerDown = (pane) => (e) => {
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    if (pane === 'main' && pinchStateRef.current.active) return;
     const canvas = pane === 'notes' ? notesDrawCanvasRef.current : mainDrawCanvasRef.current;
     if (!canvas) return;
     e.preventDefault();
@@ -373,6 +381,11 @@ export default function SmartBoardPage() {
   };
 
   const handlePointerMove = (pane) => (e) => {
+    if (pane === 'main' && pinchStateRef.current.active) {
+      drawingPaneRef.current = null;
+      lastPointRef.current = null;
+      return;
+    }
     if (drawingPaneRef.current !== pane) return;
     const canvas = pane === 'notes' ? notesDrawCanvasRef.current : mainDrawCanvasRef.current;
     if (!canvas || !lastPointRef.current) return;
@@ -539,6 +552,78 @@ export default function SmartBoardPage() {
     );
   };
 
+  // Two-finger pinch-to-zoom & pan + Ctrl+Wheel zoom on uploaded files in smartboard
+  useEffect(() => {
+    const stageEl = boardStageRef.current;
+    if (!stageEl || !activeMedia) return;
+
+    const getTouchDist = (t1, t2) => Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+    const onTouchStart = (ev) => {
+      if (ev.touches.length === 2) {
+        ev.preventDefault();
+        drawingPaneRef.current = null;
+        lastPointRef.current = null;
+        const [t1, t2] = [ev.touches[0], ev.touches[1]];
+        pinchStateRef.current = {
+          active: true,
+          startDist: Math.max(10, getTouchDist(t1, t2)),
+          startZoom: mediaZoomRef.current,
+          lastMidX: (t1.clientX + t2.clientX) / 2,
+          lastMidY: (t1.clientY + t2.clientY) / 2,
+        };
+      }
+    };
+
+    const onTouchMove = (ev) => {
+      if (ev.touches.length === 2 && pinchStateRef.current.active) {
+        ev.preventDefault();
+        const [t1, t2] = [ev.touches[0], ev.touches[1]];
+        const dist = Math.max(10, getTouchDist(t1, t2));
+        const ratio = dist / pinchStateRef.current.startDist;
+        const nextZoom = Math.min(3.0, Math.max(0.5, +(pinchStateRef.current.startZoom * ratio).toFixed(2)));
+        setMediaZoom(nextZoom);
+
+        const midX = (t1.clientX + t2.clientX) / 2;
+        const midY = (t1.clientY + t2.clientY) / 2;
+        const dx = pinchStateRef.current.lastMidX - midX;
+        const dy = pinchStateRef.current.lastMidY - midY;
+        stageEl.scrollLeft += dx;
+        stageEl.scrollTop += dy;
+        pinchStateRef.current.lastMidX = midX;
+        pinchStateRef.current.lastMidY = midY;
+      }
+    };
+
+    const onTouchEnd = (ev) => {
+      if (ev.touches.length < 2) {
+        pinchStateRef.current.active = false;
+      }
+    };
+
+    const onWheel = (ev) => {
+      if (!ev.ctrlKey && !ev.metaKey) return;
+      ev.preventDefault();
+      const delta = ev.deltaY < 0 ? 0.2 : -0.2;
+      setMediaZoom((z) => Math.min(3.0, Math.max(0.5, +(z + delta).toFixed(2))));
+    };
+
+    stageEl.addEventListener('touchstart', onTouchStart, { passive: false });
+    stageEl.addEventListener('touchmove', onTouchMove, { passive: false });
+    stageEl.addEventListener('touchend', onTouchEnd);
+    stageEl.addEventListener('touchcancel', onTouchEnd);
+    stageEl.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      stageEl.removeEventListener('touchstart', onTouchStart);
+      stageEl.removeEventListener('touchmove', onTouchMove);
+      stageEl.removeEventListener('touchend', onTouchEnd);
+      stageEl.removeEventListener('touchcancel', onTouchEnd);
+      stageEl.removeEventListener('wheel', onWheel);
+      pinchStateRef.current.active = false;
+    };
+  }, [activeMedia]);
+
   // ── Trigger Upload From Device (PDF / Word / PPTX / Video / Image) ──
   const handleTriggerUpload = (kind) => {
     if (kind === 'pdf') pdfInputRef.current?.click();
@@ -557,6 +642,7 @@ export default function SmartBoardPage() {
     pptxDocRef.current = null;
     imageElRef.current = null;
     setActiveMedia(null);
+    setMediaZoom(1.0);
     setVideoPlaying(false);
     mainHistoryRef.current = { undo: [], redo: [] };
     await restoreCanvasFromDataUrl(mainDrawCanvasRef.current, boardSnapshotsRef.current[boardPage]);
@@ -574,6 +660,7 @@ export default function SmartBoardPage() {
     }
 
     setIsLoadingMedia(true);
+    setMediaZoom(1.0);
     const mediaId = `${kind}_${Date.now()}`;
 
     try {
@@ -1114,6 +1201,45 @@ export default function SmartBoardPage() {
                 <span>{activeMedia.name}</span>
               </div>
               <div className={styles.mediaHeaderActions}>
+                <div className={styles.mediaZoomGroup} data-testid="smartboard-zoom-controls">
+                  <button
+                    type="button"
+                    className={styles.mediaZoomBtn}
+                    onClick={() => setMediaZoom((z) => Math.min(3.0, +(z + 0.25).toFixed(2)))}
+                    disabled={mediaZoom >= 3.0}
+                    title="بزرگ‌نمایی"
+                    aria-label="بزرگ‌نمایی"
+                    data-testid="smartboard-zoom-in-btn"
+                  >
+                    <HiOutlineMagnifyingGlassPlus />
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.mediaZoomLabel} ${Math.abs(mediaZoom - 1) > 0.01 ? styles.mediaZoomLabelActive : ''}`}
+                    onClick={() => {
+                      setMediaZoom(1.0);
+                      if (boardStageRef.current) {
+                        boardStageRef.current.scrollLeft = 0;
+                        boardStageRef.current.scrollTop = 0;
+                      }
+                    }}
+                    title="بازگشت به اندازه واقعی (۱۰۰٪)"
+                    data-testid="smartboard-zoom-reset-btn"
+                  >
+                    {Math.round(mediaZoom * 100).toLocaleString('fa-IR')}٪
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.mediaZoomBtn}
+                    onClick={() => setMediaZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))}
+                    disabled={mediaZoom <= 0.5}
+                    title="کوچک‌نمایی"
+                    aria-label="کوچک‌نمایی"
+                    data-testid="smartboard-zoom-out-btn"
+                  >
+                    <HiOutlineMagnifyingGlassMinus />
+                  </button>
+                </div>
                 {!isSplitNotesOpen && (
                   <button
                     type="button"
@@ -1138,59 +1264,74 @@ export default function SmartBoardPage() {
             </div>
           )}
 
-          <div className={styles.boardStage}>
+          <div
+            ref={boardStageRef}
+            className={`${styles.boardStage} ${activeMedia && mediaZoom > 1.01 ? styles.boardStageZoomable : ''}`}
+          >
             {isLoadingMedia && (
               <div className={styles.loadingOverlay}>در حال آماده‌سازی و نمایش فایل روی تخته...</div>
             )}
 
-            {isPaginatedDoc && (
-              <div className={styles.docCanvasWrap}>
-                <canvas
-                  ref={docRenderCanvasRef}
-                  className={styles.docRenderCanvas}
-                  data-testid="doc-render-canvas"
-                />
-              </div>
-            )}
+            <div
+              className={styles.boardStageZoomWrap}
+              style={
+                activeMedia
+                  ? {
+                      width: `${Math.round(mediaZoom * 100)}%`,
+                      height: `${Math.round(mediaZoom * 100)}%`,
+                    }
+                  : undefined
+              }
+            >
+              {isPaginatedDoc && (
+                <div className={styles.docCanvasWrap}>
+                  <canvas
+                    ref={docRenderCanvasRef}
+                    className={styles.docRenderCanvas}
+                    data-testid="doc-render-canvas"
+                  />
+                </div>
+              )}
 
-            {activeMedia?.type === 'image' && (
-              <div className={styles.docCanvasWrap}>
-                <img
-                  src={activeMedia.url}
-                  alt={activeMedia.name}
-                  className={styles.mediaImageEl}
-                  data-testid="board-uploaded-image"
-                />
-              </div>
-            )}
+              {activeMedia?.type === 'image' && (
+                <div className={styles.docCanvasWrap}>
+                  <img
+                    src={activeMedia.url}
+                    alt={activeMedia.name}
+                    className={styles.mediaImageEl}
+                    data-testid="board-uploaded-image"
+                  />
+                </div>
+              )}
 
-            {activeMedia?.type === 'video' && (
-              <div className={styles.videoStageWrap}>
-                <video
-                  ref={videoElRef}
-                  src={activeMedia.url}
-                  crossOrigin="anonymous"
-                  className={styles.mediaVideoEl}
-                  playsInline
-                  onTimeUpdate={(e) => setVideoProgress(e.currentTarget.currentTime)}
-                  onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration || 0)}
-                  onEnded={() => setVideoPlaying(false)}
-                  data-testid="board-uploaded-video"
-                />
-              </div>
-            )}
+              {activeMedia?.type === 'video' && (
+                <div className={styles.videoStageWrap}>
+                  <video
+                    ref={videoElRef}
+                    src={activeMedia.url}
+                    crossOrigin="anonymous"
+                    className={styles.mediaVideoEl}
+                    playsInline
+                    onTimeUpdate={(e) => setVideoProgress(e.currentTarget.currentTime)}
+                    onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration || 0)}
+                    onEnded={() => setVideoPlaying(false)}
+                    data-testid="board-uploaded-video"
+                  />
+                </div>
+              )}
 
-            <canvas
-              ref={mainDrawCanvasRef}
-              width={MAIN_CANVAS_W}
-              height={MAIN_CANVAS_H}
-              className={`${styles.drawCanvas} ${tool === 'eraser' ? styles.eraserCursor : styles.penCursor}`}
-              onPointerDown={handlePointerDown('main')}
-              onPointerMove={handlePointerMove('main')}
-              onPointerUp={handlePointerUp('main')}
-              onPointerCancel={handlePointerUp('main')}
-              data-testid="main-draw-canvas"
-            />
+              <canvas
+                ref={mainDrawCanvasRef}
+                width={MAIN_CANVAS_W}
+                height={MAIN_CANVAS_H}
+                className={`${styles.drawCanvas} ${tool === 'eraser' ? styles.eraserCursor : styles.penCursor}`}
+                onPointerDown={handlePointerDown('main')}
+                onPointerMove={handlePointerMove('main')}
+                onPointerUp={handlePointerUp('main')}
+                onPointerCancel={handlePointerUp('main')}
+                data-testid="main-draw-canvas"
+              />
+            </div>
           </div>
 
           {isPaginatedDoc && (
