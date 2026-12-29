@@ -181,16 +181,29 @@ class ExternalLiveService {
     const videoId = uuidv4();
 
     const folderName = `کلاس ${cls.name}`;
-    let folder = await db('video_folders').where({ name: folderName, class_id: classId }).first();
+    let folder = await db('video_folders')
+      .where({ name: folderName, teacher_id: teacherId })
+      .first();
     if (!folder) {
       const folderId = uuidv4();
       await db('video_folders').insert({
         id: folderId,
         name: folderName,
         teacher_id: teacherId,
-        class_id: classId,
+        target_class_ids: JSON.stringify([classId]),
         created_at: db.fn.now(),
       });
+      folder = { id: folderId, name: folderName };
+      try {
+        const hasVfc = await db.schema.hasTable('video_folder_classes');
+        if (hasVfc) {
+          await db('video_folder_classes').insert({
+            id: uuidv4(),
+            folder_id: folderId,
+            class_id: classId,
+          }).onConflict(['folder_id', 'class_id']).ignore();
+        }
+      } catch (_e) {}
     }
 
     await db('videos').insert({

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   HiOutlinePencil,
   HiOutlineArrowUturnLeft,
@@ -86,21 +87,65 @@ export default function SmartboardToolbar({
 }) {
   const [openMenu, setOpenMenu] = useState(null); // null | 'pen' | 'eraser' | 'more' | 'export'
   const toolbarRef = useRef(null);
+  const portalMenuRef = useRef(null);
 
   useEffect(() => {
     if (!openMenu) return;
     const handleOutside = (e) => {
-      if (toolbarRef.current && !toolbarRef.current.contains(e.target)) {
-        setOpenMenu(null);
-      }
+      if (toolbarRef.current && toolbarRef.current.contains(e.target)) return;
+      if (portalMenuRef.current && portalMenuRef.current.contains(e.target)) return;
+      setOpenMenu(null);
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setOpenMenu(null);
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown', handleKey);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
     };
   }, [openMenu]);
+
+  const menuTitles = {
+    pen: 'تنظیمات قلم',
+    eraser: 'تنظیمات پاک‌کن',
+    more: 'سایر موارد و افزودن فایل',
+    export: 'ذخیره و دانلود',
+  };
+
+  const renderPortaledMenu = (content) => {
+    if (!openMenu || typeof document === 'undefined') return null;
+    return createPortal(
+      <div
+        className={styles.toolbarPortalBackdrop}
+        dir="rtl"
+        onClick={() => setOpenMenu(null)}
+      >
+        <div
+          ref={portalMenuRef}
+          className={styles.toolbarPortalSheet}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className={styles.toolbarPortalHeader}>
+            <span>{menuTitles[openMenu] || 'گزینه‌ها'}</span>
+            <button
+              type="button"
+              className={styles.toolbarPortalCloseBtn}
+              onClick={() => setOpenMenu(null)}
+              aria-label="بستن"
+            >
+              <HiOutlineXMark />
+            </button>
+          </div>
+          {content}
+        </div>
+      </div>,
+      document.body
+    );
+  };
 
   const handlePenClick = () => {
     onSelectTool('pen');
@@ -171,59 +216,60 @@ export default function SmartboardToolbar({
             />
           </button>
 
-          {openMenu === 'pen' && (
-            <div className={styles.popoverPanel} data-testid="pen-popover">
-              <div className={styles.popoverSectionTitle}>رنگ‌بندی قلم</div>
-              <div className={styles.colorGrid}>
-                {PEN_COLORS.map((c) => (
-                  <button
-                    key={c.value}
-                    type="button"
-                    aria-label={`رنگ ${c.name}`}
-                    title={c.name}
-                    className={`${styles.colorSwatch} ${penColor === c.value ? styles.colorSwatchActive : ''}`}
-                    style={{ backgroundColor: c.value }}
-                    onClick={() => onChangePenColor(c.value)}
-                    data-testid={`pen-color-${c.value.replace('#', '')}`}
-                  />
-                ))}
-              </div>
-
-              <div className={styles.popoverSectionTitle} style={{ marginTop: 12 }}>
-                سایزبندی قلم ({penSize} پیکسل)
-              </div>
-              <div className={styles.sizePresetRow}>
-                {PEN_SIZES.map((p) => (
-                  <button
-                    key={p.size}
-                    type="button"
-                    className={`${styles.sizePresetBtn} ${penSize === p.size ? styles.sizePresetActive : ''}`}
-                    onClick={() => onChangePenSize(p.size)}
-                    data-testid={`pen-size-${p.size}`}
-                  >
-                    <span
-                      className={styles.sizeDot}
-                      style={{
-                        width: Math.min(18, Math.max(4, p.size)),
-                        height: Math.min(18, Math.max(4, p.size)),
-                        background: penColor === '#ffffff' ? '#334155' : penColor,
-                      }}
+          {openMenu === 'pen' &&
+            renderPortaledMenu(
+              <div data-testid="pen-popover">
+                <div className={styles.popoverSectionTitle}>رنگ‌بندی قلم</div>
+                <div className={styles.colorGrid}>
+                  {PEN_COLORS.map((c) => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      aria-label={`رنگ ${c.name}`}
+                      title={c.name}
+                      className={`${styles.colorSwatch} ${penColor === c.value ? styles.colorSwatchActive : ''}`}
+                      style={{ backgroundColor: c.value }}
+                      onClick={() => onChangePenColor(c.value)}
+                      data-testid={`pen-color-${c.value.replace('#', '')}`}
                     />
-                    <span>{p.label}</span>
-                  </button>
-                ))}
+                  ))}
+                </div>
+
+                <div className={styles.popoverSectionTitle} style={{ marginTop: 12 }}>
+                  سایزبندی قلم ({penSize} پیکسل)
+                </div>
+                <div className={styles.sizePresetRow}>
+                  {PEN_SIZES.map((p) => (
+                    <button
+                      key={p.size}
+                      type="button"
+                      className={`${styles.sizePresetBtn} ${penSize === p.size ? styles.sizePresetActive : ''}`}
+                      onClick={() => onChangePenSize(p.size)}
+                      data-testid={`pen-size-${p.size}`}
+                    >
+                      <span
+                        className={styles.sizeDot}
+                        style={{
+                          width: Math.min(18, Math.max(4, p.size)),
+                          height: Math.min(18, Math.max(4, p.size)),
+                          background: penColor === '#ffffff' ? '#334155' : penColor,
+                        }}
+                      />
+                      <span>{p.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={28}
+                  value={penSize}
+                  onChange={(e) => onChangePenSize(Number(e.target.value))}
+                  className={styles.rangeSlider}
+                  aria-label="تنظیم ضخامت قلم"
+                />
               </div>
-              <input
-                type="range"
-                min={1}
-                max={28}
-                value={penSize}
-                onChange={(e) => onChangePenSize(Number(e.target.value))}
-                className={styles.rangeSlider}
-                aria-label="تنظیم ضخامت قلم"
-              />
-            </div>
-          )}
+            )}
         </div>
 
         {/* ERASER TOOL + POPOVER */}
@@ -239,47 +285,48 @@ export default function SmartboardToolbar({
             <span>پاک‌کن</span>
           </button>
 
-          {openMenu === 'eraser' && (
-            <div className={styles.popoverPanel} data-testid="eraser-popover">
-              <div className={styles.popoverSectionTitle}>
-                سایزبندی پاک‌کن ({eraserSize} پیکسل)
+          {openMenu === 'eraser' &&
+            renderPortaledMenu(
+              <div data-testid="eraser-popover">
+                <div className={styles.popoverSectionTitle}>
+                  سایزبندی پاک‌کن ({eraserSize} پیکسل)
+                </div>
+                <div className={styles.sizePresetRow}>
+                  {ERASER_SIZES.map((er) => (
+                    <button
+                      key={er.size}
+                      type="button"
+                      className={`${styles.sizePresetBtn} ${eraserSize === er.size ? styles.sizePresetActive : ''}`}
+                      onClick={() => onChangeEraserSize(er.size)}
+                      data-testid={`eraser-size-${er.size}`}
+                    >
+                      <span>{er.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="range"
+                  min={8}
+                  max={80}
+                  value={eraserSize}
+                  onChange={(e) => onChangeEraserSize(Number(e.target.value))}
+                  className={styles.rangeSlider}
+                  aria-label="تنظیم اندازه پاک‌کن"
+                />
+                <button
+                  type="button"
+                  className={styles.clearBoardBtn}
+                  onClick={() => {
+                    onClearActiveBoard();
+                    setOpenMenu(null);
+                  }}
+                  data-testid="clear-board-btn"
+                >
+                  <HiOutlineTrash />
+                  <span>پاک کردن کل نوشته‌های صفحه</span>
+                </button>
               </div>
-              <div className={styles.sizePresetRow}>
-                {ERASER_SIZES.map((er) => (
-                  <button
-                    key={er.size}
-                    type="button"
-                    className={`${styles.sizePresetBtn} ${eraserSize === er.size ? styles.sizePresetActive : ''}`}
-                    onClick={() => onChangeEraserSize(er.size)}
-                    data-testid={`eraser-size-${er.size}`}
-                  >
-                    <span>{er.label}</span>
-                  </button>
-                ))}
-              </div>
-              <input
-                type="range"
-                min={8}
-                max={80}
-                value={eraserSize}
-                onChange={(e) => onChangeEraserSize(Number(e.target.value))}
-                className={styles.rangeSlider}
-                aria-label="تنظیم اندازه پاک‌کن"
-              />
-              <button
-                type="button"
-                className={styles.clearBoardBtn}
-                onClick={() => {
-                  onClearActiveBoard();
-                  setOpenMenu(null);
-                }}
-                data-testid="clear-board-btn"
-              >
-                <HiOutlineTrash />
-                <span>پاک کردن کل نوشته‌های صفحه</span>
-              </button>
-            </div>
-          )}
+            )}
         </div>
 
         {/* MORE / OTHER ITEMS DROPDOWN (PDF, Word, PowerPoint, Video, Image) */}
@@ -295,85 +342,86 @@ export default function SmartboardToolbar({
             <span>سایر موارد</span>
           </button>
 
-          {openMenu === 'more' && (
-            <div className={styles.moreDropdown} data-testid="more-media-menu">
-              <div className={styles.popoverSectionTitle}>افزودن فایل و رسانه از دستگاه</div>
-              <button
-                type="button"
-                className={styles.moreMenuItem}
-                onClick={() => {
-                  setOpenMenu(null);
-                  onTriggerUpload('pdf');
-                }}
-                data-testid="menu-upload-pdf"
-              >
-                <FaFilePdf style={{ color: '#ef4444' }} />
-                <span>بارگذاری فایل PDF (پی‌دی‌اف)</span>
-              </button>
-              <button
-                type="button"
-                className={styles.moreMenuItem}
-                onClick={() => {
-                  setOpenMenu(null);
-                  onTriggerUpload('word');
-                }}
-                data-testid="menu-upload-word"
-              >
-                <FaFileWord style={{ color: '#2563eb' }} />
-                <span>بارگذاری فایل Word (ورد)</span>
-              </button>
-              <button
-                type="button"
-                className={styles.moreMenuItem}
-                onClick={() => {
-                  setOpenMenu(null);
-                  onTriggerUpload('pptx');
-                }}
-                data-testid="menu-upload-pptx"
-              >
-                <FaFilePowerpoint style={{ color: '#ea580c' }} />
-                <span>بارگذاری فایل PowerPoint (پاورپوینت)</span>
-              </button>
-              <button
-                type="button"
-                className={styles.moreMenuItem}
-                onClick={() => {
-                  setOpenMenu(null);
-                  onTriggerUpload('video');
-                }}
-                data-testid="menu-upload-video"
-              >
-                <HiOutlineFilm style={{ color: '#7c3aed' }} />
-                <span>بارگذاری و پخش ویدیو</span>
-              </button>
-              <button
-                type="button"
-                className={styles.moreMenuItem}
-                onClick={() => {
-                  setOpenMenu(null);
-                  onTriggerUpload('image');
-                }}
-                data-testid="menu-upload-image"
-              >
-                <HiOutlinePhoto style={{ color: '#059669' }} />
-                <span>بارگذاری عکس</span>
-              </button>
-
-              {activeMedia && (
+          {openMenu === 'more' &&
+            renderPortaledMenu(
+              <div data-testid="more-media-menu">
+                <div className={styles.popoverSectionTitle}>افزودن فایل و رسانه از دستگاه</div>
                 <button
                   type="button"
-                  className={`${styles.moreMenuItem} ${styles.moreMenuItemDanger}`}
+                  className={styles.moreMenuItem}
                   onClick={() => {
                     setOpenMenu(null);
-                    onCloseMedia();
+                    onTriggerUpload('pdf');
                   }}
+                  data-testid="menu-upload-pdf"
                 >
-                  <HiOutlineXMark />
-                  <span>بستن فایل فعلی ({activeMedia.name})</span>
+                  <FaFilePdf style={{ color: '#ef4444' }} />
+                  <span>بارگذاری فایل PDF (پی‌دی‌اف)</span>
                 </button>
-              )}
-            </div>
-          )}
+                <button
+                  type="button"
+                  className={styles.moreMenuItem}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onTriggerUpload('word');
+                  }}
+                  data-testid="menu-upload-word"
+                >
+                  <FaFileWord style={{ color: '#2563eb' }} />
+                  <span>بارگذاری فایل Word (ورد)</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.moreMenuItem}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onTriggerUpload('pptx');
+                  }}
+                  data-testid="menu-upload-pptx"
+                >
+                  <FaFilePowerpoint style={{ color: '#ea580c' }} />
+                  <span>بارگذاری فایل PowerPoint (پاورپوینت)</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.moreMenuItem}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onTriggerUpload('video');
+                  }}
+                  data-testid="menu-upload-video"
+                >
+                  <HiOutlineFilm style={{ color: '#7c3aed' }} />
+                  <span>بارگذاری و پخش ویدیو</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.moreMenuItem}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onTriggerUpload('image');
+                  }}
+                  data-testid="menu-upload-image"
+                >
+                  <HiOutlinePhoto style={{ color: '#059669' }} />
+                  <span>بارگذاری عکس</span>
+                </button>
+
+                {activeMedia && (
+                  <button
+                    type="button"
+                    className={`${styles.moreMenuItem} ${styles.moreMenuItemDanger}`}
+                    onClick={() => {
+                      setOpenMenu(null);
+                      onCloseMedia();
+                    }}
+                  >
+                    <HiOutlineXMark />
+                    <span>بستن فایل فعلی ({activeMedia.name})</span>
+                  </button>
+                )}
+              </div>
+            )}
         </div>
 
         {/* SIDE-BY-SIDE WHITE NOTE BOARD TOGGLE */}
@@ -463,49 +511,50 @@ export default function SmartboardToolbar({
             <span>{isExporting ? 'در حال آماده‌سازی...' : 'ذخیره و دانلود'}</span>
           </button>
 
-          {openMenu === 'export' && (
-            <div className={`${styles.moreDropdown} ${styles.dropdownLeftAlign}`} data-testid="export-menu">
-              <div className={styles.popoverSectionTitle}>ذخیره نوشته‌ها و فایل تدریس‌شده</div>
-              <button
-                type="button"
-                className={styles.moreMenuItem}
-                onClick={() => {
-                  setOpenMenu(null);
-                  onDownloadPdf();
-                }}
-                data-testid="download-pdf-btn"
-              >
-                <HiOutlineDocumentText style={{ color: '#ef4444' }} />
-                <span>دانلود فایل کامل PDF (تخته + فایل + نت‌ها)</span>
-              </button>
-              <button
-                type="button"
-                className={styles.moreMenuItem}
-                onClick={() => {
-                  setOpenMenu(null);
-                  onDownloadPng();
-                }}
-                data-testid="download-png-btn"
-              >
-                <HiOutlineRectangleStack style={{ color: '#2563eb' }} />
-                <span>دانلود تصویر صفحه فعلی (PNG)</span>
-              </button>
-              {activeMedia && (
+          {openMenu === 'export' &&
+            renderPortaledMenu(
+              <div data-testid="export-menu">
+                <div className={styles.popoverSectionTitle}>ذخیره نوشته‌ها و فایل تدریس‌شده</div>
                 <button
                   type="button"
                   className={styles.moreMenuItem}
                   onClick={() => {
                     setOpenMenu(null);
-                    onDownloadActiveMedia?.();
+                    onDownloadPdf();
                   }}
-                  title="دانلود فایل اصلی بازشده روی تخته"
+                  data-testid="download-pdf-btn"
                 >
-                  <HiOutlineArrowDownTray style={{ color: '#10b981' }} />
-                  <span>دانلود فایل بارگذاری‌شده ({activeMedia.name || 'فایل'})</span>
+                  <HiOutlineDocumentText style={{ color: '#ef4444' }} />
+                  <span>دانلود فایل کامل PDF (تخته + فایل + نت‌ها)</span>
                 </button>
-              )}
-            </div>
-          )}
+                <button
+                  type="button"
+                  className={styles.moreMenuItem}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onDownloadPng();
+                  }}
+                  data-testid="download-png-btn"
+                >
+                  <HiOutlineRectangleStack style={{ color: '#2563eb' }} />
+                  <span>دانلود تصویر صفحه فعلی (PNG)</span>
+                </button>
+                {activeMedia && (
+                  <button
+                    type="button"
+                    className={styles.moreMenuItem}
+                    onClick={() => {
+                      setOpenMenu(null);
+                      onDownloadActiveMedia?.();
+                    }}
+                    title="دانلود فایل اصلی بازشده روی تخته"
+                  >
+                    <HiOutlineArrowDownTray style={{ color: '#10b981' }} />
+                    <span>دانلود فایل بارگذاری‌شده ({activeMedia.name || 'فایل'})</span>
+                  </button>
+                )}
+              </div>
+            )}
         </div>
       </div>
     </header>

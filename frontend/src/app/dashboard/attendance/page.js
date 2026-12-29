@@ -146,15 +146,48 @@ export default function AttendancePage() {
       };
 
       const res = await api.post('/attendance-reports', payload);
-      const savedReport = res.data?.data?.report || { ...payload, id: `rep-${Date.now()}`, status: 'submitted', created_at: new Date().toISOString() };
+      const savedReport = res.data?.data?.report || {
+        ...payload,
+        id: `rep-${Date.now()}`,
+        status: 'submitted',
+        created_at: new Date().toISOString(),
+      };
 
-      setSharedReports((prev) => [savedReport, ...prev.filter((r) => r.id !== savedReport.id)]);
+      setSharedReports((prev) => {
+        const list = Array.isArray(prev) ? prev : [];
+        return [savedReport, ...list.filter((r) => r.id !== savedReport.id)];
+      });
 
-      toast.success(`نتیجه حضور و غیاب کلاس «${savedReport.class_name}» با موفقیت برای مدیریت مدرسه ارسال و ثبت شد 🚀`, { duration: 5000 });
+      toast.success(
+        `نتیجه حضور و غیاب کلاس «${savedReport.class_name || payload.class_name}» با موفقیت برای مدیریت ارسال شد 🚀`,
+        { id: 'attendance-share-ok', duration: 3500 }
+      );
       setIsShareModalOpen(false);
       setShareNote('');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'خطا در ارسال نتیجه به مدیریت');
+      // On flaky mobile links, the server may have persisted the report even if the response dropped
+      try {
+        const checkRes = await api.get('/attendance-reports');
+        const serverReports = checkRes.data?.data?.reports || [];
+        const targetSessionId = report?.session?.id || activeSession?.id || null;
+        const alreadySaved = serverReports.find(
+          (r) =>
+            (targetSessionId && String(r.session_id) === String(targetSessionId)) &&
+            Date.now() - new Date(r.created_at).getTime() < 60000
+        );
+        if (alreadySaved) {
+          setSharedReports(serverReports);
+          toast.success(
+            `نتیجه حضور و غیاب کلاس «${alreadySaved.class_name}» با موفقیت برای مدیریت ارسال شد 🚀`,
+            { id: 'attendance-share-ok', duration: 3500 }
+          );
+          setIsShareModalOpen(false);
+          setShareNote('');
+          return;
+        }
+      } catch {}
+      console.error('Attendance share error:', err);
+      toast.error(err?.response?.data?.message || err?.message || 'خطا در ارسال نتیجه به مدیریت');
     } finally {
       setIsSharing(false);
     }
@@ -251,19 +284,20 @@ export default function AttendancePage() {
       setActiveSession(currentActive || null);
 
       if (targetSession) {
-        const repRes = await api.get(
-          `/classes/${selectedClassId}/attendance/sessions/${targetSession.id}/report`
-        );
-        setReport(repRes.data.data);
-
-        // Check if student is already recorded
-        if (isStudent && user) {
-          const myRec = repRes.data.data.present_students?.find((s) => s.student_id === user.id);
-          if (myRec) {
-            setStudentRecord(myRec);
-          } else {
-            setStudentRecord(null);
-          }
+        if (isStudent) {
+          // Students do not have access to /report; check their own status via history/sessions payload
+          const myRec =
+            targetSession.my_record ||
+            (Array.isArray(targetSession.records)
+              ? targetSession.records.find((s) => String(s.student_id) === String(user?.id))
+              : null);
+          setStudentRecord(myRec || null);
+          setReport(null);
+        } else {
+          const repRes = await api.get(
+            `/classes/${selectedClassId}/attendance/sessions/${targetSession.id}/report`
+          );
+          setReport(repRes.data.data);
         }
       } else {
         setReport(null);

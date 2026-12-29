@@ -927,7 +927,6 @@ router.post('/folders', authorize('teacher', 'admin', 'manager', 'school_admin')
       await db('video_folders').where({ id: folderId }).update({
         color,
         grade: grade || existing.grade || null,
-        class_id: classIds[0] || existing.class_id || null,
         target_class_ids: JSON.stringify(classIds),
         updated_at: db.fn.now(),
       });
@@ -937,7 +936,6 @@ router.post('/folders', authorize('teacher', 'admin', 'manager', 'school_admin')
         id: folderId,
         name,
         teacher_id: req.user.id,
-        class_id: classIds[0] || null,
         grade: grade || null,
         target_class_ids: JSON.stringify(classIds),
         color,
@@ -1019,7 +1017,6 @@ router.put('/folders/:id', authorize('teacher', 'admin', 'manager', 'school_admi
 
       if (resolvedClasses !== null) {
         const classIds = resolvedClasses.map((c) => c.id);
-        updatePayload.class_id = classIds[0] || null;
         updatePayload.target_class_ids = JSON.stringify(classIds);
 
         await trx('video_folder_classes').where({ folder_id: folder.id }).del();
@@ -1382,7 +1379,6 @@ router.post('/', authorize('teacher', 'admin', 'manager', 'school_admin'), uploa
             id: newFId,
             name: fName,
             teacher_id: req.user.id,
-            class_id: classIds[0] || null,
             grade: effectiveGrade || null,
             target_class_ids: JSON.stringify(classIds),
             color: '#6366f1',

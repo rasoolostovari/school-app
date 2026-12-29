@@ -10,7 +10,7 @@ router.post('/sessions', authorize('teacher'), attendanceController.createSessio
 router.get('/sessions', attendanceController.getSessions);
 router.post('/sessions/:id/check-in', authorize('student'), attendanceController.checkIn);
 router.post('/sessions/:id/record', authorize('teacher'), attendanceController.recordStudent);
-router.get('/sessions/:id/report', authorize('teacher', 'parent'), attendanceController.getReport);
+router.get('/sessions/:id/report', authorize('teacher', 'admin', 'parent'), attendanceController.getReport);
 router.put('/sessions/:id/close', authorize('teacher'), attendanceController.closeSession);
 router.get('/history', attendanceController.getHistory);
 

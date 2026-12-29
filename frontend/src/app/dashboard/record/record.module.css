@@ -444,6 +444,70 @@
   left: 0;
 }
 
+/* Portaled bottom sheet / modal for Smartboard toolbar menus (never clipped by overflow-x: auto) */
+.toolbarPortalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482500;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 12px max(14px, env(safe-area-inset-bottom, 0px)) 12px;
+  box-sizing: border-box;
+}
+
+@media (min-width: 769px) {
+  .toolbarPortalBackdrop {
+    align-items: center;
+    padding: 24px;
+  }
+}
+
+.toolbarPortalSheet {
+  width: 100%;
+  max-width: 380px;
+  max-height: min(76dvh, 520px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 20px;
+  padding: 14px;
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.35);
+  box-sizing: border-box;
+}
+
+.toolbarPortalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.toolbarPortalCloseBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
 .popoverSectionTitle {
   font-size: 0.78rem;
   font-weight: 700;
