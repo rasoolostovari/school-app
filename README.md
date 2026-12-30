@@ -8,7 +8,7 @@
 
 [![Backend Tests](https://github.com/rasoolostovari/school-app/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/rasoolostovari/school-app/actions/workflows/backend-tests.yml)
 ![Release](https://img.shields.io/badge/android_release-v1.4.2_(code_6)-4f46e5)
-![Frontend](https://img.shields.io/badge/frontend-Next.js_16.3_+_React_19-000000?logo=next.js)
+![Frontend](https://img.shields.io/badge/frontend-Next.js_15_+_React_19-000000?logo=next.js)
 ![Backend](https://img.shields.io/badge/backend-Node.js_+_Express_+_Socket.IO-339933?logo=node.js)
 ![Mobile](https://img.shields.io/badge/mobile-Capacitor_8_(120Hz_/_Delta_OTA)-119EFF?logo=android)
 ![Database](https://img.shields.io/badge/database-SQLite_WAL_/_PostgreSQL-003B57?logo=sqlite)
@@ -35,7 +35,7 @@
 ```mermaid
 flowchart TB
     subgraph Clients["کلاینت‌ها (Web & Android)"]
-        WEB["Next.js 16 (Static Export / 52 Pages)"]
+        WEB["Next.js 15 (Static Export / 52 Pages)"]
         AND["Android APK (Capacitor 8)\n120Hz • Delta OTA • DownloadManager"]
     end
 
@@ -123,7 +123,7 @@ flowchart TB
 
 | لایه | فناوری‌ها و کتابخانه‌ها |
 | --- | --- |
-| **Frontend (Web)** | Next.js `16.3.6` (App Router, Static Export — `52` صفحه استاتیک روی `36` مسیر), React `19`, Zustand `5`, Tailwind CSS `4`, Axios, Socket.IO Client, PDF.js (`pdfjs-dist`), jsPDF, JSZip, Motion, React Icons, Lucide |
+| **Frontend (Web)** | Next.js `15` (App Router, Static Export — `52` صفحه استاتیک روی `36` مسیر), React `19`, Zustand `5`, Tailwind CSS `4`, Axios, Socket.IO Client, PDF.js (`pdfjs-dist`), jsPDF, JSZip, Motion, React Icons, Lucide |
 | **Mobile (Android)** | Capacitor `8` (`@capacitor/android` `8.5.3`, `@capacitor/app`) + پلاگین‌های بومی Java (`MainActivity`, `EduConnectOtaPlugin`, `EduConnectDownloadPlugin`), Gradle + JDK 17 |
 | **Backend (API & RT)** | Node.js, Express `4.21`, Socket.IO `4.7`, Knex.js `3.1`, Joi `17`, JWT (`jsonwebtoken`), `bcryptjs`, Helmet, Compression, Multer, Sharp, JSZip, `@google/genai`, `express-rate-limit`, Morgan |
 | **Database** | SQLite3 (`better-sqlite3` با `WAL`، `synchronous=NORMAL`، `mmap_size=256MB`، `cache_size=64MB`، `temp_store=MEMORY`، `busy_timeout=15s`، `foreign_keys=ON`) — **۳۱ Migration (`001` تا `031`)** — آماده مهاجرت به PostgreSQL (`DB_CLIENT=pg`) |
