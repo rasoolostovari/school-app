@@ -8,6 +8,7 @@ const { loadClassroomSnapshot, scheduleSave, clearSession } = require('./service
 const { registerSchoolWebinarSocket } = require('./modules/schoolMeetings/webinar.socket');
 const { registerCallSocket } = require('./modules/messages/call.socket');
 const { isAllowedOrigin } = require('./utils/corsOrigins');
+const { isPilotMode, getPilotLimits } = require('./middleware/pilotGuard');
 
 // In-memory active live classrooms manager
 const activeClassrooms = new Map();
@@ -383,6 +384,17 @@ function initSocket(server, config) {
       // Derive teacher privileges strictly from verified server-side user + class ownership (#3/F8)
       const isTeacher = (authUser.role === 'teacher' && cls.teacher_id === authUser.id)
         || isSchoolAdmin(authUser);
+
+      // Enforce participant cap in PILOT_MODE=true for non-teachers
+      if (isPilotMode() && !isTeacher && !room.participants.has(socket.id)) {
+        const { max_live_participants: maxCap } = getPilotLimits();
+        if (room.participants.size >= maxCap) {
+          socket.emit('error_message', {
+            message: `در نسخه پایلوت حداکثر ظرفیت کلاس آنلاین ${maxCap.toLocaleString('fa-IR')} نفر است.`,
+          });
+          return;
+        }
+      }
       const canDraw = isTeacher;
       const canMic = isTeacher;
       const canCamera = isTeacher;

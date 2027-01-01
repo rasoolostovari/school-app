@@ -33,22 +33,57 @@ router.get('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+const ALLOWED_CATEGORIES = new Set([
+  'general',
+  'educational',
+  'facility',
+  'complaint',
+  'bug',
+  'feature',
+  'ui',
+  'pilot_feedback',
+]);
+
 /**
  * POST /api/v1/feedback — submit feedback
  */
 router.post('/', async (req, res, next) => {
   try {
-    if (!req.body?.message || !String(req.body.message).trim()) {
+    const rawMsg = String(req.body?.message || '').trim();
+    if (!rawMsg) {
       return res.status(400).json({ success: false, message: 'متن بازخورد الزامی است' });
     }
+    if (rawMsg.length > 3000) {
+      return res.status(400).json({ success: false, message: 'متن بازخورد نباید بیشتر از ۳۰۰۰ کاراکتر باشد' });
+    }
+
+    const rawCat = String(req.body?.category || 'general').trim().toLowerCase();
+    const category = ALLOWED_CATEGORIES.has(rawCat) ? rawCat : 'general';
+
+    const metaLines = [];
+    const parsedRating = Number(req.body?.rating);
+    if (Number.isInteger(parsedRating) && parsedRating >= 1 && parsedRating <= 5) {
+      metaLines.push(`امتیاز: ${parsedRating}/5`);
+    }
+    const pagePath = typeof req.body?.page_path === 'string' ? req.body.page_path.trim().slice(0, 140) : '';
+    if (pagePath && pagePath.startsWith('/')) {
+      metaLines.push(`صفحه: ${pagePath}`);
+    }
+    const isAnonymous = req.body?.is_anonymous !== false;
+    if (!isAnonymous && req.user?.role) {
+      metaLines.push(`نقش: ${req.user.role}`);
+    }
+
+    const fullMessage = metaLines.length > 0 ? `${rawMsg}\n\n[${metaLines.join(' | ')}]` : rawMsg;
+
     const trackingCode = `FB-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
     const ticket = {
       id: uuidv4(),
       tracking_code: trackingCode,
-      category: req.body.category || 'general',
-      message: String(req.body.message).trim(),
+      category,
+      message: fullMessage,
       submitted_by: req.user.id,
-      is_anonymous: req.body.is_anonymous !== false,
+      is_anonymous: isAnonymous,
     };
 
     await db('feedback').insert(ticket);

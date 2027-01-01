@@ -3,10 +3,11 @@ const router = express.Router();
 const aiService = require('./ai.service');
 const paperToDigitalService = require('./paperToDigital.service');
 const { authenticate, authorize } = require('../../middleware/auth');
+const { blockInPilot, enforcePilotAiQuota } = require('../../middleware/pilotGuard');
 
 router.use(authenticate);
 
-router.post('/generate', authorize('admin', 'manager', 'teacher', 'counselor'), async (req, res, next) => {
+router.post('/generate', authorize('admin', 'manager', 'teacher', 'counselor'), enforcePilotAiQuota, async (req, res, next) => {
   try {
     const { type, topic, prompt, count } = req.body || {};
     const result = await aiService.generateContent({ type, topic, prompt, count });
@@ -25,7 +26,7 @@ router.post('/generate', authorize('admin', 'manager', 'teacher', 'counselor'), 
  * Extracts structured Roster, Grade Sheet, or Exam Questions from scanned paper image or OCR text
  * along with an honest engineering feasibility & confidence report.
  */
-router.post('/paper-to-digital', authorize('admin', 'manager', 'teacher', 'counselor'), async (req, res, next) => {
+router.post('/paper-to-digital', authorize('admin', 'manager', 'teacher', 'counselor'), enforcePilotAiQuota, async (req, res, next) => {
   try {
     const result = await paperToDigitalService.extractFromPaper(req.body || {});
     res.json({
@@ -42,7 +43,7 @@ router.post('/paper-to-digital', authorize('admin', 'manager', 'teacher', 'couns
  * POST /api/v1/ai/paper-to-digital/commit
  * Commits human-verified extracted paper items into the database (Roster -> Sida Import, Grade Sheet -> Gradebook, Exam -> Quiz)
  */
-router.post('/paper-to-digital/commit', authorize('admin', 'manager', 'teacher'), async (req, res, next) => {
+router.post('/paper-to-digital/commit', authorize('admin', 'manager', 'teacher'), blockInPilot('ثبت خودکار اسناد OCR'), async (req, res, next) => {
   try {
     const result = await paperToDigitalService.commitExtractedData(req.user, req.body || {});
     res.status(201).json({

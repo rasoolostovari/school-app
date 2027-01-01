@@ -32,6 +32,7 @@ import {
   HiOutlinePlayCircle,
   HiOutlineComputerDesktop,
   HiOutlineCheckBadge,
+  HiOutlineChatBubbleBottomCenterText,
 } from 'react-icons/hi2';
 import styles from './Sidebar.module.css';
 
@@ -335,6 +336,22 @@ export default function Sidebar({ isOpen, onClose }) {
 
         {/* Bottom Actions Footer */}
         <div className={styles.footer}>
+          <button
+            type="button"
+            className={styles.navItem}
+            onClick={() => {
+              onClose?.();
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('educonnect:open_feedback_modal'));
+              }
+            }}
+            data-testid="sidebar-feedback-btn"
+          >
+            <div className={styles.navIconWrap}>
+              <HiOutlineChatBubbleBottomCenterText className={styles.navIcon} />
+            </div>
+            <span className={styles.navLabelText}>{t('ارسال بازخورد', 'Send Feedback')}</span>
+          </button>
           <Link
             href="/dashboard/settings/"
             className={`${styles.navItem} ${pathname?.includes('/settings') ? styles.active : ''}`}

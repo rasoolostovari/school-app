@@ -10,7 +10,11 @@ import MandatoryAnnouncementModal from '../../components/announcements/Mandatory
 import AutoUpdateChecker from '../../components/system/AutoUpdateChecker';
 import RealtimeSyncBridge from '../../components/system/RealtimeSyncBridge';
 import GlobalCallManager from '../../components/communication/GlobalCallManager';
+import FeedbackModal from '../../components/common/FeedbackModal';
+import PilotModeBanner from '../../components/system/PilotModeBanner';
 import BrandLogo from '../../components/ui/BrandLogo';
+import api from '../../lib/api';
+import { HiOutlineChatBubbleBottomCenterText } from 'react-icons/hi2';
 import toast, { Toaster, ToastBar, useToasterStore } from 'react-hot-toast';
 
 /**
@@ -64,6 +68,8 @@ export default function DashboardLayout({ children }) {
   const pathname = usePathname();
   const { isAuthenticated, isLoading, initialize } = useAuthStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [pilotStatus, setPilotStatus] = useState(null);
 
   const pathnameRef = useRef(pathname);
   const isMobileMenuOpenRef = useRef(isMobileMenuOpen);
@@ -72,6 +78,28 @@ export default function DashboardLayout({ children }) {
 
   useEffect(() => {
     initialize();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/system/pilot-status')
+      .then((res) => {
+        if (active && res?.data?.success) {
+          setPilotStatus(res.data.data || null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onOpenFeedback = () => setIsFeedbackOpen(true);
+    window.addEventListener('educonnect:open_feedback_modal', onOpenFeedback);
+    return () => window.removeEventListener('educonnect:open_feedback_modal', onOpenFeedback);
   }, []);
 
   useEffect(() => {
@@ -211,6 +239,9 @@ export default function DashboardLayout({ children }) {
 
   const isLiveRoom = pathname?.includes('/live');
   const isMessagesPage = pathname?.startsWith('/dashboard/messages');
+  const isRecordPage = pathname?.startsWith('/dashboard/record');
+  const isMeetingPage = pathname?.startsWith('/dashboard/school-meetings');
+  const showFloatingFeedback = !isLiveRoom && !isMessagesPage && !isRecordPage && !isMeetingPage;
 
   return (
     <div className="app-layout">
@@ -333,9 +364,46 @@ export default function DashboardLayout({ children }) {
           />
         )}
         <main className={isLiveRoom ? undefined : `content-inner${isMessagesPage ? ' content-inner-messages' : ''}`} style={isLiveRoom ? { padding: 0, margin: 0, width: '100vw', height: '100vh' } : undefined}>
+          {!isLiveRoom && !isMessagesPage && pilotStatus?.enabled && (
+            <PilotModeBanner
+              pilotStatus={pilotStatus}
+              onOpenFeedback={() => setIsFeedbackOpen(true)}
+            />
+          )}
           {children}
         </main>
       </div>
+      {showFloatingFeedback && (
+        <button
+          type="button"
+          onClick={() => setIsFeedbackOpen(true)}
+          aria-label="ارسال بازخورد"
+          title="ارسال بازخورد و گزارش مشکل"
+          data-testid="floating-feedback-btn"
+          style={{
+            position: 'fixed',
+            left: '16px',
+            bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))',
+            zIndex: 820,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '9px 13px',
+            borderRadius: '999px',
+            border: '1px solid rgba(255,255,255,0.22)',
+            background: 'linear-gradient(135deg, #4f46e5, #6366f1)',
+            color: '#ffffff',
+            fontSize: '0.78rem',
+            fontWeight: 800,
+            boxShadow: '0 8px 24px rgba(79, 70, 229, 0.35)',
+            cursor: 'pointer',
+          }}
+        >
+          <HiOutlineChatBubbleBottomCenterText style={{ fontSize: '1.05rem' }} />
+          <span>بازخورد</span>
+        </button>
+      )}
+      <FeedbackModal isOpen={isFeedbackOpen} onClose={() => setIsFeedbackOpen(false)} />
       {!isLiveRoom && (
         <MobileBottomNav
           onOpenMenu={() => setIsMobileMenuOpen((prev) => !prev)}

@@ -23,6 +23,7 @@ if (!config.nodeEnvIsSet) {
 const db = require('./config/database');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const { authenticate, authorize } = require('./middleware/auth');
+const { isPilotMode, getPilotStatus, blockInPilot } = require('./middleware/pilotGuard');
 
 // Import routes
 const authRoutes = require('./modules/auth/auth.routes');
@@ -256,6 +257,7 @@ const healthHandler = async (_req, res) => {
     message: 'EduConnect API is running smoothly',
     timestamp: new Date().toISOString(),
     version: '1.2.0',
+    pilot_mode: isPilotMode(),
   });
 };
 
@@ -404,6 +406,11 @@ app.get('/api/ota-manifest', otaFilesManifestHandler);
 app.post('/api/v1/system/ota-delta.zip', otaDeltaZipHandler);
 app.post('/api/ota-delta.zip', otaDeltaZipHandler);
 
+app.get('/api/v1/system/pilot-status', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ success: true, data: getPilotStatus() });
+});
+
 app.get('/api/v1/system/download-apk', (_req, res) => {
   const apkPath = path.join(__dirname, '..', '..', 'EduConnect.apk');
   const fallbackApk = path.join(__dirname, '..', 'EduConnect.apk');
@@ -417,7 +424,7 @@ app.get('/api/v1/system/download-apk', (_req, res) => {
 });
 
 // ── System Database Backups API (Restricted to global system admin; SEC-DATA-001) ──
-app.get('/api/v1/system/backups', authenticate, (req, res) => {
+app.get('/api/v1/system/backups', authenticate, blockInPilot('مشاهده پشتیبان‌های پایگاه داده'), (req, res) => {
   if (req.user.role !== 'admin' || process.env.SUPER_ADMIN_BACKUP_ENABLED === 'false') {
     return res.status(403).json({
       success: false,
@@ -428,7 +435,7 @@ app.get('/api/v1/system/backups', authenticate, (req, res) => {
   res.json({ success: true, data: { backups } });
 });
 
-app.post('/api/v1/system/backup-now', authenticate, async (req, res) => {
+app.post('/api/v1/system/backup-now', authenticate, blockInPilot('پشتیبان‌گیری از پایگاه داده'), async (req, res) => {
   if (req.user.role !== 'admin' || process.env.SUPER_ADMIN_BACKUP_ENABLED === 'false') {
     return res.status(403).json({
       success: false,
@@ -451,7 +458,7 @@ app.post('/api/v1/system/backup-now', authenticate, async (req, res) => {
   res.status(500).json({ success: false, message: 'خطا در ایجاد نسخه پشتیبان', error: result.error });
 });
 
-app.get('/api/v1/system/download-backup/:filename', authenticate, (req, res) => {
+app.get('/api/v1/system/download-backup/:filename', authenticate, blockInPilot('دانلود پشتیبان پایگاه داده'), (req, res) => {
   if (req.user.role !== 'admin' || process.env.SUPER_ADMIN_BACKUP_ENABLED === 'false') {
     return res.status(403).json({
       success: false,

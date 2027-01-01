@@ -48,5 +48,12 @@ module.exports = {
     sender: process.env.SMS_SENDER,
   },
 
+  pilot: {
+    enabled: String(process.env.PILOT_MODE || '').trim().toLowerCase() === 'true',
+    aiDailyLimit: parseInt(process.env.PILOT_AI_DAILY_LIMIT, 10) || 10,
+    maxUploadBytes: parseInt(process.env.PILOT_MAX_UPLOAD_BYTES, 10) || 25 * 1024 * 1024,
+    maxLiveParticipants: parseInt(process.env.PILOT_MAX_LIVE_PARTICIPANTS, 10) || 10,
+  },
+
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
 };

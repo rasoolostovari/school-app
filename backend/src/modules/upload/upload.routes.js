@@ -29,6 +29,7 @@ try {
 
 const upload = require('../../middleware/upload');
 const { authenticate } = require('../../middleware/auth');
+const { isPilotMode, getPilotLimits } = require('../../middleware/pilotGuard');
 
 router.use(authenticate);
 
@@ -206,7 +207,24 @@ router.post('/', (req, res, next) => {
       }
 
       // Verify tiered size limits & malware/script signatures before accepting any file
+      const pilotEnabled = isPilotMode();
+      const pilotLimits = pilotEnabled ? getPilotLimits() : null;
       for (const f of uploadedFiles) {
+        if (pilotEnabled && f.size > pilotLimits.max_upload_bytes) {
+          for (const cleanupFile of uploadedFiles) {
+            try {
+              if (cleanupFile?.path && fs.existsSync(cleanupFile.path)) {
+                fs.unlinkSync(cleanupFile.path);
+              }
+            } catch (_e) {}
+          }
+          return res.status(413).json({
+            success: false,
+            code: 'PILOT_UPLOAD_LIMIT',
+            pilot_mode: true,
+            message: `در نسخه پایلوت حداکثر حجم مجاز هر فایل ${pilotLimits.max_upload_mb.toLocaleString('fa-IR')} مگابایت است.`,
+          });
+        }
         try {
           verifyAndScanUploadedFile(f);
         } catch (scanErr) {

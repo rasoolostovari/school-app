@@ -12,6 +12,7 @@ const {
   assertTeacherOfStudent,
 } = require('../../middleware/auth');
 const { generateId, insertAndReturn } = require('../../utils/dbHelpers');
+const { blockInPilot } = require('../../middleware/pilotGuard');
 const { emitToSchool, emitToSchoolAdmins, emitToClassFeed, emitToUsers, emitNotifications, refreshUserRooms } = require('../../utils/realtime');
 
 /**
@@ -422,7 +423,7 @@ router.put('/teachers/:id', authorize('admin', 'manager'), async (req, res, next
  * DELETE /api/v1/school/teachers/:id
  * Remove teacher/staff member from database (scoped to caller's school)
  */
-router.delete('/teachers/:id', authorize('admin', 'manager'), async (req, res, next) => {
+router.delete('/teachers/:id', authorize('admin', 'manager'), blockInPilot('حذف حساب دبیر و کادر'), async (req, res, next) => {
   try {
     const teacherId = req.params.id;
     const STAFF_ROLES = ['teacher', 'counselor', 'financial_officer', 'accountant'];
@@ -566,7 +567,7 @@ router.post('/students', authorize('admin', 'manager', 'teacher'), async (req, r
  * DELETE /api/v1/school/students/:id
  * Remove student from database (scoped to caller's school)
  */
-router.delete('/students/:id', authorize('admin', 'manager', 'teacher'), async (req, res, next) => {
+router.delete('/students/:id', authorize('admin', 'manager', 'teacher'), blockInPilot('حذف حساب دانش‌آموز'), async (req, res, next) => {
   try {
     const studentId = req.params.id;
     const student = await db('users').where({ id: studentId, role: 'student' }).first();
@@ -896,7 +897,7 @@ router.post('/sida/preview', authorize('admin', 'manager', 'teacher'), async (re
  * POST /api/v1/school/sida/import
  * Atomic one-click import of Sida / Legacy roster into classes, users, class_members & parent_student_links
  */
-router.post('/sida/import', authorize('admin', 'manager', 'teacher'), async (req, res, next) => {
+router.post('/sida/import', authorize('admin', 'manager', 'teacher'), blockInPilot('ورود اطلاعات از سیدا'), async (req, res, next) => {
   try {
     const result = await sidaService.importRoster(req.user, req.body || {});
     res.status(201).json({
@@ -960,7 +961,7 @@ router.get('/sms/logs', authorize('admin', 'manager', 'teacher', 'counselor', 'f
  * POST /api/v1/school/sms/send-pattern
  * Sends a pattern-based service SMS (خط خدماتی پترن) to a parent or student
  */
-router.post('/sms/send-pattern', authorize('admin', 'manager', 'teacher', 'counselor', 'financial_officer', 'accountant'), async (req, res, next) => {
+router.post('/sms/send-pattern', authorize('admin', 'manager', 'teacher', 'counselor', 'financial_officer', 'accountant'), blockInPilot('ارسال پیامک واقعی'), async (req, res, next) => {
   try {
     const { receptor, template, tokens, message_preview, category } = req.body;
     if (!receptor) {

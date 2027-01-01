@@ -11,6 +11,7 @@ const {
 const { getParentChildIds, getStudentParentIds, isParentOfStudent } = require('../../utils/parentLinkHelper');
 const { emitToUsers, emitToSchoolRole, emitToSchoolAdmins, emitNotifications } = require('../../utils/realtime');
 const { logAudit } = require('../../utils/auditLogger');
+const { blockInPilot } = require('../../middleware/pilotGuard');
 
 // In-memory registry of server-issued Shaparak payment authorities per installment (SEC-FIN-001)
 const issuedAuthorities = new Map();
@@ -558,7 +559,7 @@ router.post('/create-ledger', authorize('admin', 'manager', 'financial_officer',
  * POST /api/v1/finance/initiate-payment/:id
  * Initiates an Iranian Shaparak IPG payment session (Zarinpal / Behpardakht Mellat / Saman SEP)
  */
-router.post('/initiate-payment/:id', async (req, res, next) => {
+router.post('/initiate-payment/:id', blockInPilot('پرداخت واقعی از درگاه شاپرک'), async (req, res, next) => {
   try {
     const { id } = req.params;
     const { gateway = 'behpardakht_mellat', school_sheba = 'IR062960000000100324200001' } = req.body || {};
@@ -648,7 +649,7 @@ router.post('/initiate-payment/:id', async (req, res, next) => {
  * POST /api/v1/finance/callback-verify/:id
  * Verifies Shaparak IPG callback and settles the installment & ledger balance atomically
  */
-router.post('/callback-verify/:id', async (req, res, next) => {
+router.post('/callback-verify/:id', blockInPilot('تایید تراکنش واقعی شاپرک'), async (req, res, next) => {
   try {
     const { id } = req.params;
     const { authority, card_pan = '6037-9975-****-4812', status = 'OK' } = req.body || {};
